@@ -189,6 +189,8 @@ extension LineformTextView {
         let active = historyController?.isHistoryModeActive == true
         if active != state.isShowingHistoryMode {
             state.isShowingHistoryMode = active
+            // History mode draws only History: the orange goes while it is up.
+            setNeedsChangeMarksRedraw()
             let wasFirstResponder = isFirstResponder
             if active, selectedRange.length > 0 {
                 // A selection left under the read-only text would be the next keystroke's target.

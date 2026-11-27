@@ -102,14 +102,14 @@ extension LineformTextView {
                   separate: HighlighterSelection.darkensOverlaps(increasedContrast: increased))
     }
 
-    /// Under the text, above the Reading Ruler and History's wash.
+    /// Under the text, above the orange change marks, the Reading Ruler and History's wash.
     private func highlighterSelectionViewPlacedBehindText() -> HighlighterSelectionView {
         let view = highlighterSelectionView ?? {
             let made = HighlighterSelectionView(frame: .zero)
             highlighterSelectionView = made
             return made
         }()
-        let below = [historyWashView, readingRulerView].compactMap { $0 }.first { $0.superview === self }
+        let below = [changeMarksView, historyWashView, readingRulerView].compactMap { $0 }.first { $0.superview === self }
         if let below, let index = subviews.firstIndex(of: below) {
             if subviews.firstIndex(of: view) != index + 1 { insertSubview(view, aboveSubview: below) }
         } else if subviews.first !== view {

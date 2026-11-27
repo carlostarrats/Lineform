@@ -5,7 +5,8 @@ import UIKit
 /// The iPhone review overlay (spec "AI review: option A"), the Mac's `AIReviewTextView`: a
 /// read-only TextKit 1 `UITextView` laid exactly over the editor while a review is up, showing
 /// `AIReviewComposition` — each pending original struck through in History's receded ink, its
-/// replacement on the review tint (inks re-measured against the tint, `reviewReplacementInk`). The
+/// replacement underlined in the thin AI purple (`ChangeMarkPalette.aiUnderline`, change marks;
+/// no tint, so the highlighter's inks stay as they are). The
 /// document's text storage never holds a suggestion, so autosave, live reload and undo can never
 /// write one to the `.md`.
 ///
@@ -90,8 +91,7 @@ final class AIReviewOverlayTextView: UITextView {
     // MARK: - Presenting
 
     /// Draws `composition` with the editor's Markdown styling for `profile`, then the review's
-    /// strike, dimming and tint. The current change's replacement is on the full tint; with several
-    /// pending (Proofread), the others on the lighter one.
+    /// strike, dimming and purple underline (the same on every pending change).
     ///
     /// A decision (accept, reject, a new current change) re-presents a composition that differs
     /// from the one on screen in one span and a few changes' tints. With the same profile, only
@@ -124,9 +124,8 @@ final class AIReviewOverlayTextView: UITextView {
         indicatorStyle = theme.usesDarkChrome ? .white : .black
     }
 
-    /// The strike and dimming of every pending original, and the tint (with re-measured inks) of
-    /// every replacement, inside `scope` only. Over freshly styled text, so the re-ink starts from
-    /// the highlighter's inks.
+    /// The strike and dimming of every pending original, and the purple underline of every
+    /// replacement, inside `scope` only, over freshly styled text.
     private static func applyReviewStyling(_ composition: AIReviewComposition, currentID: Int?, theme: Theme,
                                            to storage: NSTextStorage, within scope: NSRange) {
         let receded = HistoryPalette.recededInk(for: theme)
@@ -136,27 +135,19 @@ final class AIReviewOverlayTextView: UITextView {
             storage.addAttributes([.foregroundColor: receded,
                                    .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: clamped)
         }
-        for (id, ranges) in composition.replacementRanges {
-            let isCurrent = id == currentID || composition.replacementRanges.count == 1
-            let tint = isCurrent ? HistoryPalette.reviewInsertTint(for: theme) : HistoryPalette.reviewInsertOtherTint(for: theme)
-            for range in ranges {
-                let clamped = NSIntersectionRange(range, scope)
-                guard clamped.length > 0 else { continue }
-                storage.addAttribute(.backgroundColor, value: tint, range: clamped)
-                // The highlighter's inks are set against the page; on the tint a link (and, on
-                // Quiet, code) falls under AA. Re-ink just the runs that need it.
-                storage.enumerateAttribute(.foregroundColor, in: clamped) { value, run, _ in
-                    guard let ink = value as? UIColor else { return }
-                    let onTint = HistoryPalette.reviewReplacementInk(ink, for: theme, on: tint)
-                    guard onTint !== ink else { return }
-                    storage.addAttribute(.foregroundColor, value: onTint, range: run)
-                }
-            }
+        // Insertions: the thin purple underline, the same for every pending change (the current
+        // one is the one scrolled to and spoken). No tint, so no re-inking.
+        let underline = ChangeMarkPalette.aiUnderline(for: theme)
+        for range in composition.replacementRanges.values.joined() {
+            let clamped = NSIntersectionRange(range, scope)
+            guard clamped.length > 0 else { continue }
+            storage.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue,
+                                   .underlineColor: underline], range: clamped)
         }
     }
 
-    /// How a change is drawn: absent (plain document or accepted text), pending on the full tint,
-    /// or pending on the lighter one.
+    /// Whether a change is drawn, and whether it is the current one (the look an incremental
+    /// present compares; the underline itself is the same for every pending change).
     private enum ChangeLook: Equatable { case plain, current, other }
 
     private static func look(of id: Int, in composition: AIReviewComposition, currentID: Int?) -> ChangeLook {

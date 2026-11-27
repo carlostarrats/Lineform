@@ -867,8 +867,19 @@ extension DocumentScreen {
             documentName: displayMode == .split ? nil : WordMenu.documentTitle(for: document.url),
             canRename: document.url != nil,
             onRename: { renameOpenDocument() },
-            speechController: displayMode == .split ? nil : exportCommands?.speechForReading
+            speechController: displayMode == .split ? nil : exportCommands?.speechForReading,
+            changeMarks: readChangeMarks
         )
+    }
+
+    /// The open document's change marks for Read and Preview. History mode and an AI review draw
+    /// only themselves, so the orange waits for them to end.
+    private var readChangeMarks: ReadChangeMarks {
+        let marks = document.changeMarks
+        var isReviewing = false
+        if case .reviewing = selection.aiState { isReviewing = true }
+        return ReadChangeMarks(changed: marks.changed, ai: marks.ai.marks, sourceLength: marks.textLength,
+                               showsChanged: !isHistoryModeActive && !isReviewing)
     }
 
     /// The page's name was tapped: Files' Rename, for the open document (the document follows the

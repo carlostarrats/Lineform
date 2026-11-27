@@ -568,22 +568,27 @@ enum PhoneNoteText {
 
     /// One coordinated read-and-write of the file at `url` (read first, so iCloud brings the latest
     /// version in), through `MarkdownFileCodec` both ways: a BOM and CRLF endings are kept. False
-    /// when it could not be read as text or written.
-    static func append(_ addition: String, toFileAt url: URL, writer: any DocumentFileWriting = FileSystemDocumentWriter()) -> Bool {
+    /// when it could not be read as text or written. A write that landed records its exact bytes'
+    /// fingerprint in `records` (Lineform's own write: no dot).
+    static func append(_ addition: String, toFileAt url: URL, writer: any DocumentFileWriting = FileSystemDocumentWriter(),
+                       records: LazyChangeMarkRecords? = nil) -> Bool {
         let didAccess = url.startAccessingSecurityScopedResource()
         defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
         var coordinationError: NSError?
-        var succeeded = false
+        var written: Data?
         NSFileCoordinator(filePresenter: nil).coordinate(
             readingItemAt: url, options: [], writingItemAt: url, options: .forMerging, error: &coordinationError
         ) { readURL, writeURL in
             guard let data = try? Data(contentsOf: readURL), let text = MarkdownFileCodec.decode(data) else { return }
+            let bytes = MarkdownFileCodec.encode(appending(addition, to: text))
             do {
-                try writer.write(MarkdownFileCodec.encode(appending(addition, to: text)), to: writeURL, replaceExisting: true)
-                succeeded = true
+                try writer.write(bytes, to: writeURL, replaceExisting: true)
+                written = bytes
             } catch {}
         }
-        return coordinationError == nil && succeeded
+        guard coordinationError == nil, let written else { return false }
+        records?.records.noteWrite(written, to: url)
+        return true
     }
 }
 
@@ -623,7 +628,9 @@ extension PhoneIntentRouter {
             return
         }
         let file = OpenDocument.realURL(for: url)
-        let appended = await Task.detached { PhoneNoteText.append(addition, toFileAt: file) }.value
+        let appended = await Task.detached {
+            PhoneNoteText.append(addition, toFileAt: file, records: PhoneChangeMarks.shared)
+        }.value
         guard appended else { throw LineformShortcutError.couldNotAddText }
     }
 

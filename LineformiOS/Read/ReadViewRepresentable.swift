@@ -41,6 +41,8 @@ struct ReadViewRepresentable: UIViewRepresentable {
     var onRename: () -> Void = {}
     /// Read only: the read-aloud, for the word highlight.
     var speechController: SpeechController?
+    /// The open document's change marks, for `text` (orange and the lighter AI ink).
+    var changeMarks = ReadChangeMarks()
 
     func makeUIView(context: Context) -> LineformReadView {
         let view = LineformReadView.make(profile: profile)
@@ -81,5 +83,7 @@ struct ReadViewRepresentable: UIViewRepresentable {
             view.onFirstRender = nil
         }
         view.apply(text: text, profile: profile, documentDirectory: documentDirectory, textDelay: textDelay)
+        // After the text: the marks are for it, and wait for its render.
+        view.setChangeMarks(changeMarks)
     }
 }

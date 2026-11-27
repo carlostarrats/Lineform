@@ -73,7 +73,12 @@ extension LineformTextView {
     /// A review is up: the document is read-only (the selection controller sets it).
     var isAIReviewActive: Bool {
         get { state.isAIReviewActive }
-        set { state.isAIReviewActive = newValue }
+        set {
+            guard newValue != state.isAIReviewActive else { return }
+            state.isAIReviewActive = newValue
+            // The review draws only itself: the orange goes while it is up.
+            setNeedsChangeMarksRedraw()
+        }
     }
 
     var isApplyingAIEdit: Bool { state.isApplyingAIEdit }

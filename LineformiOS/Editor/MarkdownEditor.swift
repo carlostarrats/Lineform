@@ -62,6 +62,7 @@ struct MarkdownEditor: UIViewRepresentable {
         positionKeeper?.editor = textView
         linkedScroll?.connect(editor: textView)
         readEditDocument?.readEditor = textView
+        textView.changeMarks = readEditDocument?.changeMarks
         history?.attach(textView)
         selectionController?.attach(textView)
         return textView
@@ -92,6 +93,7 @@ struct MarkdownEditor: UIViewRepresentable {
         positionKeeper?.editor = textView
         linkedScroll?.connect(editor: textView)
         readEditDocument?.readEditor = textView
+        textView.changeMarks = readEditDocument?.changeMarks
         history?.attach(textView)
         selectionController?.attach(textView)
         // Another document (OpenDocument's identity moved on: an open, New Document) starts at its

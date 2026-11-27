@@ -100,6 +100,12 @@ final class LineformReadView: UITextView {
         var lineFocusOverlay: ReadLineFocusOverlay?
         var lineFocusTap: UITapGestureRecognizer?
         let spokenWord = ReadSpokenWordState()
+        // Change marks (ReadChangeMarksView.swift): the marks handed over with the text, their
+        // rendered orange runs, the AI marks inked into this render, and the orange strokes.
+        var changeMarks = ReadChangeMarks()
+        var renderedChangedRanges = TextMarks()
+        var inkedAIMarks = TextMarks()
+        var changeMarksView: HighlighterSelectionView?
         /// Become first responder once in a window (Read was chosen before the view was mounted).
         var wantsFocus = false
         /// Every scroll, for Preview's linked scrolling. Not called for the offset changes a render,
@@ -379,6 +385,7 @@ final class LineformReadView: UITextView {
         updateTextContainerInset()
         refitBlockAttachments()
         if let sourceAnchor { restoreSourceAnchor(sourceAnchor) }
+        changeMarksRenderDidReplaceText()
         setNeedsOverlayLayout()
         applyPendingScrollIfPossible()
         if isFirstRender, let onFirstRender = state.onFirstRender {
@@ -658,6 +665,8 @@ final class LineformReadView: UITextView {
                 layoutOverlays()
             }
         }
+        // The orange follows this layout pass (a scroll, a new width) over the visible lines.
+        if !state.renderedChangedRanges.isEmpty { showChangeMarkStrokes() }
         applyPendingScrollIfPossible()
     }
 

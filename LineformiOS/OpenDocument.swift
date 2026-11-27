@@ -167,6 +167,15 @@ final class OpenDocument: ImageInsertionHost {
     /// The document's History (`PhoneHistoryController`), told about every open, swap, save,
     /// rename, move, delete and reload. Nil in tests that do not exercise History.
     @ObservationIgnored let history: PhoneHistoryController?
+    /// The open text's change marks (orange for what a reload changed, the lighter AI ink). Never
+    /// in the text, never saved; cleared when the document is put away for another.
+    let changeMarks = DocumentChangeMarks()
+    /// The app's change-mark records (`PhoneChangeMarks.shared`), made on first use: every write
+    /// records its fingerprint, and open, an applied reload, a save and close record what was
+    /// seen. Nil in tests that do not exercise them.
+    @ObservationIgnored let changeMarkRecords: LazyChangeMarkRecords?
+    /// The diff of the latest reload, running off the main thread. A newer reload cancels it.
+    @ObservationIgnored private var changeMarksTask: Task<Void, Never>?
     private var planner = AutosavePlanner(existingFileName: nil, isNamedFromFirstLine: true)
     @ObservationIgnored private var autosaveTask: Task<Void, Never>?
     @ObservationIgnored private let log = Logger(subsystem: "com.lineform.app", category: "autosave")
@@ -179,6 +188,7 @@ final class OpenDocument: ImageInsertionHost {
     ///   - ubiquitousItems: tells whether iCloud still has to download a file, and starts that
     ///     download. Tests inject a fake; real iCloud is never touched in tests.
     ///   - history: the document's History. Tests inject one on a temporary store, or none.
+    ///   - changeMarkRecords: the change-mark records. Tests inject in-memory ones, or none.
     init(
         folderProvider: @escaping @Sendable () -> URL,
         reader: any DocumentDiskReading = FileSystemDiskReader(),
@@ -186,6 +196,7 @@ final class OpenDocument: ImageInsertionHost {
         ubiquitousItems: any UbiquitousItemAccessing = LiveUbiquitousItems(),
         downloadTimeout: Duration = OpenDocument.defaultDownloadTimeout,
         history: PhoneHistoryController? = nil,
+        changeMarkRecords: LazyChangeMarkRecords? = nil,
         notificationCenter: NotificationCenter = .default
     ) {
         self.folderProvider = folderProvider
@@ -194,6 +205,7 @@ final class OpenDocument: ImageInsertionHost {
         self.ubiquitousItems = ubiquitousItems
         self.downloadTimeout = downloadTimeout
         self.history = history
+        self.changeMarkRecords = changeMarkRecords
         self.notificationCenter = notificationCenter
         // Signing in or out of iCloud (or the container arriving late) changes where new documents
         // save: forget the resolved folder, so the next save resolves it again. Observing looks
@@ -224,7 +236,8 @@ final class OpenDocument: ImageInsertionHost {
     static func live(historyStore: PassageHistoryPersisting = PhoneHistoryController.sharedStore) -> OpenDocument {
         OpenDocument(
             folderProvider: { DocumentFolderResolver.live().saveFolder() },
-            history: PhoneHistoryController(store: historyStore)
+            history: PhoneHistoryController(store: historyStore),
+            changeMarkRecords: PhoneChangeMarks.shared
         )
     }
 
@@ -445,6 +458,8 @@ final class OpenDocument: ImageInsertionHost {
         plainTextConversion = nil
         planner = AutosavePlanner(existingFileName: url.lastPathComponent, isNamedFromFirstLine: false)
         history?.open(url: url, text: diskText)
+        changeMarks.clear(textLength: (diskText as NSString).length)
+        changeMarkRecords?.records.noteSeen(diskText, at: url)
         startWatching(url)
         if checksCurrencyAfterWatching {
             // The file is watched now, so a version that lands from here on is announced.
@@ -514,6 +529,12 @@ final class OpenDocument: ImageInsertionHost {
     /// and leaves a blank, untouched new document.
     private func closeCurrentDocument() {
         onDocumentSwap?()
+        // The marks belong to the document going away; what it showed counts as seen.
+        changeMarksTask?.cancel()
+        changeMarksTask = nil
+        if let url { changeMarkRecords?.records.noteSeen(text, at: url) }
+        changeMarkRecords?.existing?.flushNow()
+        changeMarks.clear(textLength: 0)
         // While the editor still shows the outgoing text: History mode's collapse lands on it.
         history?.close(text: text)
         documentGeneration += 1
@@ -572,6 +593,11 @@ final class OpenDocument: ImageInsertionHost {
     func edit(_ newText: String) {
         guard newText != text else { return }
         text = newText
+        // The editor's storage hook shifted the marks already; an edit it did not report (Read's
+        // fallback with no editor) drops them rather than leave them on the wrong text.
+        if !changeMarks.isEmpty, changeMarks.textLength != (newText as NSString).length {
+            changeMarks.clear(textLength: (newText as NSString).length)
+        }
         scheduleAutosave()
         onWriterEdit?()
     }
@@ -742,6 +768,7 @@ final class OpenDocument: ImageInsertionHost {
                     url = newURL
                     startWatching(newURL)
                     history?.fileMoved(from: oldURL, to: newURL)
+                    changeMarkRecords?.records.lastSeen.moved(from: oldURL, to: newURL)
                 } else {
                     // Keep the old name; the text still saves.
                     planner = previousPlanner
@@ -847,6 +874,8 @@ final class OpenDocument: ImageInsertionHost {
                 history?.documentGotFile(destination, text: copy.text)
             }
         }
+        // The picker copied the staged bytes: they are Lineform's own write at `destination`.
+        changeMarkRecords?.records.noteWrite(MarkdownFileCodec.encode(copy.text), to: destination)
         planner = AutosavePlanner(existingFileName: destination.lastPathComponent, isNamedFromFirstLine: false)
         setLastSyncedText(copy.text)
         if text != lastSyncedText { saveNow() }
@@ -905,6 +934,8 @@ final class OpenDocument: ImageInsertionHost {
         assertion.identifier = tasks.beginAssertion(name: "Save document") {
             assertion.end(using: tasks)
         }
+        // The latest fingerprints go to the synced store now (only if anything made the records).
+        defer { changeMarkRecords?.existing?.flushNow() }
         if text == lastSyncedText || url != nil || newDocumentFolder != nil || saveFolder != nil {
             saveNow()
             history?.persist(text: text)
@@ -956,13 +987,53 @@ final class OpenDocument: ImageInsertionHost {
             )
             if outcome == .reload {
                 // The editor treats the new text as an outside replacement and clears its undo.
+                let oldText = text
                 text = diskText
                 setLastSyncedText(diskText)
                 history?.documentReloaded(text: diskText)
+                // The text is on screen first; the orange follows from a diff off the main thread.
+                markChanges(from: oldText, to: diskText)
+                changeMarkRecords?.records.noteSeen(diskText, at: url)
             }
             return outcome
         }
         return nil
+    }
+
+    /// Diffs `old` against `new` (just applied by a reload) OFF the main thread: what changed is
+    /// orange, earlier orange and AI ink are carried through. The marks land only if the text is
+    /// still exactly `new` (UTF-16) and nothing synced meanwhile; a newer reload cancels this one.
+    /// Until then the document has no marks. VoiceOver hears "Updated, N changes" once.
+    private func markChanges(from old: String, to new: String) {
+        let oldLength = (old as NSString).length
+        let earlier = changeMarks.marks(forTextLength: oldLength)
+        let newLength = (new as NSString).length
+        changeMarks.clear(textLength: newLength)
+        changeMarksTask?.cancel()
+        let generation = syncGeneration
+        let opened = documentGeneration
+        changeMarksTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) { () -> (TextMarks, TextMarks, Int) in
+                let fresh = ChangedRanges.marks(from: old, to: new)
+                let changed = earlier.changed.isEmpty ? fresh : ChangedRanges.marks(from: old, to: new, carrying: earlier.changed)
+                let ai = ChangedRanges.carry(earlier.ai, from: old, to: new)
+                return (changed, ai, fresh.count)
+            }.value
+            guard let self, !Task.isCancelled, self.syncGeneration == generation, self.documentGeneration == opened,
+                  self.text.utf16.elementsEqual(new.utf16) else { return }
+            self.changeMarks.set(changed: result.0, ai: result.1, textLength: newLength)
+            if result.2 > 0 { ChromeAnnouncer.announce(Self.updatedAnnouncement(changes: result.2)) }
+        }
+    }
+
+    /// VoiceOver's one word after a reload that marked text (never the editor's value).
+    static func updatedAnnouncement(changes: Int) -> String {
+        String(localized: "Updated, \(changes) changes")
+    }
+
+    /// Tests: waits for the latest reload's marks.
+    func waitForChangeMarks() async {
+        await changeMarksTask?.value
     }
 
     /// The scene became active again (the writer may have edited this file on another device
@@ -1055,7 +1126,10 @@ final class OpenDocument: ImageInsertionHost {
         url = newURL
         planner.fileWasRenamed(to: newURL.lastPathComponent)
         startWatching(newURL)
-        if let oldURL { history?.fileMoved(from: oldURL, to: newURL) }
+        if let oldURL {
+            history?.fileMoved(from: oldURL, to: newURL)
+            changeMarkRecords?.existing?.lastSeen.moved(from: oldURL, to: newURL)
+        }
     }
 
     /// The writer renamed the open file in Files (or the folder holding it), and `FilesStore`
@@ -1070,6 +1144,8 @@ final class OpenDocument: ImageInsertionHost {
             planner.fileWasRenamed(to: newURL.lastPathComponent)
             startWatching(newURL)
             history?.fileMoved(from: url, to: newURL)
+            // FilesStore moves the record with the file it renamed; a second move finds nothing.
+            changeMarkRecords?.existing?.lastSeen.moved(from: url, to: newURL)
         } else {
             planner.markRenamedByUser()
         }
@@ -1138,10 +1214,12 @@ final class OpenDocument: ImageInsertionHost {
         var coordinationError: NSError?
         var writeError: Error?
         let writer = self.writer
+        // Encoded once: the fingerprint is of the exact bytes written.
+        let data = MarkdownFileCodec.encode(text)
         NSFileCoordinator(filePresenter: watcher)
             .coordinate(writingItemAt: url, options: replaceExisting ? .forReplacing : [], error: &coordinationError) { writeURL in
                 do {
-                    try writer.write(MarkdownFileCodec.encode(text), to: writeURL, replaceExisting: replaceExisting)
+                    try writer.write(data, to: writeURL, replaceExisting: replaceExisting)
                 } catch {
                     writeError = error
                 }
@@ -1153,6 +1231,8 @@ final class OpenDocument: ImageInsertionHost {
             log.error("Autosave could not write \(url.lastPathComponent, privacy: .private): \(error.localizedDescription, privacy: .public)")
             return .failed
         }
+        // Lineform's own bytes: never a dot, and seen.
+        changeMarkRecords?.records.noteWrite(data, to: url)
         return .written
     }
 

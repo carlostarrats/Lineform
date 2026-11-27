@@ -114,6 +114,11 @@ final class LineformTextView: UITextView {
         var replacesSystemSelectionHighlight = false
         var needsHighlighterSelectionRedraw = false
         var highlighterSelectionDrawnOrigin: CGPoint = .zero
+        // Change marks (LineformiOSTextView+ChangeMarks.swift). The document owns the marks.
+        weak var changeMarks: DocumentChangeMarks?
+        var changeMarksView: HighlighterSelectionView?
+        var needsChangeMarksRedraw = false
+        var changeMarksDrawnOrigin: CGPoint = .zero
         /// The Image button's picker delegate, while a picker is up (LineformiOSTextView+ImagePicker.swift).
         var imagePickerCoordinator: ImagePickerCoordinator?
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
@@ -221,15 +226,18 @@ final class LineformTextView: UITextView {
         textView.observeKeyboardForTypewriterMode()
         textView.observeTextStorageForSpellCheck()
         textView.observeTextStorageForHistory()
+        textView.observeTextStorageForChangeMarks()
         textView.configureImagePasteAndDrop()
         textView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (textView: LineformTextView, _) in
             textView.redrawSpellingUnderlines()
             textView.setNeedsHistoryWashRedraw()
             textView.setNeedsHighlighterSelectionRedraw()
+            textView.setNeedsChangeMarksRedraw()
         }
-        // Increase Contrast strengthens the highlighter's stroke.
+        // Increase Contrast strengthens the highlighter's stroke (and the orange one).
         textView.registerForTraitChanges([UITraitAccessibilityContrast.self]) { (textView: LineformTextView, _) in
             textView.setNeedsHighlighterSelectionRedraw()
+            textView.setNeedsChangeMarksRedraw()
         }
         textView.profile = profile
         if !textView.hasAppliedProfile { textView.applyProfile() }
@@ -274,6 +282,7 @@ final class LineformTextView: UITextView {
         setNeedsHistoryWashRedraw()
         setNeedsAIMarkWashRedraw()
         setNeedsHighlighterSelectionRedraw()
+        setNeedsChangeMarksRedraw()
     }
 
     /// The page's top inset: the margin, then the document's name line (`DocumentNameTag`). The
@@ -322,6 +331,7 @@ final class LineformTextView: UITextView {
             needsSpellingUnderlineRedraw = true
             state.needsHistoryWashRedraw = true
             state.needsHighlighterSelectionRedraw = true
+            state.needsChangeMarksRedraw = true
             if state.keepsCaretVisibleOnResize, isFirstResponder {
                 // Deferred: never scroll from inside layout.
                 DispatchQueue.main.async { [weak self] in
@@ -334,6 +344,7 @@ final class LineformTextView: UITextView {
         redrawSpellingUnderlinesIfNeeded()
         redrawHistoryWashIfNeeded()
         redrawAIMarkWashIfNeeded()
+        redrawChangeMarksIfNeeded()
         redrawHighlighterSelectionIfNeeded()
     }
 
@@ -442,6 +453,8 @@ final class LineformTextView: UITextView {
         needsFullHighlight = false
         let scope = currentTokenScope()
         MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
+        // After the token colours, in the same scope: the lighter AI ink.
+        applyAIInk(in: scope)
         lastHighlightedTokenRange = scope
         typingAttributes = MarkdownTextStyle.baseAttributes(for: profile)
     }
@@ -456,6 +469,7 @@ final class LineformTextView: UITextView {
         }
         let scope = currentTokenScope()
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        applyAIInk(in: scope)
         lastHighlightedTokenRange = scope
     }
 
@@ -472,6 +486,7 @@ final class LineformTextView: UITextView {
             return
         }
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        applyAIInk(in: scope)
         lastHighlightedTokenRange = scope
     }
 
