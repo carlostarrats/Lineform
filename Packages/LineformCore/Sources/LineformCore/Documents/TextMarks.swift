@@ -75,6 +75,11 @@ public struct TextMarks: Equatable, Sendable {
         return TextMarks(result)
     }
 
+    /// The marks with every range of `other` taken out.
+    public func subtracting(_ other: TextMarks) -> TextMarks {
+        other.ranges.reduce(self) { $0.subtracting($1) }
+    }
+
     /// The marked parts inside `window` (the visible lines), clipped to it. Binary-searched, so
     /// drawing one screenful costs one screenful however many marks the document has.
     public func ranges(intersecting window: NSRange) -> [NSRange] {

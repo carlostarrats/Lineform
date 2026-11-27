@@ -60,3 +60,28 @@ final class AIAuthorshipMarksTests: XCTestCase {
         XCTAssertEqual(marked(text, marks), ["今日は", "れ"])
     }
 }
+
+extension AIAuthorshipMarksTests {
+    /// The accept's ranges land on the accepted words in the text the edits leave.
+    func testAcceptedEditsMarkTheirReplacementText() {
+        let text = NSMutableString(string: "Teh cat sat on teh mat.")
+        let edits = [AIReviewEdit(range: NSRange(location: 15, length: 3), replacement: "the"),
+                     AIReviewEdit(range: NSRange(location: 0, length: 3), replacement: "The")]
+        for edit in edits { text.replaceCharacters(in: edit.range, with: edit.replacement) }
+        let marks = AIReviewEdit.insertedRanges(of: edits)
+        XCTAssertEqual(marks.ranges.map { text.substring(with: $0) }, ["The", "the"])
+    }
+
+    /// A reload carries AI ink like orange; AI text the reload replaced loses it.
+    func testAReloadCarriesAIInkButNeverMarksTheChange() {
+        let old = "Intro.\nAI wrote this line.\nEnd.\n"
+        let new = "Intro changed.\nAI wrote this line.\nEnd.\n"
+        let ns = new as NSString
+        let marks = TextMarks([(old as NSString).range(of: "AI wrote")])
+        let carried = ChangedRanges.carry(marks, from: old, to: new)
+        XCTAssertEqual(carried.ranges.map { ns.substring(with: $0) }, ["AI wrote"])
+        let other = "Intro.\nSomeone wrote this line.\nEnd.\n"
+        let replaced = ChangedRanges.carry(marks, from: old, to: other)
+        XCTAssertEqual(replaced.ranges.map { (other as NSString).substring(with: $0) }, [" wrote"])
+    }
+}

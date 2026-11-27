@@ -70,6 +70,14 @@ public enum ChangedRanges {
         return carried.union(TextMarks(runs)).clamped(toLength: lb)
     }
 
+    /// `marks` (ranges in `old`) carried through the change to `new` WITHOUT marking what changed:
+    /// the lighter AI ink across a reload (spec §11). AI text the change replaced loses its mark.
+    public static func carry(_ marks: TextMarks, from old: String, to new: String) -> TextMarks {
+        guard !marks.isEmpty else { return marks }
+        let changed = Self.marks(from: old, to: new)
+        return Self.marks(from: old, to: new, carrying: marks).subtracting(changed)
+    }
+
     private static let newline: unichar = 0x0A
 
     /// `range` without leading and trailing whitespace, line breaks or U+FEFF; nil when nothing
