@@ -123,7 +123,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
         // "Monospaced" label is, and it is String(localized:) in the same array.
         "FontOption.swift|SF Pro": "Typeface name.",
         "FontOption.swift|New York": "Typeface name.",
-        "FontOption.swift|Atkinson Hyperlegible": "Typeface name.",
+        "FontOption.swift|Atkinson Hyperlegible Next": "Typeface name.",
+        "PlatformFontSupport.swift|Atkinson Hyperlegible Next": "Typeface family name used to identify the bundled font, never drawn as UI text.",
         "FontOption.swift|Comic Sans MS": "Typeface name.",
 
         // Document content, which the CLAUDE.md invariant forbids translating.
@@ -147,10 +148,9 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "ReadingPreset.swift|Code": "ReadingProfile.name — persisted Codable identity.",
         "ReadingPreset.swift|Calm": "ReadingProfile.name — persisted Codable identity.",
         "ReadingPreset.swift|Focus": "ReadingProfile.name — persisted Codable identity.",
-        "ReadingPreset.swift|Accessible": "ReadingProfile.name — persisted Codable identity (not a built-in preset; never drawn).",
-        "ReadingPreset.swift|Dyslexia": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
-        "ReadingPreset.swift|Low Light": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
-        "ReadingPreset.swift|High Contrast": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
+        "ReadingPreset.swift|Dyslexia": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
+        "ReadingPreset.swift|Low vision": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
+        "ReadingPreset.swift|Listening": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
         "ReadingProfile.swift|Original": "ReadingProfile.name — persisted Codable identity.",
 
         // Types with no UI consumer today. Recorded by the 2026-08-05 final review: nothing
@@ -165,7 +165,6 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "Theme.swift|Calm": "Theme.name has no UI consumer.",
         "Theme.swift|Quiet": "Theme.name has no UI consumer.",
         "Theme.swift|Night": "Theme.name has no UI consumer.",
-        "Theme.swift|High Contrast": "Theme.name has no UI consumer.",
         "ExportTypographyPreset.swift|Normal": "ExportTypographyPreset.displayName has no UI consumer.",
         "ExportTypographyPreset.swift|Styled": "ExportTypographyPreset.displayName has no UI consumer.",
         // `testTheNoUIConsumerClaimsAreStillTrue` is what keeps the ten entries above honest:

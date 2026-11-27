@@ -152,12 +152,15 @@ final class ReleaseResourceTests: XCTestCase {
     }
 
     func testBundledFontLicensesShipWithBundledFonts() {
-        for resource in ["OFL-AtkinsonHyperlegible", "OFL-OpenDyslexic"] {
+        for resource in ["OFL-AtkinsonHyperlegibleNext", "OFL-OpenDyslexic"] {
             XCTAssertNotNil(
                 Bundle.main.url(forResource: resource, withExtension: "txt", subdirectory: "Fonts"),
                 "\(resource).txt should ship with bundled fonts."
             )
         }
+        // The 2020 Atkinson Hyperlegible files were replaced by Next.
+        XCTAssertNil(Bundle.main.url(forResource: "OFL-AtkinsonHyperlegible", withExtension: "txt", subdirectory: "Fonts"))
+        XCTAssertNil(Bundle.main.url(forResource: "AtkinsonHyperlegible-Regular", withExtension: "ttf", subdirectory: "Fonts"))
 
         XCTAssertNil(Bundle.main.url(forResource: "OFL-Lexend", withExtension: "txt", subdirectory: "Fonts"))
     }

@@ -93,7 +93,7 @@ final class RenderGoldenTests: XCTestCase {
         var highContrast = ReadingProfile.original
         highContrast.highContrastEnabled = true
         cases.append(RenderCase(name: "high-contrast", profile: highContrast))
-        for font in [FontID.newYork, .openDyslexic] {
+        for font in [FontID.newYork, .openDyslexic, .atkinsonHyperlegible] {
             var profile = ReadingProfile.original
             profile.fontID = font
             cases.append(RenderCase(name: "font-\(font.rawValue)", profile: profile))

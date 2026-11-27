@@ -31,7 +31,8 @@ final class MarkdownPreviewRendererTests: XCTestCase {
     }
 
     func testRendererUsesReadingProfileColors() throws {
-        let profile = ReadingPreset.lowLight.profile
+        var profile = ReadingProfile.original
+        profile.themeID = .night
         let rendered = MarkdownPreviewRenderer().render("Body", profile: profile)
         let color = try XCTUnwrap(rendered.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
 

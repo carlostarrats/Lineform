@@ -258,4 +258,40 @@ final class ReadingProfileStoreTests: XCTestCase {
         XCTAssertEqual(ReadingExperienceInspector.decimalText(1.5, maximumFractionDigits: 1,
                                                               locale: Locale(identifier: "en_US")), "1.5")
     }
+
+    /// An Accessibility preset keeps its own edits, like the six; Reset clears only its slot.
+    func testAccessibilityPresetEditsOnlyItsOwnSlot() {
+        let defaults = TestDefaults.makeSuite("LineformReadingProfileStoreAccessibilityTests")
+        let store = ReadingProfileStore(defaults: defaults)
+        store.applyPreset(.paper)
+        store.update { $0.fontSize = 30 }
+        store.applyPreset(.lowVision)
+        store.update { $0.pageTint = .cream }
+
+        store.applyPreset(.paper)
+        XCTAssertEqual(store.activeProfile.fontSize, 30)
+        store.applyPreset(.lowVision)
+        XCTAssertEqual(store.activeProfile.pageTint, .cream)
+        store.resetCurrentPreset()
+        XCTAssertEqual(store.activeProfile, ReadingPreset.lowVision.profile)
+        store.applyPreset(.paper)
+        XCTAssertEqual(store.activeProfile.fontSize, 30)
+    }
+
+    /// A device still holding a retired hidden preset (High Contrast) as its active profile keeps
+    /// drawing it as saved, with no card selected.
+    func testRetiredHiddenPresetRestoresUnchanged() throws {
+        let defaults = TestDefaults.makeSuite("LineformReadingProfileStoreRetiredTests")
+        var retired = ReadingProfile.original
+        retired.id = try XCTUnwrap(UUID(uuidString: "8C4AEBB6-80E3-40B1-8F86-AFB9F8BC8137"))
+        retired.highContrastEnabled = true
+        retired.columnWidth = 700
+        defaults.set(try JSONEncoder().encode(retired), forKey: "Lineform.activeReadingProfile")
+        defaults.set(retired.id.uuidString, forKey: "Lineform.activeReadingPresetID")
+
+        let store = ReadingProfileStore(defaults: defaults)
+        XCTAssertEqual(store.activeProfile, retired)
+        XCTAssertNil(ReadingPreset.matchingPresetID(for: store.activeProfile))
+        XCTAssertFalse(ReadingPreset.builtIn.contains { $0.id == retired.id })
+    }
 }

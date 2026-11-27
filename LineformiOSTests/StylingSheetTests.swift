@@ -58,6 +58,20 @@ final class StylingSheetTests: XCTestCase {
             let display = AppSettings.displayProfile(profile, automaticDarkMode: true, userInterfaceStyle: .dark)
             themes.append(("automatic dark from \(theme.name)", Theme.theme(for: display)))
         }
+        // Every page tint over every theme, Night included, with and without Increase Contrast.
+        for theme in Theme.builtIn {
+            for tint in PageTint.allCases {
+                for increased in [false, true] {
+                    var profile = ReadingProfile.original
+                    profile.themeID = theme.id
+                    profile.pageTint = tint
+                    let display = AppSettings.displayProfile(
+                        profile, automaticDarkMode: false, userInterfaceStyle: .light, increaseContrast: increased
+                    )
+                    themes.append(("\(theme.name) with \(tint.rawValue)\(increased ? " (increased)" : "")", Theme.theme(for: display)))
+                }
+            }
+        }
         for (name, theme) in themes {
             let inks = StylingSheet.Inks(theme: theme)
             for entry in inks.entries {
@@ -117,6 +131,8 @@ final class StylingSheetTests: XCTestCase {
         // `ReadingExperienceInspector.visibleControlLabels`, verbatim and in order.
         XCTAssertEqual(StylingSheet.controlLabels, [
             "Themes",
+            "Accessibility",
+            "Page tint",
             "Font",
             "Font Size",
             "Line Height",
@@ -124,6 +140,9 @@ final class StylingSheetTests: XCTestCase {
             "(Read / Preview)",
             "Letter Spacing",
             "Column Width",
+            "Line Focus",
+            "Word Highlight When Reading Aloud",
+            "Increase Contrast",
             "Reading Ruler",
             "Highlights the current line while you write.",
             "Typewriter Mode",
@@ -146,9 +165,10 @@ final class StylingSheetTests: XCTestCase {
     func testSixPresetsInDesktopOrder() throws {
         try skipUnlessEnglishInterface()
         XCTAssertEqual(
-            ReadingPreset.builtIn.map(\.title),
+            ReadingPreset.themes.map(\.title),
             ["Original", "Quiet", "Paper", "Code", "Calm", "Focus"]
         )
+        XCTAssertEqual(ReadingPreset.accessibility.map(\.title), ["Low vision", "Dyslexia", "Listening"])
         XCTAssertEqual(StylingSheet.presetGridColumnCount, 3)
         XCTAssertEqual(StylingSheet.presetGridSpacing, 10)
         XCTAssertEqual(StylingPresetCard.minHeight, 82)
