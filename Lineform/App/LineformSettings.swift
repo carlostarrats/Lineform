@@ -54,6 +54,11 @@ final class LineformSettingsStore: ObservableObject {
     static func effectiveAllowRootFolderCollapse(choice: Bool?, iCloudRootVisible: Bool) -> Bool {
         choice ?? iCloudRootVisible
     }
+    /// The adaptive default with Workspace Folders: root sections collapse while more than one
+    /// root is visible (iCloud plus a workspace, or two workspaces).
+    static func effectiveAllowRootFolderCollapse(choice: Bool?, visibleRootCount: Int) -> Bool {
+        choice ?? (visibleRootCount > 1)
+    }
     @Published var showICloudInSidebar: Bool {
         didSet {
             guard oldValue != showICloudInSidebar else { return }

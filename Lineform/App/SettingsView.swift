@@ -10,6 +10,7 @@ struct SettingsModal: View {
     @ObservedObject private var defaultMarkdownApp: DefaultMarkdownAppStore
     @StateObject private var iCloud: ICloudSettingViewModel
     @State private var isConfirmingClearHistory = false
+    @StateObject private var workspaceFolders = WorkspaceFoldersSettingsModel()
     private let historyStore: PassageHistoryPersisting
     /// THREADED from the theme, never read from `@Environment(\.colorScheme)` — see
     /// `MuseModalChrome.primaryTextColor(usesDarkChrome:)`.
@@ -123,6 +124,11 @@ struct SettingsModal: View {
                 Divider()
                     .padding(.vertical, 12)
 
+                WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
+
+                Divider()
+                    .padding(.vertical, 12)
+
                 defaultMarkdownRow
 
                 Divider()
@@ -140,10 +146,10 @@ struct SettingsModal: View {
                     if !isEnabled { AnnouncementStore.shared.retractForDisabledSetting() }
                 }
 
-                Divider()
-                    .padding(.vertical, 12)
-
+                // Clear Version History deletes, so it sits in its own group, last, with space
+                // above it instead of a divider.
                 clearHistoryRow
+                    .padding(.top, 32)
             }
         }
         .museModalCard(
@@ -158,7 +164,7 @@ struct SettingsModal: View {
     }
 
     /// Reads the EFFECTIVE collapse behavior (the user's saved choice, or the
-    /// adaptive default: collapsible only while the iCloud root is visible) and
+    /// adaptive default: collapsible while more than one root is visible) and
     /// writes an explicit, persisted choice on toggle — so a lone Workspace root
     /// auto-locks open until the user says otherwise, and their say sticks.
     private var allowCollapseBinding: Binding<Bool> {
@@ -166,7 +172,8 @@ struct SettingsModal: View {
             get: {
                 LineformSettingsStore.effectiveAllowRootFolderCollapse(
                     choice: settings.allowRootFolderCollapseChoice,
-                    iCloudRootVisible: !iCloud.isUnavailable && settings.showICloudInSidebar
+                    visibleRootCount: (!iCloud.isUnavailable && settings.showICloudInSidebar ? 1 : 0)
+                        + (workspaceFolders.isEnabled ? max(1, workspaceFolders.folders.count) : 1)
                 )
             },
             set: { settings.setAllowRootFolderCollapse($0) }
@@ -257,10 +264,11 @@ struct SettingsModal: View {
 
             Spacer(minLength: 12)
 
-            Button(Self.clearHistoryButtonTitle) {
+            Button(Self.clearHistoryButtonTitle, role: .destructive) {
                 isConfirmingClearHistory = true
             }
             .buttonStyle(.bordered)
+            .tint(.red)
             .controlSize(.small)
             .accessibilityLabel(Self.clearHistoryTitle)
             .accessibilityHint(Self.clearHistoryNote)

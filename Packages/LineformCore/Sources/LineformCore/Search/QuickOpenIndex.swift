@@ -28,6 +28,11 @@ public enum QuickOpenIndex {
     /// Flattens both roots' already-scanned trees into a flat list of files
     /// (directories recursed into, never listed themselves).
     public static func flatten(iCloudRoot: OutlineFileRoot, workspaceRoot: OutlineFileRoot) -> [QuickOpenEntry] {
+        flatten(roots: [iCloudRoot, workspaceRoot])
+    }
+
+    /// Every root's files, in root order (iCloud, then each workspace in the order it was added).
+    public static func flatten(roots: [OutlineFileRoot]) -> [QuickOpenEntry] {
         var entries: [QuickOpenEntry] = []
         func walk(_ items: [OutlineFileTreeItem], pathPrefix: String, rootTitle: String) {
             for item in items {
@@ -45,8 +50,9 @@ public enum QuickOpenIndex {
                 }
             }
         }
-        walk(iCloudRoot.items, pathPrefix: "", rootTitle: iCloudRoot.title)
-        walk(workspaceRoot.items, pathPrefix: "", rootTitle: workspaceRoot.title)
+        for root in roots {
+            walk(root.items, pathPrefix: "", rootTitle: root.title)
+        }
         return entries
     }
 

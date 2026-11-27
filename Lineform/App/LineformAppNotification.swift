@@ -11,6 +11,7 @@ enum LineformAppNotification {
     case setDisplayMode
     case toggleOutline
     case toggleHiddenFolders
+    case workspaceFoldersChanged
     case convertTextFormat
     case refreshSidebarFiles
     case sidebarItemRenamed
@@ -51,6 +52,8 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.toggleOutline")
         case .toggleHiddenFolders:
             return Notification.Name("Lineform.toggleHiddenFolders")
+        case .workspaceFoldersChanged:
+            return Notification.Name("Lineform.workspaceFoldersChanged")
         case .convertTextFormat:
             return Notification.Name("Lineform.convertTextFormat")
         case .refreshSidebarFiles:

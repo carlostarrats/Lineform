@@ -191,7 +191,7 @@ struct EditorContainerView: View {
                 ))
                 .navigationSplitViewColumnWidth(
                     min: OutlineSidebarView.minimumColumnWidth,
-                    ideal: OutlineSidebarView.idealColumnWidth,
+                    ideal: OutlineSidebarView.rememberedColumnWidth(),
                     max: OutlineSidebarView.maximumColumnWidth
                 )
         } detail: {
@@ -386,6 +386,7 @@ struct EditorContainerView: View {
             // already scanned at store init; refresh it here too so a session-old
             // tree gets one catch-up walk (background-scanning store, no hitch).
             if !fileBrowserStore.hasPerformedICloudScan {
+                fileBrowserStore.reloadWorkspaceFolders()
                 fileBrowserStore.refreshICloud()
                 fileBrowserStore.refreshWorkspace()
             }
@@ -695,6 +696,7 @@ struct EditorContainerView: View {
             registerReloadWatcher()
         }
         .onAppear {
+            fileBrowserStore.openFileURLs = { [tabStore] in tabStore.tabs.compactMap(\.fileURL) }
             reloadController.onConfirmedSourceWrite = {
                 appReviewPromptStore.recordSuccessfulWrite()
             }
@@ -819,8 +821,12 @@ struct EditorContainerView: View {
         // (the two observers were tipping the type-checker's budget over).
         .modifier(ReissueCrossFileSearchOnRootChange(
             iCloudRoot: fileBrowserStore.iCloudRoot,
-            workspaceRoot: fileBrowserStore.workspaceRoot,
+            workspaceRoots: fileBrowserStore.workspaceRoots,
             action: reissueCrossFileSearchIfActive
+        ))
+        .modifier(ReleaseWorkspaceScopesOnTabChange(
+            tabFileURLs: tabStore.tabs.map(\.fileURL),
+            release: { fileBrowserStore.releaseUnusedWorkspaceScopes() }
         ))
         .onSubmit(of: .search) {
             handleSearchSubmit()
@@ -846,6 +852,7 @@ struct EditorContainerView: View {
             activeSearchIndex = nil
             replacementInsertions = []
             if !fileBrowserStore.hasPerformedICloudScan {
+                fileBrowserStore.reloadWorkspaceFolders()
                 fileBrowserStore.refreshICloud()
                 fileBrowserStore.refreshWorkspace()
             }
@@ -946,10 +953,7 @@ struct EditorContainerView: View {
             if isShowingQuickOpen {
                 museModalLayer(scrimZIndex: 5, modalZIndex: 6, onDismiss: { dismissQuickOpen() }) { geometry in
                     QuickOpenPalette(
-                        entries: QuickOpenIndex.flatten(
-                            iCloudRoot: fileBrowserStore.iCloudRoot,
-                            workspaceRoot: fileBrowserStore.workspaceRoot
-                        ),
+                        entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots),
                         query: $quickOpenQuery,
                         usesDarkChrome: theme.usesDarkChrome,
                         availableWidth: geometry.size.width,
@@ -2816,10 +2820,7 @@ struct EditorContainerView: View {
     private func updateCrossFileSearch() {
         crossFileSearchModel.search(
             query: searchQuery,
-            entries: QuickOpenIndex.flatten(
-                iCloudRoot: fileBrowserStore.iCloudRoot,
-                workspaceRoot: fileBrowserStore.workspaceRoot
-            )
+            entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots)
         )
     }
 
@@ -3428,13 +3429,24 @@ private struct SpeechNotificationHandlers: ViewModifier {
 
 private struct ReissueCrossFileSearchOnRootChange: ViewModifier {
     let iCloudRoot: OutlineFileRoot
-    let workspaceRoot: OutlineFileRoot
+    let workspaceRoots: [OutlineFileRoot]
     let action: () -> Void
 
     func body(content: Content) -> some View {
         content
             .onChange(of: iCloudRoot) { _, _ in action() }
-            .onChange(of: workspaceRoot) { _, _ in action() }
+            .onChange(of: workspaceRoots) { _, _ in action() }
+    }
+}
+
+/// A removed workspace's security scope stays held while a tab in this window has a file under
+/// it; each change to the tabs' files lets the store release the scopes no tab reads under now.
+private struct ReleaseWorkspaceScopesOnTabChange: ViewModifier {
+    let tabFileURLs: [URL?]
+    let release: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: tabFileURLs) { _, _ in release() }
     }
 }
 

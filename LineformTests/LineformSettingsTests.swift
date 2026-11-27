@@ -533,6 +533,6 @@ extension LineformSettingsTests {
         XCTAssertEqual(OutlineFileBrowserStore.workspacePickerTitle, "Choose a Lineform Workspace")
         XCTAssertTrue(OutlineFileBrowserStore.workspacePickerMessage.contains("Lineform's Files sidebar"))
         XCTAssertTrue(OutlineFileBrowserStore.workspacePickerMessage.contains("stay where they are"))
-        XCTAssertEqual(OutlineFileBrowserStore.workspacePickerPrompt, "Choose")
+        XCTAssertEqual(OutlineFileBrowserStore.workspacePickerPrompt, "Add")
     }
 }

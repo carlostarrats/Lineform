@@ -108,6 +108,7 @@
 		1F00000100000000000004B0 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004B0 /* AppIntents.framework */; };
 		1F0000010000000000000320 /* LineformSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000320 /* LineformSettings.swift */; };
 		1F0000010000000000000321 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000321 /* SettingsView.swift */; };
+		AB31B3000000000000000001 /* WorkspaceFoldersSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */; };
 		1F0000010000000000000322 /* LineformSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000322 /* LineformSettingsTests.swift */; };
 		1F00000100000000000004C9 /* AnnouncementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004C9 /* AnnouncementTests.swift */; };
 		1F00000100000000000007A7 /* AppUpdateCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000007A7 /* AppUpdateCommandTests.swift */; };
@@ -445,6 +446,7 @@
 		1F00000200000000000004B0 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		1F0000020000000000000320 /* LineformSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformSettings.swift; sourceTree = "<group>"; };
 		1F0000020000000000000321 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceFoldersSettingsRows.swift; sourceTree = "<group>"; };
 		1F0000020000000000000322 /* LineformSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformSettingsTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000004C9 /* AnnouncementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnouncementTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000007A7 /* AppUpdateCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdateCommandTests.swift; sourceTree = "<group>"; };
@@ -783,6 +785,7 @@
 				1F00000200000000000004AF /* LineformAppIntents.swift */,
 				1F0000020000000000000320 /* LineformSettings.swift */,
 				1F0000020000000000000321 /* SettingsView.swift */,
+				AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */,
 				1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */,
 				1F0000020000000000000036 /* AppCommands.swift */,
 				1F00000200000000000004B1 /* MainMenuIconDecorator.swift */,
@@ -1552,6 +1555,7 @@
 				1F00000100000000000004AF /* LineformAppIntents.swift in Sources */,
 				1F0000010000000000000320 /* LineformSettings.swift in Sources */,
 				1F0000010000000000000321 /* SettingsView.swift in Sources */,
+				AB31B3000000000000000001 /* WorkspaceFoldersSettingsRows.swift in Sources */,
 				1F0000010000000000000013 /* LineformDocument.swift in Sources */,
 				1F0000010000000000000211 /* DocumentReloadController.swift in Sources */,
 				1F0000010000000000000014 /* EditorContainerView.swift in Sources */,
