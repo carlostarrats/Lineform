@@ -128,6 +128,33 @@ final class ReadViewTests: XCTestCase {
         XCTAssertEqual(document.text, "Tasks\r\n- [ ] one\r\n- [x] two\r\nend\r\n")
     }
 
+    /// The box is an SF Symbol attachment carrying the range, on a BOM'd file too, and its
+    /// touch target is at least 44 pt without reaching the item's words.
+    func testCheckboxIsAnAttachmentWithAFullSizeTarget() async throws {
+        let text = "\u{FEFF}- [ ] one\n- [x] two\n"
+        let document = await preparedDocument(text: text)
+        let view = readView(for: document)
+        let ranges = checkboxRanges(in: view)
+        XCTAssertEqual(ranges.map { (text as NSString).substring(with: $0) }, ["[ ]", "[x]"], "ranges count the BOM")
+        var markerLocation: Int?
+        view.textStorage.enumerateAttribute(.checkboxSourceRange, in: NSRange(location: 0, length: view.textStorage.length)) { value, range, stop in
+            if value != nil { markerLocation = range.location; stop.pointee = true }
+        }
+        let location = try XCTUnwrap(markerLocation)
+        XCTAssertNotNil(view.textStorage.attribute(.attachment, at: location, effectiveRange: nil) as? NSTextAttachment)
+        XCTAssertFalse(view.readAccessibilityActions().contains { $0.name.contains("\u{FFFC}") })
+
+        let box = try XCTUnwrap(view.checkboxGlyphRect(forSourceRange: ranges[0]))
+        XCTAssertLessThan(box.height, 44)
+        // Just outside the drawn box, still inside 44 pt: toggles.
+        XCTAssertEqual(view.checkboxSourceRange(at: CGPoint(x: box.midX, y: box.midY - 18)), ranges[0])
+        XCTAssertEqual(view.checkboxSourceRange(at: CGPoint(x: box.minX - 4, y: box.midY)), ranges[0])
+        // On the item's words: nothing.
+        XCTAssertNil(view.checkboxSourceRange(at: CGPoint(x: box.maxX + 30, y: box.midY)))
+        XCTAssertTrue(view.activateCheckbox(at: CGPoint(x: box.minX - 4, y: box.midY)))
+        XCTAssertEqual(document.text, "\u{FEFF}- [x] one\n- [x] two\n")
+    }
+
     // MARK: - Copy
 
     func testCopyPillCopiesSourceAndDoesNotEdit() async throws {

@@ -523,18 +523,21 @@ public struct MarkdownPreviewRenderer {
             attributes[.paragraphStyle] = paragraph
 
             if let checkbox = item.checkbox {
-                // A task item: draw a check glyph carrying its source range for click-to-toggle,
-                // then the item text. The glyph replaces the bullet.
-                var glyphAttributes = attributes
-                glyphAttributes[.checkboxSourceRange] = NSValue(range: checkbox.sourceRange)
-                let glyph = checkbox.isChecked ? "☑" : "☐"
-                output.append(NSAttributedString(string: glyph, attributes: glyphAttributes))
+                // A task item: the box carries its source range for click-to-toggle, then the item
+                // text. The box replaces the bullet. On screen and on paper it is an SF Symbol
+                // attachment (`square` / `checkmark.square.fill` in the theme's ink); plain-text
+                // exports (`imagesAsText`, RTF) keep the ☐ / ☑ characters.
+                output.append(checkboxMarker(isChecked: checkbox.isChecked,
+                                             sourceRange: checkbox.sourceRange,
+                                             attributes: attributes,
+                                             theme: theme,
+                                             asText: imagesAsText))
                 output.append(NSAttributedString(string: "\t", attributes: attributes))
             } else {
                 let marker = item.ordinal.map { "\($0)." } ?? "•"
                 output.append(NSAttributedString(string: "\(marker)\t", attributes: attributes))
             }
-            output.append(inlineWithMath(
+            let itemText = NSMutableAttributedString(attributedString: inlineWithMath(
                 in: item.text,
                 baseAttributes: attributes,
                 profile: profile,
@@ -543,10 +546,89 @@ public struct MarkdownPreviewRenderer {
                 imagesAsText: imagesAsText,
                 displayMetrics: displayMetrics
             ))
+            if item.checkbox?.isChecked == true {
+                // A done task reads as done: the whole item line (links and inline code too) in
+                // the secondary ink, struck. Only the rendered run changes; nested items keep
+                // their own state.
+                let done = theme.secondaryInk()
+                let whole = NSRange(location: 0, length: itemText.length)
+                itemText.addAttributes([
+                    .foregroundColor: done,
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                    .strikethroughColor: done,
+                ], range: whole)
+            }
+            output.append(itemText)
             if offset < items.count - 1 {
                 output.append(NSAttributedString(string: "\n", attributes: attributes))
             }
         }
+    }
+
+    /// The ☐ / ☑ a plain-text export writes for a task's box.
+    public static let checkboxTextGlyphs = "☐☑"
+
+    /// A rendered task line's words for an accessibility action name: without the box (the
+    /// attachment character, or ☐ / ☑ in plain text), the tab after it and surrounding space.
+    public static func taskLineText(_ renderedLine: String) -> String {
+        renderedLine.trimmingCharacters(
+            in: CharacterSet(charactersIn: checkboxTextGlyphs + "\u{FFFC}").union(.whitespacesAndNewlines)
+        )
+    }
+
+    /// How much larger than the item's font the box symbol is drawn (the mockup's box is a touch
+    /// taller than its text).
+    static let checkboxSymbolScale: CGFloat = 1.05
+
+    /// A task's box, carrying `.checkboxSourceRange` on its one character. An attachment holding
+    /// the SF Symbol sized from the item's font, baseline-aligned like the callout symbol; the
+    /// image is named "Task done" / "Task not done" so assistive tech says the state.
+    private func checkboxMarker(
+        isChecked: Bool,
+        sourceRange: NSRange,
+        attributes: [NSAttributedString.Key: Any],
+        theme: Theme,
+        asText: Bool
+    ) -> NSAttributedString {
+        var markerAttributes = attributes
+        markerAttributes[.checkboxSourceRange] = NSValue(range: sourceRange)
+        let font = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: 16)
+        guard !asText, let symbol = checkboxSymbolImage(isChecked: isChecked, theme: theme,
+                                                        pointSize: font.pointSize * Self.checkboxSymbolScale) else {
+            return NSAttributedString(string: isChecked ? "☑" : "☐", attributes: markerAttributes)
+        }
+        let attachment = NSTextAttachment()
+        attachment.image = symbol
+        // Centred on the cap height, so the box sits on the line like a capital letter.
+        let y = (font.capHeight - symbol.size.height) / 2
+        attachment.bounds = CGRect(x: 0, y: y, width: symbol.size.width, height: symbol.size.height)
+        let marker = NSMutableAttributedString(attachment: attachment)
+        marker.addAttributes(markerAttributes, range: NSRange(location: 0, length: marker.length))
+        return marker
+    }
+
+    /// `square` for an open task, outlined in the secondary ink (the mockup's grey border);
+    /// `checkmark.square.fill` for a done one, the box filled with the theme's ink and the check in
+    /// the page colour. Both inks go through `Theme.readableInk`.
+    private func checkboxSymbolImage(isChecked: Bool, theme: Theme, pointSize: CGFloat) -> PlatformImage? {
+        let ink = isChecked ? theme.readableInk(theme.textColor) : theme.secondaryInk()
+        let name = isChecked ? "checkmark.square.fill" : "square"
+        let label = isChecked
+            ? String(localized: "Task done", bundle: .module)
+            : String(localized: "Task not done", bundle: .module)
+        let palette = isChecked ? [theme.backgroundColor, ink] : [ink]
+        #if os(macOS)
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: label) else { return nil }
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: palette))
+        return base.withSymbolConfiguration(config) ?? base
+        #else
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+            .applying(UIImage.SymbolConfiguration(paletteColors: palette))
+        let image = UIImage(systemName: name, withConfiguration: config)
+        image?.accessibilityLabel = label
+        return image
+        #endif
     }
 
     /// A mutable copy of the base paragraph style (or a fresh one) for block emitters that layer

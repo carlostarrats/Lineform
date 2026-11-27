@@ -275,20 +275,50 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         XCTAssertEqual(rendered, "a link")
     }
 
-    func testTaskCheckboxRendersGlyphWithSourceRangeAttribute() throws {
-        let rendered = MarkdownPreviewRenderer().render("- [ ] task", profile: .original)
-        XCTAssertTrue(rendered.string.contains("☐"))
-        XCTAssertTrue(rendered.string.contains("task"))
-        XCTAssertFalse(rendered.string.contains("[ ]")) // marker replaced by the glyph
-        let glyphIndex = (rendered.string as NSString).range(of: "☐").location
-        let value = rendered.attribute(.checkboxSourceRange, at: glyphIndex, effectiveRange: nil) as? NSValue
-        XCTAssertEqual(value?.rangeValue, NSRange(location: 2, length: 3))
+    func testTaskCheckboxRendersSymbolWithSourceRangeAttribute() throws {
+        for (text, offset) in [("- [ ] task", 0), ("\u{FEFF}- [ ] task", 1), ("a\r\n\r\n- [ ] task", 5)] {
+            let rendered = MarkdownPreviewRenderer().render(text, profile: .original)
+            XCTAssertTrue(rendered.string.contains("task"))
+            XCTAssertFalse(rendered.string.contains("[ ]")) // marker replaced by the box
+            let boxIndex = (rendered.string as NSString).range(of: "\u{FFFC}").location
+            XCTAssertNotEqual(boxIndex, NSNotFound, "the box is an attachment")
+            XCTAssertNotNil(rendered.attribute(.attachment, at: boxIndex, effectiveRange: nil) as? NSTextAttachment)
+            let value = rendered.attribute(.checkboxSourceRange, at: boxIndex, effectiveRange: nil) as? NSValue
+            XCTAssertEqual(value?.rangeValue, NSRange(location: 2 + offset, length: 3), text.debugDescription)
+            XCTAssertEqual((text as NSString).substring(with: try XCTUnwrap(value).rangeValue), "[ ]")
+        }
     }
 
-    func testCheckedTaskRendersFilledGlyph() {
-        let rendered = MarkdownPreviewRenderer().render("- [x] done", profile: .original).string
-        XCTAssertTrue(rendered.contains("☑"))
-        XCTAssertFalse(rendered.contains("[x]"))
+    func testCheckedTaskIsStruckAndPlainTextKeepsTheGlyphs() throws {
+        let rendered = MarkdownPreviewRenderer().render("- [x] done [link](https://a.b) `code`\n- [ ] open", profile: .original)
+        XCTAssertFalse(rendered.string.contains("[x]"))
+        let ns = rendered.string as NSString
+        for word in ["done", "link", "code"] {
+            let at = ns.range(of: word).location
+            XCTAssertNotNil(rendered.attribute(.strikethroughStyle, at: at, effectiveRange: nil), word)
+        }
+        XCTAssertNil(rendered.attribute(.strikethroughStyle, at: ns.range(of: "open").location, effectiveRange: nil))
+        // Plain-text exports (RTF) keep the characters.
+        let plain = MarkdownPreviewRenderer().render(
+            "- [x] done\n- [ ] open", profile: .original, columnWidth: 600,
+            mermaidProvider: DisabledMermaidImageProvider(), mathProvider: DisabledMathImageProvider(),
+            diagramLog: NullDiagramFailureLog(), appVersion: "0", imagesAsText: true
+        ).string
+        XCTAssertTrue(plain.contains("☑") && plain.contains("☐"), plain)
+        XCTAssertEqual(MarkdownPreviewRenderer.taskLineText("\u{FFFC}\tdone\n"), "done")
+    }
+
+    /// The Mac Read view's task actions keep "Toggle task: …" without the attachment character,
+    /// and the box image names its state.
+    func testMacTaskActionsSkipTheSymbol() throws {
+        let textView = MarkdownPreviewTextView()
+        textView.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        textView.apply(text: "- [x] post the letter\n- [ ] pay", profile: .original)
+        let names = (textView.accessibilityCustomActions() ?? []).map(\.name)
+        XCTAssertEqual(names.filter { $0.contains("post the letter") }.count, 1, "\(names)")
+        XCTAssertFalse(names.contains { $0.contains("\u{FFFC}") }, "\(names)")
+        let image = try XCTUnwrap((textView.textStorage?.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?.image)
+        XCTAssertFalse(image.accessibilityDescription?.isEmpty ?? true, "the box says its state")
     }
 
     func testTableRendersAsNativeTextTableWithCellText() throws {

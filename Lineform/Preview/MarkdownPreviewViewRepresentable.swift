@@ -852,8 +852,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         textStorage.enumerateAttribute(.checkboxSourceRange, in: full, options: []) { value, range, _ in
             guard let value = value as? NSValue else { return }
             let sourceRange = value.rangeValue
-            let lineText = string.substring(with: string.lineRange(for: range))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            // The box is an attachment (U+FFFC) the name must not carry, or VoiceOver reads it.
+            let lineText = MarkdownPreviewRenderer.taskLineText(string.substring(with: string.lineRange(for: range)))
             let name = lineText.isEmpty
                 ? String(localized: "Toggle task")
                 : String(localized: "Toggle task: \(lineText)")

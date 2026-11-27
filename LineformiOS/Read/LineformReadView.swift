@@ -912,20 +912,56 @@ final class LineformReadView: UITextView {
         return true
     }
 
-    /// The source range of the task checkbox whose glyph `point` lands inside, or nil. The point
-    /// must fall inside the glyph's own rect, not merely on its line, so a tap in empty space never
-    /// toggles (the Mac's rule).
+    /// The smallest touch target around a task's box (the iPhone 44 pt rule).
+    static let checkboxMinimumTarget: CGFloat = 44
+
+    /// The source range of the task checkbox whose touch target `point` lands inside, or nil. The
+    /// target is the box's rect grown to at least 44 × 44 pt, but never past the start of the
+    /// item's text, so a tap on the words or in empty space beside them never toggles (the Mac's
+    /// rule, with the iPhone's minimum). Where two targets meet, the nearer box wins.
     func checkboxSourceRange(at point: CGPoint) -> NSRange? {
         guard textStorage.length > 0 else { return nil }
         let containerPoint = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
         let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
-        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
-        guard glyphRect.contains(containerPoint) else { return nil }
         let characterIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
-        guard characterIndex < textStorage.length,
-              let value = textStorage.attribute(.checkboxSourceRange, at: characterIndex, effectiveRange: nil) as? NSValue
-        else { return nil }
-        return value.rangeValue
+        let string = textStorage.string as NSString
+        guard characterIndex < string.length else { return nil }
+        // The tapped paragraph and its neighbours: a grown target reaches at most half a line
+        // into the next one.
+        let here = string.paragraphRange(for: NSRange(location: characterIndex, length: 0))
+        let start = here.location > 0 ? string.paragraphRange(for: NSRange(location: here.location - 1, length: 0)).location : here.location
+        let end = NSMaxRange(here) < string.length
+            ? NSMaxRange(string.paragraphRange(for: NSRange(location: NSMaxRange(here), length: 0)))
+            : NSMaxRange(here)
+        var best: (range: NSRange, distance: CGFloat)?
+        textStorage.enumerateAttribute(.checkboxSourceRange, in: NSRange(location: start, length: end - start)) { value, range, _ in
+            guard let value = value as? NSValue,
+                  let target = checkboxTarget(atCharacter: range.location),
+                  target.target.contains(containerPoint)
+            else { return }
+            let distance = hypot(containerPoint.x - target.box.midX, containerPoint.y - target.box.midY)
+            if best == nil || distance < best!.distance { best = (value.rangeValue, distance) }
+        }
+        return best?.range
+    }
+
+    /// A box's own rect and its grown touch target, in text-container coordinates.
+    private func checkboxTarget(atCharacter location: Int) -> (box: CGRect, target: CGRect)? {
+        let glyphRange = layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 1), actualCharacterRange: nil)
+        guard glyphRange.length > 0 else { return nil }
+        let box = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+        let minimum = Self.checkboxMinimumTarget
+        var target = box.insetBy(dx: -max(0, (minimum - box.width) / 2), dy: -max(0, (minimum - box.height) / 2))
+        // Never over the item's words: the target stops where the tab after the box ends.
+        let textStart: CGFloat
+        if location + 1 < textStorage.length {
+            let tabGlyphs = layoutManager.glyphRange(forCharacterRange: NSRange(location: location + 1, length: 1), actualCharacterRange: nil)
+            textStart = layoutManager.boundingRect(forGlyphRange: tabGlyphs, in: textContainer).maxX
+        } else {
+            textStart = target.maxX
+        }
+        target.size.width = max(box.maxX - target.minX, min(target.maxX, textStart) - target.minX)
+        return (box, target)
     }
 
     /// The rect of the checkbox glyph for `sourceRange`, in view coordinates (tests aim taps).
@@ -985,11 +1021,9 @@ final class LineformReadView: UITextView {
         textStorage.enumerateAttribute(.checkboxSourceRange, in: full, options: []) { value, range, _ in
             guard let value = value as? NSValue else { return }
             let sourceRange = value.rangeValue
-            // The rendered line starts with the ☐ / ☑ glyph, which VoiceOver would read as
-            // "ballot box": the action's name says the task's state in words instead.
-            let lineText = string.substring(with: string.lineRange(for: range))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: Self.checkboxGlyphs).union(.whitespaces))
+            // The rendered line starts with the box (an attachment, U+FFFC), which VoiceOver
+            // would read: the action's name says the task's state in words instead.
+            let lineText = MarkdownPreviewRenderer.taskLineText(string.substring(with: string.lineRange(for: range)))
             let name = Self.taskActionName(isDone: isTaskDone(sourceRange: sourceRange), lineText: lineText)
             actions.append(UIAccessibilityCustomAction(name: name) { [weak self] _ in
                 self?.onCheckboxToggle(sourceRange)
@@ -998,9 +1032,6 @@ final class LineformReadView: UITextView {
         }
         return actions
     }
-
-    /// The glyphs the renderer draws for a task's checkbox.
-    static let checkboxGlyphs = "☐☑"
 
     /// The task action's name: what it will do, from the task's state. "Mark task done: water
     /// the plants" on an open task, "Mark task not done: …" on a done one.

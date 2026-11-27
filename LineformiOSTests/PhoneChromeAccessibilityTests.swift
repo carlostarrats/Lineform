@@ -179,7 +179,7 @@ final class PhoneChromeAccessibilityTests: XCTestCase {
             LineformReadView.taskActionName(isDone: true, lineText: "pay"),
         ])
         for name in names {
-            XCTAssertFalse(name.contains("☐") || name.contains("☑"), name)
+            XCTAssertFalse(name.contains("☐") || name.contains("☑") || name.contains("\u{FFFC}"), name)
         }
         XCTAssertNotEqual(LineformReadView.taskActionName(isDone: false, lineText: "a"),
                           LineformReadView.taskActionName(isDone: true, lineText: "a"))
