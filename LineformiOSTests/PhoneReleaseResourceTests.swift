@@ -187,4 +187,19 @@ final class PhoneReleaseResourceTests: XCTestCase {
         }
         return nil
     }
+
+    /// Change marks (Build 4): Release syncs the save and seen fingerprints through the user's
+    /// iCloud key-value store, shared with the Mac (same bundle id); Debug carries no iCloud at all
+    /// (CLAUDE.md) and uses the in-memory store.
+    func testKeyValueStoreEntitlementIsReleaseOnly() throws {
+        func entitlements(_ name: String) throws -> [String: Any] {
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("LineformiOS/\(name)")
+            let plist = try PropertyListSerialization.propertyList(from: try Data(contentsOf: url), options: [], format: nil)
+            return try XCTUnwrap(plist as? [String: Any])
+        }
+        XCTAssertEqual(try entitlements("LineformiOS.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
+                       "$(TeamIdentifierPrefix)com.lineform.app")
+        XCTAssertNil(try entitlements("LineformiOSDebug.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"])
+    }
 }
