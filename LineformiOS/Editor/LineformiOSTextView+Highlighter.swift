@@ -91,8 +91,12 @@ extension LineformTextView {
             return
         }
         let view = highlighterSelectionViewPlacedBehindText()
-        let increased = traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
-        let fill = HighlighterSelection.fillColor(for: Theme.theme(for: profile), increasedContrast: increased)
+        let theme = Theme.theme(for: profile)
+        // The system setting, or the Styling sheet's Increase Contrast row carried on the display
+        // profile (`Theme.increasesContrast`): one rule for every grey ink and the stroke.
+        let increased = theme.increasesContrast
+            || traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+        let fill = HighlighterSelection.fillColor(for: theme, increasedContrast: increased)
         view.show(highlighterSelectionLines(for: range).map { HighlighterSelection.path(for: $0) },
                   fill: fill.cgColor,
                   separate: HighlighterSelection.darkensOverlaps(increasedContrast: increased))

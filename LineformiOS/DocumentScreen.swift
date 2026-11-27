@@ -42,8 +42,13 @@ struct DocumentScreen: View {
     /// reporting the phone once that applies; it stands in only until the window is known.
     @StateObject private var systemAppearance: SystemAppearance
     private var systemStyle: UIUserInterfaceStyle { systemAppearance.style ?? UIUserInterfaceStyle(colorScheme) }
+    /// The phone's own Increase Contrast, which holds the Styling sheet's row on.
+    @ObservedObject private var systemContrast = SystemContrast.shared
     private var profile: ReadingProfile {
-        settings.displayProfile(profileStore.activeProfile, userInterfaceStyle: systemStyle)
+        settings.displayProfile(
+            profileStore.activeProfile, userInterfaceStyle: systemStyle,
+            systemIncreasesContrast: systemContrast.increasesContrast
+        )
     }
     @State private var isShowingMenu = false
     /// The slide-over: 0 the page fills the screen, 1 the card sits at the strip with the words
@@ -419,7 +424,8 @@ struct DocumentScreen: View {
         }) {
             // The live profile's theme: the sheet recolours as a preset is picked.
             // The display theme for the inks too, so they always match the surface.
-            StylingSheet(store: profileStore, displayTheme: Theme.theme(for: profile))
+            StylingSheet(store: profileStore, settings: settings, systemContrast: systemContrast,
+                         displayTheme: Theme.theme(for: profile))
                 .stylingSheetChrome(theme: Theme.theme(for: profile))
         }
         .fileImporter(

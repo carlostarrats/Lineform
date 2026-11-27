@@ -10,6 +10,10 @@ import SwiftUI
 /// preset draws a dark sheet with readable labels whatever the phone is set to.
 struct StylingSheet: View {
     @ObservedObject var store: ReadingProfileStore
+    /// The Increase Contrast row is a per-device setting, not a profile value.
+    @ObservedObject var settings: AppSettings = .shared
+    /// The phone's own Increase Contrast, which holds the row on.
+    @ObservedObject var systemContrast: SystemContrast = .shared
 
     static let detents: Set<PresentationDetent> = [.medium, .large]
 
@@ -50,6 +54,11 @@ struct StylingSheet: View {
     // The Mac panel's labels, in its order (`ReadingExperienceInspector.visibleControlLabels`).
     // The rows draw these same constants, so the inventory and the screen cannot disagree.
     static var themesTitle: String { String(localized: "Themes") }
+    static var accessibilityTitle: String { String(localized: "Accessibility") }
+    static var pageTintTitle: String { String(localized: "Page tint") }
+    static var lineFocusTitle: String { String(localized: "Line Focus") }
+    static var wordHighlightTitle: String { String(localized: "Word Highlight When Reading Aloud") }
+    static var increaseContrastTitle: String { String(localized: "Increase Contrast") }
     static var fontTitle: String { String(localized: "Font") }
     static var fontSizeTitle: String { String(localized: "Font Size") }
     static var lineHeightTitle: String { String(localized: "Line Height") }
@@ -80,6 +89,8 @@ struct StylingSheet: View {
     static var controlLabels: [String] {
         [
             themesTitle,
+            accessibilityTitle,
+            pageTintTitle,
             fontTitle,
             fontSizeTitle,
             lineHeightTitle,
@@ -87,6 +98,9 @@ struct StylingSheet: View {
             blockSpacingQualifier,
             letterSpacingTitle,
             columnWidthTitle,
+            lineFocusTitle,
+            wordHighlightTitle,
+            increaseContrastTitle,
             readingRulerTitle,
             readingRulerDescription,
             typewriterModeTitle,
@@ -102,7 +116,14 @@ struct StylingSheet: View {
         guard size.isAccessibilitySize else { return presetGridColumnCount }
         return size >= .accessibility3 ? 1 : 2
     }
+    /// The Accessibility group is three cards or one per row, never two, so no card is left
+    /// alone in a row.
+    static func accessibilityGridColumnCount(for size: DynamicTypeSize) -> Int {
+        size.isAccessibilitySize ? 1 : presetGridColumnCount
+    }
     static let presetGridSpacing: CGFloat = 10
+    /// A tint circle's drawn diameter: smaller than the mockup's, each in a 44 pt target.
+    static let tintCircleDiameter: CGFloat = 26
     /// 13 pt at the default text size, scaled like `.footnote`.
     static let themeTitleFontSize: CGFloat = 13
     static let themeToFontSpacing: CGFloat = 10
@@ -146,6 +167,10 @@ struct StylingSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Self.sectionSpacing) {
                     presetGrid
+
+                    accessibilityGrid
+
+                    pageTintRow
                         .padding(.bottom, Self.themeToFontSpacing)
 
                     StylingPickerRow(title: Self.fontTitle) {
@@ -174,6 +199,31 @@ struct StylingSheet: View {
                     )
                     sliderRow(Self.letterSpacingTitle, \.letterSpacing, ReadingExperienceControls.letterSpacingRange)
                     sliderRow(Self.columnWidthTitle, \.columnWidth, ReadingExperienceControls.columnWidthRange)
+
+                    StylingPickerRow(title: Self.lineFocusTitle) {
+                        Picker(Self.lineFocusTitle, selection: bindings.lineFocus) {
+                            ForEach(ReadingExperienceControls.lineFocusOptions, id: \.self) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .tint(Color(uiColor: inks.pickerInk))
+                    }
+                    StylingToggleRow(
+                        title: Self.wordHighlightTitle,
+                        isOn: bindings.wordHighlight,
+                        secondaryInk: secondaryInk,
+                        switchFill: Color(uiColor: inks.switchFill)
+                    )
+                    StylingToggleRow(
+                        title: Self.increaseContrastTitle,
+                        isOn: increaseContrast,
+                        secondaryInk: secondaryInk,
+                        switchFill: Color(uiColor: inks.switchFill),
+                        isLocked: systemContrast.increasesContrast,
+                        lockedHint: ReadingExperienceControls.increaseContrastForcedHint
+                    )
 
                     StylingToggleRow(
                         title: Self.readingRulerTitle,
@@ -249,7 +299,7 @@ struct StylingSheet: View {
                 .foregroundStyle(secondaryInk)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: columns, alignment: .leading, spacing: Self.presetGridSpacing) {
-                ForEach(ReadingPreset.builtIn) { preset in
+                ForEach(ReadingPreset.themes) { preset in
                     StylingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
@@ -260,6 +310,96 @@ struct StylingSheet: View {
                 }
             }
         }
+    }
+
+    /// The Accessibility group: its label, then one full row of three cards (one per row at the
+    /// accessibility text sizes), the Themes cards' design.
+    private var accessibilityGrid: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: Self.presetGridSpacing),
+            count: Self.accessibilityGridColumnCount(for: dynamicTypeSize)
+        )
+        let selectedPresetID = bindings.selectedPresetID
+        let usesDarkChrome = theme.usesDarkChrome
+        return VStack(alignment: .leading, spacing: Self.presetGridSpacing) {
+            Text(Self.accessibilityTitle)
+                .stylingFont(size: Self.themeTitleFontSize, relativeTo: StylingRowStyle.labelTextStyle, weight: .semibold)
+                .foregroundStyle(secondaryInk)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: Self.presetGridSpacing) {
+                ForEach(ReadingPreset.accessibility) { preset in
+                    StylingPresetCard(
+                        preset: preset,
+                        isSelected: selectedPresetID == preset.id,
+                        usesDarkChrome: usesDarkChrome
+                    ) {
+                        bindings.selectPreset(preset)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Page tint: its label, then the eight circles on one row sized to the sheet, each a 44 pt
+    /// target; two rows of four when one row would squeeze the targets, and always at the
+    /// accessibility text sizes.
+    private var pageTintRow: some View {
+        let tints = ReadingExperienceControls.pageTints
+        let half = tints.count / 2
+        return VStack(alignment: .leading, spacing: Self.presetGridSpacing) {
+            Text(Self.pageTintTitle)
+                .stylingFont(size: Self.themeTitleFontSize, relativeTo: StylingRowStyle.labelTextStyle, weight: .semibold)
+                .foregroundStyle(secondaryInk)
+                .accessibilityAddTraits(.isHeader)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 0) {
+                    tintCircles(Array(tints[..<half]))
+                    tintCircles(Array(tints[half...]))
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    tintCircles(tints)
+                    VStack(spacing: 0) {
+                        tintCircles(Array(tints[..<half]))
+                        tintCircles(Array(tints[half...]))
+                    }
+                }
+            }
+        }
+    }
+
+    private func tintCircles(_ tints: [PageTint]) -> some View {
+        let baseTheme = Theme.theme(for: store.activeProfile.themeID)
+        let selected = store.activeProfile.pageTint
+        let usesDarkChrome = theme.usesDarkChrome
+        return HStack(spacing: 0) {
+            ForEach(tints, id: \.self) { tint in
+                StylingTintCircle(
+                    tint: tint,
+                    swatch: tint.swatch(for: baseTheme),
+                    isSelected: selected == tint,
+                    usesDarkChrome: usesDarkChrome,
+                    diameter: Self.tintCircleDiameter
+                ) {
+                    bindings.selectTint(tint)
+                }
+                .frame(minWidth: WordMenuMetrics.minimumTarget, maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget)
+            }
+        }
+    }
+
+    /// On whenever the phone's own Increase Contrast is on (and then not switchable); otherwise
+    /// the writer's own per-device value.
+    private var increaseContrast: Binding<Bool> {
+        let settings = settings
+        let systemContrast = systemContrast
+        return Binding(
+            get: { IncreaseContrast.isEffective(setting: settings.increaseContrast, system: systemContrast.increasesContrast) },
+            set: { value in
+                guard !systemContrast.increasesContrast else { return }
+                settings.increaseContrast = value
+            }
+        )
     }
 
     private func sliderRow(
@@ -335,6 +475,27 @@ extension StylingSheet {
 
         func selectPreset(_ preset: ReadingPreset) {
             store.applyPreset(preset)
+        }
+
+        /// The page tint, the current preset's own (Reset clears it).
+        func selectTint(_ tint: PageTint) {
+            store.update { $0.pageTint = tint }
+        }
+
+        var lineFocus: Binding<LineFocus> {
+            let store = store
+            return Binding(
+                get: { store.activeProfile.lineFocus },
+                set: { value in store.update { $0.lineFocus = value } }
+            )
+        }
+
+        var wordHighlight: Binding<Bool> {
+            let store = store
+            return Binding(
+                get: { store.activeProfile.wordHighlightEnabled },
+                set: { value in store.update { $0.wordHighlightEnabled = value } }
+            )
         }
 
         /// Drops only the current preset's edits; the other presets keep theirs.

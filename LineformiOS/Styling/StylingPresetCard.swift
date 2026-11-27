@@ -26,6 +26,9 @@ struct StylingPresetCard: View {
     static let unselectedStrokeWidth: CGFloat = 1
 
     private var theme: Theme { Theme.theme(for: preset.profile) }
+    /// OpenDyslexic draws big: its "Aa" and title are scaled to match the other cards optically,
+    /// the same scale its body text draws at (`FontOption.drawnSizeScale`).
+    private var scale: CGFloat { FontOption.drawnSizeScale(for: preset.profile.fontID) }
 
     var body: some View {
         let ink = Color(uiColor: theme.textColor)
@@ -33,11 +36,11 @@ struct StylingPresetCard: View {
         Button(action: apply) {
             VStack(spacing: 2) {
                 Text(verbatim: "Aa")
-                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize))
+                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * scale))
                     .foregroundStyle(ink)
                     .lineLimit(1)
                 Text(preset.title)
-                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize))
+                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * scale))
                     .foregroundStyle(ink)
                     // One line, as on the Mac; at the accessibility sizes the title wraps instead
                     // of shrinking or truncating.
@@ -106,7 +109,7 @@ struct StylingPresetCard: View {
         case .jetBrainsMono:
             return .system(size: size, weight: .regular, design: .monospaced)
         case .atkinsonHyperlegible:
-            return .custom("AtkinsonHyperlegible-Regular", fixedSize: size)
+            return .custom(AtkinsonNextFace.romanPostScriptName, fixedSize: size)
         case .openDyslexic:
             return .custom("OpenDyslexic-Regular", fixedSize: size)
         case .lexend, .comicSans:

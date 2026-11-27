@@ -553,7 +553,7 @@ enum WordMenuWarmUp {
         hasRun = true
         await Task.detached(priority: .utility) {
             _ = FontOption.availableGroupedOptions
-            for name in ["AtkinsonHyperlegible-Regular", "OpenDyslexic-Regular"] {
+            for name in [AtkinsonNextFace.romanPostScriptName, "OpenDyslexic-Regular"] {
                 _ = UIFont(name: name, size: 17)
             }
         }.value

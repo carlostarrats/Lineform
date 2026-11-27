@@ -31,6 +31,13 @@ final class AppSettings: ObservableObject {
     @Published var checksForAnnouncements: Bool {
         didSet { defaults.set(checksForAnnouncements, forKey: LineformSettingKeys.checksForAnnouncements) }
     }
+    /// The Styling sheet's Increase Contrast row: off by default, per device (the Mac's key).
+    /// Changing preset or Reset never changes it. While the phone's own Increase Contrast is on
+    /// the row shows On and cannot be switched off (`SystemContrast`); this keeps the writer's own
+    /// value underneath.
+    @Published var increaseContrast: Bool {
+        didSet { defaults.set(increaseContrast, forKey: LineformSettingKeys.increaseContrast) }
+    }
 
     private let defaults: UserDefaults
 
@@ -48,18 +55,32 @@ final class AppSettings: ObservableObject {
         _checksForAnnouncements = Published(initialValue: LineformSettingKeys.bool(
             LineformSettingKeys.checksForAnnouncements, default: LineformSettingKeys.Defaults.checksForAnnouncements, in: defaults
         ))
+        _increaseContrast = Published(initialValue: LineformSettingKeys.bool(
+            LineformSettingKeys.increaseContrast, default: LineformSettingKeys.Defaults.increaseContrast, in: defaults
+        ))
     }
 
     /// The profile the editor and Read draw with: `profile` with Automatic Dark Mode applied for
-    /// the iPhone's appearance, by the Mac's rule (`ReadingProfile.displayProfile`).
+    /// the iPhone's appearance, by the Mac's rule (`ReadingProfile.displayProfile`), and the
+    /// effective Increase Contrast (the row or the phone's own setting).
     static func displayProfile(
-        _ profile: ReadingProfile, automaticDarkMode: Bool, userInterfaceStyle: UIUserInterfaceStyle
+        _ profile: ReadingProfile, automaticDarkMode: Bool, userInterfaceStyle: UIUserInterfaceStyle,
+        increaseContrast: Bool = false
     ) -> ReadingProfile {
-        profile.displayProfile(automaticDarkMode: automaticDarkMode, systemIsDark: userInterfaceStyle == .dark)
+        profile.displayProfile(
+            automaticDarkMode: automaticDarkMode,
+            systemIsDark: userInterfaceStyle == .dark,
+            increaseContrast: increaseContrast
+        )
     }
 
-    func displayProfile(_ profile: ReadingProfile, userInterfaceStyle: UIUserInterfaceStyle) -> ReadingProfile {
-        Self.displayProfile(profile, automaticDarkMode: automaticDarkMode, userInterfaceStyle: userInterfaceStyle)
+    func displayProfile(
+        _ profile: ReadingProfile, userInterfaceStyle: UIUserInterfaceStyle, systemIncreasesContrast: Bool = false
+    ) -> ReadingProfile {
+        Self.displayProfile(
+            profile, automaticDarkMode: automaticDarkMode, userInterfaceStyle: userInterfaceStyle,
+            increaseContrast: IncreaseContrast.isEffective(setting: increaseContrast, system: systemIncreasesContrast)
+        )
     }
 }
 
@@ -67,6 +88,34 @@ extension UIUserInterfaceStyle {
     /// The trait-collection style for SwiftUI's colour scheme.
     init(_ colorScheme: ColorScheme) {
         self = colorScheme == .dark ? .dark : .light
+    }
+}
+
+
+/// The phone's own Increase Contrast (Settings ▸ Accessibility ▸ Display & Text Size): the
+/// trait's `accessibilityContrast == .high`, which `isDarkerSystemColorsEnabled` reports, observed
+/// through `darkerSystemColorsStatusDidChangeNotification`. It turns the Styling sheet's Increase
+/// Contrast on with it (`IncreaseContrast.isEffective`), and the highlighter already follows it.
+@MainActor
+final class SystemContrast: ObservableObject {
+    static let shared = SystemContrast()
+
+    @Published private(set) var increasesContrast: Bool
+    private var observer: NSObjectProtocol?
+
+    private init() {
+        increasesContrast = UIAccessibility.isDarkerSystemColorsEnabled
+        observer = NotificationCenter.default.addObserver(
+            forName: UIAccessibility.darkerSystemColorsStatusDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in SystemContrast.shared.refresh() }
+        }
+    }
+
+    /// Re-reads the setting (also on a trait change of the contrast trait).
+    func refresh() {
+        let increased = UIAccessibility.isDarkerSystemColorsEnabled
+        if increasesContrast != increased { increasesContrast = increased }
     }
 }
 
