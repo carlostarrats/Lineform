@@ -253,7 +253,7 @@ and the six Read items on top of it.
   highlighting.
 - [x] 2.8 Presets now draw: Dyslexia's Line focus at 1, Listening's word highlight + Line focus
   following the voice.
-- [ ] 2.9 **Golden re-record, own commit:** `RenderGoldenTests` (checkboxes, tables, front matter,
+- [x] 2.9 **Golden re-record, own commit:** `RenderGoldenTests` (checkboxes, tables, front matter,
   plus Build 1's Atkinson, OpenDyslexic scale and High Contrast changes) with before/after
   screenshots, recorded with `TEST_RUNNER_RECORD_RENDER_GOLDEN=1` and copied from the container's
   `tmp` by hand. Then `ExportParityTests` (`mac-expected.json`) in its own commit.
