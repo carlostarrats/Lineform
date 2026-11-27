@@ -1473,3 +1473,216 @@ extension OutlineSidebarViewTests {
         )
     }
 }
+
+// MARK: - Workspace Folders (several workspaces)
+
+/// Each workspace keeps every rule the single workspace had: its own held scope, watcher,
+/// generation and root; a removed workspace's scope stays held while a tab in the window reads
+/// under it. A wrong answer here is lost access to the writer's files (the 1.1.1 bug).
+@MainActor
+final class WorkspaceFoldersStoreTests: XCTestCase {
+    private var root: URL!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WorkspaceFoldersStoreTests-\(UUID().uuidString)", isDirectory: true)
+        for name in ["Notes", "Writing"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true)
+            try "# \(name)".write(to: root.appendingPathComponent("\(name)/\(name).md"), atomically: true, encoding: .utf8)
+        }
+        suiteName = "WorkspaceFoldersStoreTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)!
+        TestDefaults.destroy(defaults, suiteName: suiteName)
+    }
+
+    override func tearDownWithError() throws {
+        TestDefaults.destroy(defaults, suiteName: suiteName)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func folder(_ name: String) -> URL { root.appendingPathComponent(name, isDirectory: true) }
+
+    private func add(_ name: String) throws -> WorkspaceFolder {
+        try OutlineFileBrowserStore.addWorkspaceFolder(folder(name), defaults: defaults, ownFolders: []).get()
+    }
+
+    private func makeStore(
+        spy: SecurityScopedResourceAccessing,
+        monitors: @escaping DirectoryChangeMonitorFactory = { url, onChange in
+            FakeWorkspaceMonitor(url: url, onChange: onChange)
+        }
+    ) -> OutlineFileBrowserStore {
+        OutlineFileBrowserStore(
+            defaults: defaults,
+            iCloudDocumentsURLProvider: { _ in nil },
+            scopeAccessor: spy,
+            directoryMonitorFactory: monitors,
+            directoryRescanDebounce: 0
+        )
+    }
+
+    func testEachWorkspaceHoldsItsOwnScopeAndRemovalWaitsForTheWindowsTabs() throws {
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        let notes = try add("Notes")
+        _ = try add("Writing")
+        let spy = WorkspaceScopeSpy()
+        let store = makeStore(spy: spy)
+        XCTAssertEqual(store.workspaceRoots.map(\.title), ["Notes", "Writing"], "in the order added")
+        XCTAssertEqual(store.workspaceRoots.map { $0.items.map(\.name) }, [["Notes.md"], ["Writing.md"]])
+        XCTAssertEqual(Set(spy.began.map(\.standardizedFileURL)), Set([folder("Notes"), folder("Writing")].map(\.standardizedFileURL)))
+        XCTAssertEqual(spy.ended, [], "every workspace's scope is held, not flashed around its scan")
+        XCTAssertEqual(store.workspaceURL?.standardizedFileURL, folder("Notes").standardizedFileURL,
+                       "the save panel proposes the first workspace")
+
+        let openFile = folder("Notes").appendingPathComponent("Notes.md")
+        store.openFileURLs = { [openFile] }
+        OutlineFileBrowserStore.removeWorkspaceFolder(id: notes.id, defaults: defaults)
+        store.reloadWorkspaceFolders()
+        XCTAssertEqual(store.workspaceRoots.map(\.title), ["Writing"])
+        XCTAssertEqual(spy.ended, [], "a tab in this window still reads under the removed folder")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: openFile.path), "removing touches nothing on disk")
+        XCTAssertNil(defaults.data(forKey: WorkspaceFolderList.snapshotKey(for: notes.id)))
+
+        store.releaseUnusedWorkspaceScopes()
+        XCTAssertEqual(spy.ended, [], "still open")
+        store.openFileURLs = { [] }
+        store.releaseUnusedWorkspaceScopes()
+        XCTAssertEqual(spy.ended.map(\.standardizedFileURL), [folder("Notes").standardizedFileURL])
+    }
+
+    func testSwitchOffStopsShowingAndReleasesWithNoTabOpen() throws {
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        _ = try add("Notes")
+        let spy = WorkspaceScopeSpy()
+        let store = makeStore(spy: spy)
+        XCTAssertEqual(store.workspaceRoots.count, 1)
+
+        defaults.set(false, forKey: LineformSettingKeys.showWorkspaceFolders)
+        store.reloadWorkspaceFolders()
+        XCTAssertEqual(store.workspaceRoots, [])
+        XCTAssertEqual(spy.ended.count, 1, "no tab reads there, so the scope is given back")
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.count, 1, "the list is kept while off")
+
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        store.reloadWorkspaceFolders()
+        XCTAssertEqual(store.workspaceRoots.map(\.title), ["Notes"])
+        XCTAssertEqual(spy.began.count, 2, "turning it back on resolves and holds the scope again")
+    }
+
+    func testAddRefusesTheSameFolderAndOverlapsAndKeepsNothing() throws {
+        _ = try add("Notes")
+        let twice = OutlineFileBrowserStore.addWorkspaceFolder(folder("Notes"), defaults: defaults, ownFolders: [])
+        XCTAssertEqual(twice.failure, .alreadyInside("Notes"))
+        let holding = OutlineFileBrowserStore.addWorkspaceFolder(root, defaults: defaults, ownFolders: [])
+        XCTAssertEqual(holding.failure, .alreadyInside("Notes"))
+        let own = OutlineFileBrowserStore.addWorkspaceFolder(
+            folder("Writing"), defaults: defaults, ownFolders: [.init(name: "Lineform", url: folder("Writing"))]
+        )
+        XCTAssertEqual(own.failure, .alreadyShown("Lineform"))
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.map(\.name), ["Notes"])
+    }
+
+    func testInitScansNoWorkspaceWhileTheSwitchIsOff() throws {
+        _ = try add("Notes")
+        let spy = WorkspaceScopeSpy()
+        let store = makeStore(spy: spy)
+        XCTAssertEqual(store.workspaceRoots, [], "a fresh install keeps the switch off")
+        XCTAssertEqual(spy.began, [], "nothing is resolved or held while off")
+    }
+
+    func testMigratedWorkspaceShowsWithTheSwitchOn() throws {
+        let bookmark = try folder("Notes").bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+        defaults.set(bookmark, forKey: OutlineFileBrowserStore.workspaceBookmarkDefaultsKey)
+        let spy = WorkspaceScopeSpy()
+        let store = makeStore(spy: spy)
+        XCTAssertEqual(store.workspaceRoots.map(\.title), ["Notes"])
+        XCTAssertTrue(store.workspaceFoldersEnabled)
+        XCTAssertEqual(spy.began.count, 1)
+        XCTAssertEqual(defaults.data(forKey: OutlineFileBrowserStore.workspaceBookmarkDefaultsKey), bookmark, "old key left readable")
+    }
+
+    func testRefreshRootsRescansOnlyTheContainingWorkspace() throws {
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        _ = try add("Notes")
+        _ = try add("Writing")
+        let store = makeStore(spy: WorkspaceScopeSpy())
+        let ids = store.workspaceRoots.map(\.id)
+        let before = ids.map { store.workspaceScanGeneration(forRootID: $0) }
+        store.refreshRoots(affecting: folder("Notes").appendingPathComponent("Notes.md"))
+        let after = ids.map { store.workspaceScanGeneration(forRootID: $0) }
+        XCTAssertNotEqual(after[0], before[0], "the containing workspace re-scans")
+        XCTAssertEqual(after[1], before[1], "another workspace is left alone")
+    }
+
+    func testAStaleScanNeverLandsInAnotherWorkspace() throws {
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        _ = try add("Notes")
+        _ = try add("Writing")
+        let store = makeStore(spy: WorkspaceScopeSpy())
+        let notesID = store.workspaceRoots[0].id
+        let writingID = store.workspaceRoots[1].id
+        let generation = try XCTUnwrap(store.workspaceScanGeneration(forRootID: notesID))
+        let foreign = [OutlineFileTreeItem(url: folder("Writing").appendingPathComponent("X.md"), name: "X.md", isDirectory: false, children: [])]
+        // Notes' generation, but Writing's folder: refused (the url guard).
+        store.applyWorkspaceScan(foreign, url: folder("Writing"), generation: generation, rootID: notesID)
+        XCTAssertEqual(store.workspaceRoots[0].items.map(\.name), ["Notes.md"])
+        // An older generation for Writing: refused (latest wins).
+        let old = try XCTUnwrap(store.workspaceScanGeneration(forRootID: writingID)) &- 1
+        store.applyWorkspaceScan(foreign, url: folder("Writing"), generation: old, rootID: writingID)
+        XCTAssertEqual(store.workspaceRoots[1].items.map(\.name), ["Writing.md"])
+    }
+
+    func testRenamingOneWorkspaceInFinderRetargetsOnlyItsWatcher() throws {
+        defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
+        _ = try add("Notes")
+        _ = try add("Writing")
+        var monitors: [FakeWorkspaceMonitor] = []
+        let store = makeStore(spy: WorkspaceScopeSpy()) { url, onChange in
+            let monitor = FakeWorkspaceMonitor(url: url, onChange: onChange)
+            monitors.append(monitor)
+            return monitor
+        }
+        store.beginWatchingForExternalChanges()
+        XCTAssertEqual(monitors.count, 2)
+        let writingMonitor = try XCTUnwrap(monitors.first { $0.url.lastPathComponent == "Writing" })
+
+        let renamed = root.appendingPathComponent("Notes Renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: folder("Notes"), to: renamed)
+        store.refreshWorkspace()
+
+        XCTAssertEqual(store.workspaceURL(forRootID: store.workspaceRoots[0].id)?.standardizedFileURL, renamed.standardizedFileURL,
+                       "the bookmark followed the folder")
+        let live = monitors.filter { !$0.stopped }
+        XCTAssertTrue(live.contains { $0.url.standardizedFileURL == renamed.standardizedFileURL }, "a watcher on the new path")
+        XCTAssertFalse(writingMonitor.stopped, "the other workspace keeps its watcher")
+        XCTAssertEqual(store.workspaceRoots[0].title, "Notes Renamed")
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.first?.name, "Notes Renamed")
+    }
+}
+
+private final class WorkspaceScopeSpy: SecurityScopedResourceAccessing {
+    private(set) var began: [URL] = []
+    private(set) var ended: [URL] = []
+    func beginAccess(to url: URL) -> Bool { began.append(url); return true }
+    func endAccess(to url: URL) { ended.append(url) }
+}
+
+private final class FakeWorkspaceMonitor: DirectoryChangeMonitoring {
+    let url: URL
+    let onChange: () -> Void
+    private(set) var stopped = false
+    init(url: URL, onChange: @escaping () -> Void) {
+        self.url = url
+        self.onChange = onChange
+    }
+    func stop() { stopped = true }
+}
+
+private extension Result {
+    var failure: Failure? {
+        if case .failure(let error) = self { return error }
+        return nil
+    }
+}
