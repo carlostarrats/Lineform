@@ -380,7 +380,8 @@ above the keyboard, split by a hairline (theme ink at 0.15 through `readableInk`
 Roadmap step 7 (plan `2026-11-22-iphone-styling-sheet.md` in the Lineform-mobile planning folder).
 
 - **Entry.** The word menu's Themes (the "Aa" button is gone): the menu closes and the sheet
-  opens over the page. Only the Mac's six presets show (Original, Quiet, Paper, Code, Calm, Focus),
+  opens over the page. The Mac's presets show in the same two groups: Themes (Original, Quiet,
+  Paper, Code, Calm, Focus) and Accessibility (Low vision, Dyslexia, Listening; next round, Build 1),
   and the card the profile matches is selected.
 - **Sheet.** Coloured from the DISPLAY theme (Automatic Dark Mode applied) and always a step
   apart from the page (`StylingSheet.surface(for:)`, owner review 4): on a light theme the page
@@ -404,16 +405,22 @@ Roadmap step 7 (plan `2026-11-22-iphone-styling-sheet.md` in the Lineform-mobile
   so the Font menu follows the theme too. The sliders keep the system blue (`.tint(.systemBlue)`)
   now that the app's AccentColor is Lineform blue.
 - **Controls.** The Mac panel (`ReadingExperiencePopover.swift`), in its order and with its values:
-  header "Reading"; "Themes" with the six preset cards in three columns; Font (the available
+  header "Reading"; "Themes" with the six theme cards in three columns; "Accessibility" with the
+  three accessibility cards (one column at accessibility text sizes); "Page tint", eight circles
+  (Theme's own, Cream, Blue, Peach, Mint, Grey, Quiet, Night; 26 pt in 44 pt targets, two rows of
+  four when one row does not fit or at accessibility sizes); Font (the available
   grouped options, so Comic Sans, a Mac system font, never shows; a retired font shows the
   default); Font Size, Line Height, Block Spacing (Read / Preview), Letter Spacing and Column
-  Width sliders (continuous, no steps); Reading Ruler and Typewriter Mode with their
+  Width sliders (continuous, no steps); Line Focus (Off, 1, 3 or 5 lines; a menu picker), Word Highlight When Reading Aloud and
+  Increase Contrast (locked on, with the hint "On because Increase Contrast is on in Settings",
+  while the system's Increase Contrast is on), Reading Ruler and Typewriter Mode with their
   descriptions; Reset to Theme (the mockup's and §17's wording; the Mac's panel says Reset to
   Default; it resets only the current preset). The ranges, the value wording
   and the visible font id come from the package's `ReadingExperienceControls`, which the Mac's
   panel forwards to, so the two cannot drift.
 - **Not on the sheet.** The desktop panel has no separate theme picker, margins slider or High
-  Contrast toggle (each preset carries its theme), so the iPhone sheet has none either. Automatic
+  Contrast toggle (each preset carries its theme; a page tint changes only page and ink), so the
+  iPhone sheet has none either. Automatic
   Dark Mode is a Settings row. Column width keeps the Mac's 460–1200 range ("Full" from 1160): on
   a portrait phone the 40 pt margin governs, and the setting shows in landscape.
 - **Persistence.** Every control writes through `ReadingProfileStore` (`applyPreset`, `update`,
@@ -1074,8 +1081,8 @@ unchanged, byte for byte (`MarkdownReferenceSectionsTests.testIPhoneWordingSpeak
 ### Themes
 
 The word closes the menu and opens the Styling sheet (see "Styling sheet"): the Mac's Reading
-Experience panel, the Mac's six presets (Original, Quiet, Paper, Code, Calm, Focus), selecting the
-preset the profile matches. The sheet has no title (owner review 2): it starts with the small
+Experience panel, the Mac's presets (Themes: Original, Quiet, Paper, Code, Calm, Focus;
+Accessibility: Low vision, Dyslexia, Listening), selecting the preset the profile matches. The sheet has no title (owner review 2): it starts with the small
 "Themes" label (13 pt semibold, secondary ink, 27 pt below the top: the mockup's padding, grabber and
 gap) and the preset cards, then the controls (`word-menu.html` `openThemes()`). On a dark theme the sheet is a step darker than the page (#1F1F1F,
 `StylingSheet.surface(for:)`) and every preset card has a visible light edge (white at 0.26), so the
@@ -1753,8 +1760,12 @@ untinted system controls Lineform blue: alert buttons, menu checkmarks, the Font
 system blue on purpose: Preview's link button (`PhoneInk.Role.linkGlyph`, to match the Mac) and
 the Styling sheet's sliders (`.tint(.systemBlue)` in `StylingSliderRow`).
 
-Increase Contrast is not mapped onto the High Contrast theme. That is a product decision for the
-owner.
+Increase Contrast (next round, Build 1) is the Styling sheet's toggle, stored under the Mac's
+`Lineform.settings.increaseContrast` key, and is forced on while the system's Increase Contrast
+(`UIAccessibility.isDarkerSystemColorsEnabled`, observed by `SystemContrast`) is on. It sets the
+display profile's `increasesContrast`: secondary inks and hairlines move halfway to the ink
+(`Theme.increasedContrastAlpha`) and the highlighter takes its increased opacity. It is still not
+mapped onto the High Contrast theme.
 
 ### Document text does not track Dynamic Type
 

@@ -258,3 +258,17 @@ empty link/image destination, the fence run-length and trailing-content rules, a
 swallowing the rest of the document, the BOM, and the nine-digit ordered-marker cap. It is a
 hand-copy that cannot import the app's rules, which is exactly why every claim that it "now agrees"
 has to be asserted by a test rather than believed.
+
+## Atkinson Hyperlegible Next and the weight step (next round, Build 1)
+
+The bundled Atkinson face is Atkinson Hyperlegible Next, two variable files (roman and italic,
+wght 200–800), registered by `BundledFontRegistrar`. `AtkinsonNextFace.font(size:bold:italic:)`
+builds every face from its PostScript name plus `kCTFontVariationAttribute`, because a face with a
+varied weight no longer converts through `NSFontManager` / `UIFontDescriptor` traits (spike 1.1).
+`lineformFont(_:adding:)` and `lineformFont(_:resizedTo:)` rebuild Next faces from their traits,
+so bold, italic and resizing keep working. The weight steps down as the size goes up
+(`FontWeightStep`): 400 / 700 up to 24 pt, then linear to 360 / 640 at 48 pt, the font-size
+slider's maximum. OpenDyslexic draws at 0.86 × the nominal size (`FontOption.drawnSizeScale`), so
+its x-height sits closer to the other faces. Captions use `Theme.secondaryInk(alpha:)`, and the
+horizontal rule and table borders use `Theme.hairline(alpha:)`, so Increase Contrast reaches them.
+

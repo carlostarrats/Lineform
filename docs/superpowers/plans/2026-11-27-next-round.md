@@ -156,39 +156,39 @@ Contrast.
 - Catalogs: package, `Lineform/Localizable.xcstrings`, `LineformiOS/Localizable.xcstrings`.
 
 **Tasks:**
-- [ ] 1.1 **Spike first: Next's bold and weight axis.** Register the variable Next files; confirm
+- [x] 1.1 **Spike first: Next's bold and weight axis.** Register the variable Next files; confirm
   `NSFontManager` bold conversion and the iPhone `lineformFont(_:adding:)` give a true bold, italic
   follows its roman, and a weight-axis variation (400 → ~360, 700 → ~640) resolves on both
   platforms. If it fails, stop and tell Carlos before anything depends on it.
-- [ ] 1.2 Swap the font files; `FontID.atkinsonHyperlegible` keeps its raw value and resolves to
+- [x] 1.2 Swap the font files; `FontID.atkinsonHyperlegible` keeps its raw value and resolves to
   Next; menu entry "Atkinson Hyperlegible Next"; PostScript names updated in the card previews and
   `WordMenuWarmUp`.
-- [ ] 1.3 Size-to-weight step in `availableFont`: 400 up to 24 pt, easing to ~360 at the largest
+- [x] 1.3 Size-to-weight step in `availableFont`: 400 up to 24 pt, easing to ~360 at the largest
   size; bold in proportion. Applied by drawn point size per run.
-- [ ] 1.4 OpenDyslexic drawn at ~86 % of nominal where the font resolves (Write, Read, Preview,
+- [x] 1.4 OpenDyslexic drawn at ~86 % of nominal where the font resolves (Write, Read, Preview,
   Styled PDF, print); slider shows nominal; Dyslexia card "Aa" and title scaled to match.
-- [ ] 1.5 New profile fields, all optional and decoding old profiles: page tint (unknown value →
+- [x] 1.5 New profile fields, all optional and decoding old profiles: page tint (unknown value →
   theme's own), Line focus (off / 1 / 3 / 5), word highlight (bool). `highContrastEnabled` now
   means pure ink on its own page. `FocusMode` untouched.
-- [ ] 1.6 `PageTint`: the eight page-and-ink pairs (theme's own, Cream, Blue, Peach, Mint, Grey,
+- [x] 1.6 `PageTint`: the eight page-and-ink pairs (theme's own, Cream, Blue, Peach, Mint, Grey,
   Quiet, Night); `theme(for:)` applies the tint; `usesDarkChrome` follows the drawn page;
   Automatic Dark Mode maps light tints to Quiet and leaves Quiet/Night; export clears the tint.
-- [ ] 1.7 Increase Contrast: one package rule every grey ink and hairline asks; per-device key,
+- [x] 1.7 Increase Contrast: one package rule every grey ink and hairline asks; per-device key,
   default off; effective-on when the system setting is on (Mac `NSWorkspace` notification; iPhone
   trait + `darkerSystemColorsStatusDidChangeNotification`); the highlighter reads the same rule.
-- [ ] 1.8 `ChangeMarkPalette` (orange, dot, AI underline, AI ink = secondary ink) with Increase
+- [x] 1.8 `ChangeMarkPalette` (orange, dot, AI underline, AI ink = secondary ink) with Increase
   Contrast strengths. The light dot is darkened to reach 3:1 (decided, record § Calls made from
   the build plan's cross-check).
-- [ ] 1.9 Presets: three new UUIDs (Low vision, Dyslexia, Listening) in `builtIn` with a group
+- [x] 1.9 Presets: three new UUIDs (Low vision, Dyslexia, Listening) in `builtIn` with a group
   tag; English `profile.name`, localized `title`; the four hidden presets retired; starting values
   from the spec table (Carlos tunes them in Review A).
-- [ ] 1.10 Mac panel and iPhone sheet: Accessibility label + one row of three cards; tint row
+- [x] 1.10 Mac panel and iPhone sheet: Accessibility label + one row of three cards; tint row
   (44 pt targets on iPhone, smaller circles, more space); Line Focus and Word Highlight rows
   (controls only; drawing comes in Build 2); Increase Contrast switch (locked on with hint when the
   system forces it). Order per presets §2.1. No description line, no new dividers.
-- [ ] 1.11 Credits and licence docs; `LocalizationSourceSweepTests` allowlist entry for the font
+- [x] 1.11 Credits and licence docs; `LocalizationSourceSweepTests` allowlist entry for the font
   name; `ReleaseResourceTests` licence list.
-- [ ] 1.12 Add the `.atkinsonHyperlegible` case to `RenderGoldenTests`. **Do not re-record yet**;
+- [x] 1.12 Add the `.atkinsonHyperlegible` case to `RenderGoldenTests`. **Do not re-record yet**;
   the golden is re-recorded once at the end of Build 2 (it is expected red in between).
 
 **Tests while building:** `ThemeTests`, `ReadingProfileTests`, `ReadingProfileStoreTests`,
