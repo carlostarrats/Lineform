@@ -45,6 +45,7 @@ final class ReadWordLocatorTests: XCTestCase {
             for range in spokenWords {
                 guard let shown = locator.renderedRange(forSpokenRange: range, in: map) else { continue }
                 found += 1
+                XCTAssertEqual(locator.renderedRange(forSpokenRange: range, in: map), shown, "asking again gives the same word")
                 XCTAssertEqual(renderedString.substring(with: shown), (map.text as NSString).substring(with: range))
                 XCTAssertGreaterThan(shown.location, previous, "a word went backwards")
                 previous = shown.location

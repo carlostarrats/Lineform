@@ -19,6 +19,9 @@ public final class ReadWordLocator {
     /// The rendered block the cursor is in, and where the next search starts.
     private var cursorBlock: NSRange?
     private var cursor = 0
+    /// The last word asked for and its answer: asking again (a re-layout, a late publisher
+    /// delivery) gives the same range instead of searching on past it.
+    private var last: (spoken: NSRange, found: NSRange?)?
 
     public init(rendered: NSAttributedString) {
         var runs: [Run] = []
@@ -38,10 +41,18 @@ public final class ReadWordLocator {
     public func reset() {
         cursorBlock = nil
         cursor = 0
+        last = nil
     }
 
     /// The rendered range of the word at `spokenRange` in `map.text`, or nil.
     public func renderedRange(forSpokenRange spokenRange: NSRange, in map: SpokenTextMap) -> NSRange? {
+        if let last, NSEqualRanges(last.spoken, spokenRange) { return last.found }
+        let found = locate(spokenRange, in: map)
+        last = (spokenRange, found)
+        return found
+    }
+
+    private func locate(_ spokenRange: NSRange, in map: SpokenTextMap) -> NSRange? {
         guard let word = map.spokenWord(spokenRange)?.trimmingCharacters(in: .whitespacesAndNewlines), !word.isEmpty,
               let segment = map.segment(containing: spokenRange.location),
               let block = renderedRange(forSource: segment.sourceRange)

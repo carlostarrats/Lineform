@@ -95,4 +95,49 @@ final class ReadSpokenWordTests: XCTestCase {
         view.updateSpokenWord()
         XCTAssertNil(view.spokenWord.wordRange, "stale text stops highlighting")
     }
+
+    /// Dyslexia draws the band; Listening draws the band and the word, and the band follows the
+    /// voice to a line far down the page.
+    func testPresetsDrawTheBandAndListeningFollowsTheVoice() throws {
+        // The Accessibility group in panel order: Low vision, Dyslexia, Listening.
+        func preset(_ name: String) throws -> ReadingProfile {
+            let order = ["Low vision", "Dyslexia", "Listening"]
+            let presets = ReadingPreset.accessibility
+            XCTAssertEqual(presets.count, order.count)
+            return presets[try XCTUnwrap(order.firstIndex(of: name))].profile
+        }
+        XCTAssertEqual(try preset("Dyslexia").lineFocus, .one)
+        XCTAssertFalse(try preset("Dyslexia").wordHighlightEnabled)
+        let listening = try preset("Listening")
+        XCTAssertEqual(listening.lineFocus, .one)
+        XCTAssertTrue(listening.wordHighlightEnabled)
+
+        let text = (0..<80).map { "Line \($0) of the document." }.joined(separator: "\n\n")
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        let view = MarkdownPreviewTextView()
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        scrollView.documentView = view
+        view.isReadMode = true
+        view.apply(text: text, profile: listening)
+        view.layoutManager?.ensureLayout(for: view.textContainer!)
+        view.sizeToFit()
+        view.updateLineFocus()
+        XCTAssertFalse(try XCTUnwrap(view.lineFocusOverlay).isHidden, "Listening draws the band")
+
+        let fake = WordFake()
+        let controller = SpeechController(synthesizer: fake)
+        view.speechController = controller
+        let map = SpeechTextExtractor.mapped(from: text)
+        controller.startSpeaking(map, documentText: text)
+        let target = (map.text as NSString).range(of: "40")
+        fake.onWillSpeak?(target)
+        view.updateSpokenWord()
+        XCTAssertNotNil(view.spokenWord.wordRange, "before the move")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let shown = try XCTUnwrap(view.spokenWord.wordRange)
+        XCTAssertEqual((view.string as NSString).substring(with: shown), "40")
+        let line = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: shown.location, layoutManager: view.layoutManager!))
+        let bandTop = scrollView.contentView.bounds.minY + view.lineFocusBandTop - view.textContainerOrigin.y
+        XCTAssertEqual(bandTop, line.minY, accuracy: 0.5, "the band followed the voice")
+    }
 }
