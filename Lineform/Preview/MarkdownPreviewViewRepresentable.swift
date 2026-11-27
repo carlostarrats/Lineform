@@ -137,6 +137,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let reflowAnchor = (widthChanged && !inLiveResize) ? reflowAnchorForWidthChange() : nil
         super.setFrameSize(newSize)
         updateTextContainerLayout()
+        if widthChanged { invalidateOverlayGeometry() }
         // Refit block diagrams/equations on EVERY width change — the same place `updateTextContainerLayout`
         // already tracks the window (so it works during a live window/split drag, unlike the
         // unreliable `viewDidEndLiveResize` on a scroll view's documentView). During a live resize
@@ -391,6 +392,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         // The renderer fits diagrams/equations to the reading column; refit to the current window
         // width so a fresh render on a narrow window doesn't overflow until the next resize.
         refitBlockAttachments()
+        invalidateOverlayGeometry()
         // Pills moved with the new content; recompute their pointing-hand cursor rects.
         window?.invalidateCursorRects(for: self)
     }
@@ -426,7 +428,15 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             didChange = true
         }
         if didChange {
-            layoutManager.ensureLayout(for: textContainer)
+            // Only through the visible window: a whole-document layout here was the same cost the
+            // windowed pills removed (an attachment far below the page lays out only when it is
+            // reached).
+            if let window = overlayWindow() {
+                layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(window)))
+            } else {
+                layoutManager.ensureLayout(for: textContainer)
+            }
+            invalidateOverlayGeometry()
         }
     }
 
@@ -506,16 +516,101 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         super.mouseExited(with: event)
     }
 
-    /// Every pill currently laid out: one copy pill per `.codeBlockSourceRange` run (top-right of the
-    /// block) and one Reconnect pill per `.imageReconnect` placeholder run (trailing it). Enumerating
-    /// the two attributes is O(number of blocks) — a handful per document.
+    /// The pills for the current layout, measured only for the overlay window (a page above the
+    /// visible one to a page below it) and cached per render, layout width and window. `draw`,
+    /// `mouseMoved`, `cursorUpdate` and `mouseDown` all read this; a scroll that shows characters
+    /// outside the cached window measures again (the iPhone's `placeOverlaysIfUncovered` rule).
+    /// Measuring a pill lays the text out down to it, so pills for the whole of a long document
+    /// laid it all out on the first draw (about 0.9 s on 1 MB with code near the end).
     private func previewPills() -> [PreviewPill] {
+        let visible = visibleCharacterRange()
+        if let cache = pillCache,
+           cache.generation == layoutGeneration,
+           abs(cache.width - bounds.width) < 0.5,
+           Self.window(cache.window, covers: visible, length: textStorage?.length ?? 0) {
+            return cache.pills
+        }
+        let window = overlayWindow()
+        let pills = previewPills(in: window)
+        pillCache = PillCache(window: window, width: bounds.width, generation: layoutGeneration, pills: pills)
+        return pills
+    }
+
+    private struct PillCache {
+        let window: NSRange?
+        let width: CGFloat
+        let generation: Int
+        let pills: [PreviewPill]
+    }
+
+    private var pillCache: PillCache?
+    /// Bumped whenever glyph positions can move without a scroll: a render, a refit, a width
+    /// change. Anything cached from the layout (pills, table rects) is stale after it.
+    private(set) var layoutGeneration = 0
+
+    func invalidateOverlayGeometry() {
+        layoutGeneration &+= 1
+        pillCache = nil
+        needsDisplay = true
+    }
+
+    /// Whether `window` (nil = everything) holds every character in `visible`.
+    private static func window(_ window: NSRange?, covers visible: NSRange?, length: Int) -> Bool {
+        guard let window else { return true }
+        guard let visible else { return true }
+        let coversStart = visible.location >= window.location || window.location == 0
+        let coversEnd = NSMaxRange(visible) <= NSMaxRange(window) || NSMaxRange(window) >= length
+        return coversStart && coversEnd
+    }
+
+    /// The characters on screen, or nil when the view is not in a scroll view.
+    func visibleCharacterRange() -> NSRange? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0,
+              let clip = enclosingScrollView?.contentView, clip.bounds.height > 1 else { return nil }
+        var rect = clip.bounds
+        rect.origin.x = 0
+        rect.origin.y -= textContainerOrigin.y
+        rect.size.width = max(1, textContainer.size.width)
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        return layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    /// The characters from a page above the visible one to a page below it; nil (everything)
+    /// before the view is in a sized scroll view. Only that stretch is laid out to find it: when
+    /// it starts inside the laid-out prefix the prefix is extended through it, otherwise the whole
+    /// text is laid out first. A position is never taken from an estimate (a pill placed from one
+    /// sits on the wrong line). The same window bounds every Read drawing: table rules and scroll
+    /// boxes, the Line focus band and the word highlight.
+    func overlayWindow() -> NSRange? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0,
+              let clip = enclosingScrollView?.contentView, clip.bounds.height > 1, bounds.width > 1 else { return nil }
+        let page = clip.bounds.height
+        let top = clip.bounds.minY - textContainerOrigin.y
+        let rect = NSRect(x: 0, y: max(0, top - page), width: max(1, textContainer.size.width), height: page * 3)
+        var glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        if glyphs.length > 0, glyphs.location <= layoutManager.firstUnlaidGlyphIndex() {
+            layoutManager.ensureLayout(forGlyphRange: NSRange(location: 0, length: NSMaxRange(glyphs)))
+        } else {
+            layoutManager.ensureLayout(for: textContainer)
+        }
+        glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        return layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    /// The pills whose runs touch `window` (nil = every pill), in view coordinates: one copy pill
+    /// per `.codeBlockSourceRange` run (top-right of the block) and one Reconnect pill per
+    /// `.imageReconnect` placeholder run (trailing it). Runs outside the window are never measured.
+    private func previewPills(in window: NSRange?) -> [PreviewPill] {
         guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return [] }
         var pills: [PreviewPill] = []
         let full = NSRange(location: 0, length: textStorage.length)
+        func isMeasured(_ range: NSRange) -> Bool {
+            guard let window else { return true }
+            return NSIntersectionRange(range, window).length > 0 || NSLocationInRange(range.location, window)
+        }
 
         textStorage.enumerateAttribute(.codeBlockSourceRange, in: full, options: []) { value, range, _ in
-            guard let value = value as? NSValue else { return }
+            guard let value = value as? NSValue, isMeasured(range) else { return }
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let blockRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
                 .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
@@ -536,7 +631,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
 
         let reconnectWidth = Self.reconnectPillWidth
         textStorage.enumerateAttribute(.imageReconnect, in: full, options: []) { value, range, _ in
-            guard value != nil,
+            guard value != nil, isMeasured(range),
                   let sourceValue = textStorage.attribute(.imageSourceRange, at: range.location, effectiveRange: nil) as? NSValue else { return }
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let runRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
@@ -554,6 +649,17 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         }
         return pills
     }
+
+    #if DEBUG
+    /// The pills `draw` would paint now, with their source ranges (tests).
+    func pillSourceRangesForTesting() -> [(rect: NSRect, sourceRange: NSRange)] {
+        previewPills().map { ($0.rect, $0.sourceRange) }
+    }
+    /// Every pill, measured over the whole document (tests compare the window against it).
+    func allPillSourceRangesForTesting() -> [(rect: NSRect, sourceRange: NSRange)] {
+        previewPills(in: nil).map { ($0.rect, $0.sourceRange) }
+    }
+    #endif
 
     /// The pill's drawn label. One constant, because its WIDTH is measured from it — two
     /// literals would let a translation change the text without changing the hit rect.
