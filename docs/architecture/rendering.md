@@ -272,3 +272,64 @@ slider's maximum. OpenDyslexic draws at 0.86 × the nominal size (`FontOption.dr
 its x-height sits closer to the other faces. Captions use `Theme.secondaryInk(alpha:)`, and the
 horizontal rule and table borders use `Theme.hairline(alpha:)`, so Increase Contrast reaches them.
 
+
+## The Read drawing layer (next round, Build 2, 2026-11-27)
+
+Everything here draws in Read on both apps from the one attributed string `MarkdownPreviewRenderer`
+builds. Offsets always come from `markdownSourceLines(in:)` ranges (CRLF and BOM safe). Anything
+drawn behind or over the text is geometry, never a text-storage attribute, and is measured only
+for the overlay window (a page above to a page below the visible one; layout is extended through
+the window when it starts inside the laid-out prefix, and positions are never estimated).
+
+- **Mac pill windowing (2.1).** `previewPills()` measures only the overlay window, cached per
+  render, width and window, the iPhone's shape. `ReadPillWindowingTests` holds the ratio gate and
+  a windowed-equals-whole check. This window bounds the table rules, the Line focus band and the
+  word highlight.
+- **Front matter (2.2, 2.3).** `MarkdownFrontMatter` is the one rule: `---` alone on line 1 (after
+  an optional BOM), LF or CRLF, closed by the first later line starting with `---`; an unclosed
+  block is not front matter. `range(in:)` serves Writing Tools protection and spell check over raw
+  text; `closingLineIndex(in:)` serves the renderer, read aloud, the outline and the AI structure
+  map over source lines. Read shows only `title`, `date` and `author`: a small date · author line in
+  secondary ink above the title, which renders as a heading (shown once when the first heading
+  repeats it). The new `MarkdownBlock.frontMatter` case is classified as protected structure
+  (`MarkdownStructureInventoryTests`). The outline skips the YAML lines and lists the title first
+  unless a heading repeats it. HTML export does not ask for the case, so it stays one-to-one. The
+  Quick Look appex mirrors the rule by hand (`QuickLookFrontMatter`);
+  `MarkdownFrontMatterAgreementTests` asserts they agree.
+- **Checkboxes (2.4).** A task box is an `NSTextAttachment` holding an SF Symbol and carrying
+  `.checkboxSourceRange` (toggle, stale refusal and undo unchanged). Open is `square` in secondary
+  ink; done is `checkmark.square.fill` with the page colour on `readableInk(textColor)`, and the
+  item's words are secondary ink with one strikethrough. The box is 1.05 × the font size, centred
+  on the cap height. Its image description is "Task done" / "Task not done" (the Mac's VoiceOver
+  text). Action names use `MarkdownPreviewRenderer.taskLineText(_:)`, which trims ☐☑, U+FFFC and
+  whitespace. `imagesAsText` (RTF) writes ☐ / ☑ instead, so plain-text and RTF exports keep the
+  glyphs. Copying from Read now yields U+FFFC for the box. The iPhone's hit target is 44 pt around
+  the box, clipped at the start of the item's words; the nearest box wins.
+- **Tables (2.5).** One row model on both apps, replacing the Mac's on-screen `NSTextTable` and
+  the iPhone's percentage stops: one paragraph per row, cells joined by tabs, tab stops at each
+  column's natural width plus a 24 pt gap, `.byClipping`, never wrapping; 6 pt row padding. The
+  parser keeps the delimiter's colon flag (`MarkdownTable.explicitAlignments`). A column whose body
+  cells are all numbers (ASCII digits; "—", "–" and "-" count as empty) is right-aligned with
+  tabular digits, unless a colon says otherwise (`MarkdownTableNumbers`). `.markdownTableLayout`
+  (`MarkdownTableLayout`: natural width, column starts, content widths, rows) rides on the rows.
+  Rules are drawn behind the text for the tables in the overlay window
+  (`ReadTableGeometry`): a 1.5 pt header rule in full ink and 1 pt hairlines
+  (`hairline(alpha: 0.18)`) between rows, none under the last row, spanning the table's natural
+  width. A table wider than the column gets a sideways scroll box (`ReadTableScrollBox`, Mac
+  `NSScrollView`, iPhone `UIScrollView`) over exactly the rows' rect, showing the same rows row for
+  row with its own rules on an opaque page background. The main text keeps the cells for copy,
+  Find and VoiceOver; the box is hidden from accessibility, and vertical wheel or pan gestures pass
+  through to the page. A box's sideways offset is kept across a same-text re-render. Because the
+  box is opaque, the Line focus wash, a selection or the word highlight under it are covered.
+- **Line focus (2.6).** Read only, never Split or Preview. `LineFocusBand` (package) is the
+  geometry: the band is the first line's height below the top when Read is at the top, always whole
+  line fragments (1, 3 or 5 lines), and everything above and below is washed with the page colour
+  at 0.66 (light) or 0.62 (dark), × 0.72 under Increase Contrast. The wash is two rects in an
+  overlay fixed to the view (Mac: a floating subview of the scroll view; iPhone: a subview kept at
+  the bounds on every scroll). A scroll settles on a line top (Mac: on live-scroll end; iPhone:
+  the drag's target offset); a click or tap on a line moves it into the band; ↑ / ↓ move one
+  line; extra room below the text lets the last line reach the band
+  (`bottomRoom` = viewport − band top − 24). Moves animate 0.18 s and jump under Reduce Motion.
+- **Word highlight (2.7).** See `editor-behavior.md` § Read-aloud word highlight.
+- **Presets (2.8).** Dyslexia stores Line focus at 1; Listening stores Line focus at 1 and the word
+  highlight, so the band follows the voice.

@@ -1850,3 +1850,30 @@ note ending in "?" gets an answer; a note asking "firmer" gets a blank). On the 
 only). Prompt-word lists for German, French, Spanish, Japanese and Simplified Chinese. The
 comment card / comment field code is no longer reachable and is left for the selection
 toolbar's and selection row's redesign to remove.
+
+## Read-aloud word highlight (next round, Build 2, 2026-11-27)
+
+In Read only (not Split's preview or the iPhone's Preview pane), with the profile's word
+highlight on, the word being spoken sits on the highlighter, drawn exactly like a selection
+(Mac `HighlighterSelectionDrawing` in `drawBackground`, iPhone a `HighlighterSelectionView`
+under the text), measured over visible lines only, never a text attribute.
+
+- **Mapping.** Start Speaking reads `SpeechTextExtractor.mapped(from:range:)`, a `SpokenTextMap`:
+  the spoken text plus segments pairing each spoken run with its source line or block, and the
+  base offset of a Write-mode start. `SpeechSynthesizing` gained `onWillSpeak`;
+  `SystemSpeechSynthesizer` forwards `willSpeakRangeOfSpeechString` only for the current utterance
+  (the same identity rule as `didFinish`). Both fakes model it (`speakWord`, current utterance
+  only). `SpeechController` publishes `spokenRange`, keeps `spokenMap` and `spokenDocumentText`,
+  and bumps `readingID` per reading.
+- **Locating.** `ReadWordLocator` (package) indexes the render's `.sourceSpan` runs once per
+  render, finds the segment's rendered block, then the word inside it with a forward cursor per
+  block, so repeated words resolve in order. A word not found is not highlighted; asking for the
+  same spoken word again returns the same range. When the document text differs from the text
+  the reading started with (`spokenDocumentText`), nothing is highlighted.
+- **Following.** The page follows the spoken line: with Line focus on, the band moves to it;
+  otherwise, when the line would leave the view, the page scrolls so it sits 48 pt below the top
+  (animated unless Reduce Motion). A scroll the reader starts (Mac live scroll, iPhone drag) calls
+  `stopFollowing()`; the highlight keeps moving. Any read-aloud control (Start, Pause, Resume)
+  resumes following, and on the iPhone a tap on the Read Aloud pill's status area does too (VoiceOver
+  action "Follow reading"). There is no Mac Follow menu item (decisions record, 2026-11-27).
+  Pause keeps the word; Stop and finish clear it.

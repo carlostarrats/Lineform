@@ -224,34 +224,34 @@ and the six Read items on top of it.
 - Quick Look: `LineformQuickLook/QuickLookMarkdownRenderer.swift` (front matter mirror).
 
 **Tasks:**
-- [ ] 2.1 **Mac pill windowing (item 7) first.** `previewPills()` measures only the overlay window
+- [x] 2.1 **Mac pill windowing (item 7) first.** `previewPills()` measures only the overlay window
   (a page above to a page below), cached per render, width and window; extend the laid-out prefix
   through the window, never estimate. Ratio gate + windowed-equals-whole test, the iPhone's shape.
   This window bounds every later drawing in this build and in Build 4.
-- [ ] 2.2 `MarkdownFrontMatter`: one range rule (moved from `frontMatterRange`, BOM/CRLF), the
+- [x] 2.2 `MarkdownFrontMatter`: one range rule (moved from `frontMatterRange`, BOM/CRLF), the
   `title` / `date` / `author` reader. Writing Tools protection calls it. Slides (Build 6) and the
   Quick Look mirror use it too.
-- [ ] 2.3 Front matter header: new `MarkdownBlock` case, classified as protected structure;
+- [x] 2.3 Front matter header: new `MarkdownBlock` case, classified as protected structure;
   date · author line in secondary ink; title as heading; title-equals-first-heading shows once;
   outline entry; header `.sourceSpan`; Quick Look hand mirror + agreement test.
-- [ ] 2.4 Checkboxes: SF Symbol attachments carrying `.checkboxSourceRange`; done = ink-filled
+- [x] 2.4 Checkboxes: SF Symbol attachments carrying `.checkboxSourceRange`; done = ink-filled
   box, secondary ink, struck; action names skip U+FFFC; Mac "done" in the accessibility text;
   iPhone 44 pt target.
-- [ ] 2.5 Tables: one row model on both apps (tab stops, natural widths, never wrap); colon flag
+- [x] 2.5 Tables: one row model on both apps (tab stops, natural widths, never wrap); colon flag
   kept by the parser; number columns right-aligned with tabular digits; quieter rules drawn behind
   text in the window; wide tables get a sideways scroll box over the rows' rect (main text keeps
   the cells for copy, Find, VoiceOver; the box is hidden from accessibility); vertical gestures
   pass through. Paper: scale to fit, wrap only below a floor (chosen on paper).
-- [ ] 2.6 Line focus (Read only): `LineFocusBand` geometry, a page-colour wash fixed to the view,
+- [x] 2.6 Line focus (Read only): `LineFocusBand` geometry, a page-colour wash fixed to the view,
   snap to line tops on scroll end, click/tap moves a line in, ↑/↓, extra bottom room, Reduce
   Motion jumps, lighter wash under Increase Contrast.
-- [ ] 2.7 Word highlight (Read only): mapped `SpeechTextExtractor` result with a base offset;
+- [x] 2.7 Word highlight (Read only): mapped `SpeechTextExtractor` result with a base offset;
   will-speak callback on `SpeechSynthesizing` with utterance identity; `FakeSynthesizer` models
   shipping callbacks; `ReadWordLocator` (`.sourceSpan` index once per render, forward cursor);
   drawn with the highlighter; page follows the spoken line; reader scroll stops following; iPhone
   pill status area resumes, Mac Follow item / any speech control resumes; stale text stops
   highlighting.
-- [ ] 2.8 Presets now draw: Dyslexia's Line focus at 1, Listening's word highlight + Line focus
+- [x] 2.8 Presets now draw: Dyslexia's Line focus at 1, Listening's word highlight + Line focus
   following the voice.
 - [ ] 2.9 **Golden re-record, own commit:** `RenderGoldenTests` (checkboxes, tables, front matter,
   plus Build 1's Atkinson, OpenDyslexic scale and High Contrast changes) with before/after

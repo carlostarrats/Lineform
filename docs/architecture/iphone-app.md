@@ -286,14 +286,22 @@ lives in a lazily made `State` object (`testFactoryPathHasEveryDefault`).
   table tab stops, then restores the anchor, again once in the next `layoutSubviews` because
   UITextView can pull the offset back while it grows `contentSize`. A profile change keeps the top
   passage by its source position.
-- **Tables** are the iOS tab-stop rows (`docs/architecture/rendering.md`, platform seam). The view
-  rescales their stops to `blockAttachmentFitWidth` on every render and width change, and draws
-  the hairline grid behind the text. The row lines end at that fit width, and the column edges are
-  the running sum of the renderer's column fractions (`.markdownTableColumnFractions`, from
-  `fitColumnPercentages`, the numbers the stops are placed with) times the fit width, so no edge
-  cuts a cell that fits its column, whatever the alignment.
-- **Checkboxes.** A tap recognizer begins only on a checkbox glyph rect (`checkboxSourceRange(at:)`,
-  the Mac's glyph hit test).
+- **Tables** are the shared row model (`rendering.md` § The Read drawing layer): natural-width
+  tab stops that never wrap, number columns right-aligned. `layoutTableGrid` draws the header rule
+  and row hairlines behind the text for tables in the overlay window, and puts a
+  `ReadTableScrollBox` (a `UIScrollView` with its own TextKit 1 text view and rule layers) over a
+  table wider than the column; vertical pans pass to the page and the box is hidden from VoiceOver.
+- **Checkboxes** are SF Symbol attachments. A tap recognizer begins only within 44 pt of a box
+  (`checkboxSourceRange(at:)`, clipped at the start of the item's words; the nearest box wins).
+- **Line focus** (Read only, `isReadMode`, which `ReadViewRepresentable` sets when there is no
+  linked scroll): `ReadLineFocusOverlay` washes all but the band, kept at the bounds on every
+  scroll; `scrollViewWillEndDragging` adjusts the target so a line top meets the band; a tap moves
+  a line in (not on a box, link, pill or table box); ↑ / ↓ on a hardware keyboard step a line; the
+  text container's bottom inset adds the room for the last line.
+- **Word highlight** (Read only): `PhoneReadSpokenWordHighlight.swift`, the Mac's behaviour
+  (`editor-behavior.md` § Read-aloud word highlight); `DocumentScreen` passes
+  `ExportCommands.speechForReading` only outside Preview. All of its state is in `State`
+  (`ReadSpokenWordState`); a drag stops following.
 - **Copy and Reconnect pills** are `UIButton` subviews in content coordinates (so a scroll carries
   them), placed with the Mac's values: Copy a 26 pt circle 8 pt inside the column's right edge;
   Reconnect 22 pt high, radius 11, an 11 pt medium label, 8 pt after its run while it fits inside
@@ -687,8 +695,10 @@ renderer arguments; see `export-and-print.md`). Only the page machinery is the i
 - **Print** (not an export) uses the Styled layout: the document rendered the way Read draws it
   (`ExportContent.styled`), with tables fitted to the page, monochrome code, and local images from
   the document's own folder. Two known differences from the Mac's Styled layout, both matching
-  iPhone Read: code blocks have no background, and the table grid is Read's hairline grid
-  (`LineformReadView.columnEdges`), so a line can cross wrapped cell text.
+  iPhone Read: code blocks have no background, and tables carry horizontal rules only (header in
+  full ink, hairlines between rows, none under the last row; `PhonePageLayout.drawTableGrid`). A
+  table wider than the page column wraps its cells by percentage tab stops once the type has
+  shrunk to the 0.7 floor (`rendering.md` § The Read drawing layer).
 
 The page is always white with the light ink, whatever the app's appearance: `PhonePageLayout`
 draws inside a light `UITraitCollection`, so a dynamic colour such as a link's resolves light in
@@ -776,7 +786,9 @@ reads the whole document. A caret with nothing to read after it (at the end, or 
 after it) reads the whole document from its start. An audio interruption (a call, an alarm)
 pauses reading and the pill shows Paused; its end leaves it paused, `.shouldResume` or not, and
 the pill's play sets the session up again. The rows are Start Speaking, then Pause Speaking or Resume Speaking, and
-Stop Speaking. Speech plays through a `.playback` / `.spokenAudio` audio session, released when
+Stop Speaking. The start keeps a `SpokenTextMap` (`lastReading`) for Read's word highlight; a tap
+on the pill's status area resumes following the voice (`resumeFollowingReading`, VoiceOver action
+"Follow reading"). Speech plays through a `.playback` / `.spokenAudio` audio session, released when
 speech goes idle.
 
 Speech stops whenever the document swaps. `OpenDocument.onDocumentSwap` is a single-subscriber

@@ -93,3 +93,20 @@ content. On macOS 14, `makePrintInfo` uses `.clip` for horizontal pagination and
 vertically. macOS 15+ retains the previous `.automatic` horizontal behavior. Do not remove the
 Sonoma branch unless the underlying AppKit pagination behavior can be proven fixed there; it is the
 boundary that prevents the blank-page regression without changing later systems.
+
+## Paper tables and task boxes (next round, Build 2, 2026-11-27)
+
+- **Tables on paper** (Styled PDF, Print, both apps; `fitTablesToWidth: true`). A table that fits
+  the page column keeps its size and natural widths. A wider one scales its type down to fit, to
+  a floor of 0.7 × the table size (`MarkdownTableEmitter.paperScaleFloor`); only below the floor
+  do the cells wrap. Mac: an `NSTextTable` with bottom-edge borders only (the header's heavier, none
+  under the last row, no fill), absolute content widths while scaled and percentage widths below
+  the floor. iPhone: the scaled rows, or below the floor wrapping rows on percentage tab stops,
+  with horizontal rules drawn by `PhonePageLayout` (0.5 pt hairlines). Every cell's text is on the
+  page either way (`ReadTableLayoutTests.testPaperScalesAWideTableThenWrapsBelowTheFloor`). This
+  supersedes the always-percentage fit described above for tables that fit or scale.
+- **Task boxes.** Styled PDF and Print draw the SF Symbol boxes Read draws. RTF and plain text
+  (`imagesAsText`) keep ☐ / ☑. HTML export is unchanged: disabled `<input type="checkbox">`, one
+  to one with the source. Front matter is not rendered as a header in HTML (the HTML renderer does
+  not ask for the block).
+- **ExportParityTests.** `mac-expected.json` was re-recorded for these changes in its own commit.
