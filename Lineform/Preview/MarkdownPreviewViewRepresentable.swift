@@ -25,6 +25,8 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
     var splitScrollSynchronizer: SplitScrollSynchronizer?
     /// Read (true) or Split's preview (false): Line focus and the word highlight draw in Read only.
     var isReadMode = false
+    /// Read only: the window's read-aloud, for the word highlight.
+    var speechController: SpeechController?
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -42,6 +44,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.onVisibleTopRangeChanged = onVisibleTopRangeChanged
         textView.splitScrollSynchronizer = splitScrollSynchronizer
         textView.isReadMode = isReadMode
+        textView.speechController = speechController
 
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
@@ -66,6 +69,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.splitScrollSynchronizer = splitScrollSynchronizer
         splitScrollSynchronizer?.connect(preview: textView)
         textView.isReadMode = isReadMode
+        textView.speechController = speechController
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
 
         if let range = requestedScrollToTopRange {
@@ -110,6 +114,16 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         }
     }
     var lineFocusOverlay: ReadLineFocusOverlay?
+    /// The read-aloud word highlight's state (`ReadSpokenWordHighlight.swift`).
+    let spokenWord = ReadSpokenWordState()
+    /// True while the page moves to follow the voice, so that scroll is not the reader's.
+    var isFollowingVoice = false
+    /// Read only: the window's read-aloud (nil in Split's preview).
+    var speechController: SpeechController? {
+        didSet { connectSpeech(speechController) }
+    }
+    /// The source text the current render came from.
+    var renderedSourceText: String? { renderedText }
     private var renderedText: String?
     private var renderedProfile: ReadingProfile?
     private var renderedDocumentDirectory: URL?
@@ -152,7 +166,10 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let reflowAnchor = (widthChanged && !inLiveResize) ? reflowAnchorForWidthChange() : nil
         super.setFrameSize(newSize)
         updateTextContainerLayout()
-        if widthChanged { invalidateOverlayGeometry() }
+        if widthChanged {
+            invalidateOverlayGeometry()
+            refreshSpokenWordStrokes()
+        }
         // Refit block diagrams/equations on EVERY width change — the same place `updateTextContainerLayout`
         // already tracks the window (so it works during a live window/split drag, unlike the
         // unreliable `viewDidEndLiveResize` on a scroll view's documentView). During a live resize
@@ -413,10 +430,12 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         renderedText = text
         renderedProfile = profile
         renderedDocumentDirectory = documentDirectory
+        spokenWordTextDidChange()
         // The renderer fits diagrams/equations to the reading column; refit to the current window
         // width so a fresh render on a narrow window doesn't overflow until the next resize.
         refitBlockAttachments()
         invalidateOverlayGeometry()
+        updateSpokenWord()
         // Pills moved with the new content; recompute their pointing-hand cursor rects.
         window?.invalidateCursorRects(for: self)
     }
@@ -632,6 +651,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             guard frame.insetBy(dx: 0, dy: -2).intersects(rect) else { continue }
             ReadTableRules.draw(table, theme: theme, originX: originX, originY: textContainerOrigin.y)
         }
+        drawSpokenWord(in: rect)
     }
 
     private func setNeedsTableBoxes() {
@@ -1030,12 +1050,23 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             object: clipView
         )
         NotificationCenter.default.removeObserver(self, name: NSScrollView.didEndLiveScrollNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSScrollView.willStartLiveScrollNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(liveScrollWillStart),
+            name: NSScrollView.willStartLiveScrollNotification,
+            object: enclosingScrollView
+        )
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(liveScrollDidEnd),
             name: NSScrollView.didEndLiveScrollNotification,
             object: enclosingScrollView
         )
+    }
+
+    @objc private func liveScrollWillStart(_ notification: Notification) {
+        readerStartedScrolling()
     }
 
     @objc private func liveScrollDidEnd(_ notification: Notification) {
@@ -1054,6 +1085,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.previewDidScroll(from: self)
         updateLineFocus()
+        refreshSpokenWordStrokes()
         if let cache = tableCache, !Self.window(cache.window, covers: visibleCharacterRange(), length: textStorage?.length ?? 0) {
             setNeedsTableBoxes()
         }

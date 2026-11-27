@@ -14,6 +14,8 @@ struct DebouncedMarkdownPreviewView: View {
     @Binding var requestedScrollToTopRange: NSRange?
     /// Read (true) or Split's preview (false).
     var isReadMode = false
+    /// Read only: the window's read-aloud, for the word highlight.
+    var speechController: SpeechController?
     @State private var previewText = ""
     @State private var pendingUpdate: DispatchWorkItem?
 
@@ -27,7 +29,8 @@ struct DebouncedMarkdownPreviewView: View {
             documentDirectory: documentDirectory,
             requestedScrollToTopRange: $requestedScrollToTopRange,
             splitScrollSynchronizer: splitScrollSynchronizer,
-            isReadMode: isReadMode
+            isReadMode: isReadMode,
+            speechController: speechController
         )
         .accessibilityLabel("Markdown read view")
             .onAppear {

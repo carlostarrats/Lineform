@@ -1409,7 +1409,8 @@ struct EditorContainerView: View {
                     onVisibleTopRangeChanged: { activeOutlineSourceRange = $0 },
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
                     requestedScrollToTopRange: $requestedScrollToTopRange,
-                    isReadMode: true
+                    isReadMode: true,
+                    speechController: speechController
                 )
                 .frame(maxHeight: .infinity)
             }
@@ -2901,13 +2902,15 @@ struct EditorContainerView: View {
     ///
     private func startSpeakingCurrentDocument(_ notification: Notification) {
         guard let payload = notification.object as? LineformAppNotification.Payload else { return }
-        let source = speechSource(for: payload)
-        speechController.startSpeaking(SpeechTextExtractor.spokenText(from: source))
+        // The mapped extractor speaks the same words as before and records where each run came
+        // from (with the start's base offset), so Read can highlight the spoken word.
+        let map = SpeechTextExtractor.mapped(from: document.text, range: speechSourceRange(for: payload))
+        speechController.startSpeaking(map, documentText: document.text)
     }
 
-    /// The text to speak, per the start-point rule: selection → caret-to-end (Write/Split) →
-    /// whole document (Read / no caret).
-    private func speechSource(for payload: LineformAppNotification.Payload) -> String {
+    /// The source range to speak, per the start-point rule: selection → caret-to-end
+    /// (Write/Split) → whole document (Read / no caret, nil).
+    private func speechSourceRange(for payload: LineformAppNotification.Payload) -> NSRange? {
         let ns = document.text as NSString
         // In Read mode the selection range comes from the rendered preview text view
         // (rendered coordinates — markup stripped, images become attachments), while
@@ -2916,12 +2919,12 @@ struct EditorContainerView: View {
         // speak the wrong passage or fail the bounds guard) — fall through to the
         // whole-document branch below. Write/Split selections ARE source-coordinate.
         if displayMode != .read, let range = payload.selectedRange, range.length > 0, NSMaxRange(range) <= ns.length {
-            return ns.substring(with: range)
+            return range
         }
         if displayMode != .read, let range = payload.selectedRange, range.location <= ns.length {
-            return ns.substring(from: range.location)
+            return NSRange(location: range.location, length: ns.length - range.location)
         }
-        return document.text
+        return nil
     }
 
     /// Styled export/print pre-flight: if the document references local images the app can't

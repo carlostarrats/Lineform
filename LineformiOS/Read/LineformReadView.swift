@@ -97,6 +97,7 @@ final class LineformReadView: UITextView {
         var isReadMode = false
         var lineFocusOverlay: ReadLineFocusOverlay?
         var lineFocusTap: UITapGestureRecognizer?
+        let spokenWord = ReadSpokenWordState()
         /// Become first responder once in a window (Read was chosen before the view was mounted).
         var wantsFocus = false
         /// Every scroll, for Preview's linked scrolling. Not called for the offset changes a render,
@@ -354,6 +355,7 @@ final class LineformReadView: UITextView {
         }
         for box in state.tableBoxes { box.tableLocation = NSNotFound }
         textStorage.setAttributedString(Self.markingHeadingLevels(in: rendered, source: text))
+        spokenWordTextDidChange()
         state.renderedText = text
         state.renderedProfile = profile
         state.renderedDocumentDirectory = directory
@@ -801,6 +803,7 @@ final class LineformReadView: UITextView {
         state.overlayButtons = placed
         layoutTableGrid(theme: theme, window: window)
         updateLineFocus()
+        updateSpokenWord()
     }
 
     /// The characters from a page above the visible one to a page below it; nil (everything)
@@ -1218,6 +1221,7 @@ extension LineformReadView: UITextViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         scheduleVisibleTopReport()
         updateLineFocus()
+        refreshSpokenWordStrokes()
         placeOverlaysIfUncovered()
         if forwardsScrollToLink { state.onScroll?(scrollView) }
     }
@@ -1240,6 +1244,7 @@ extension LineformReadView: UITextViewDelegate {
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        readerStartedScrolling()
         state.isScrollingToTop = false
     }
 }

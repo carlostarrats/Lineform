@@ -47,6 +47,7 @@
 		1F0000410000000000000021 /* LineformiOSTextView+ImagePaste.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000021 /* LineformiOSTextView+ImagePaste.swift */; };
 		1F0000410000000000000022 /* ImagePasteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000022 /* ImagePasteTests.swift */; };
 		1F0000410000000000000023 /* LineformReadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000023 /* LineformReadView.swift */; };
+		AB6926645782A6E163D74F24 /* ReadSpokenWordHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABE16CE89E290EEC54FDA27C /* ReadSpokenWordHighlight.swift */; };
 		AB8238FEA12764E9DF078C45 /* ReadLineFocusOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB4B59E8115A4BDF43B474FB /* ReadLineFocusOverlay.swift */; };
 		ABBD3EA2E90BAEE9F60EE5FC /* ReadTableScrollBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0F962F6FB58A1CC18F62D5 /* ReadTableScrollBox.swift */; };
 		1F0000410000000000000024 /* ReadViewRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000024 /* ReadViewRepresentable.swift */; };
@@ -146,6 +147,7 @@
 		1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000055 /* ReadingExperiencePopover.swift */; };
 		1F0000010000000000000065 /* LineformAppNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000065 /* LineformAppNotification.swift */; };
 		1F0000010000000000000077 /* MarkdownPreviewViewRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000077 /* MarkdownPreviewViewRepresentable.swift */; };
+		AB203B3E4CA10DEC4579B665 /* ReadSpokenWordHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABABAA3DEB550A419E11556B /* ReadSpokenWordHighlight.swift */; };
 		AB89DB25EFEC33D92D2E96D7 /* ReadLineFocusOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1FA845710F75B6F6304EC9 /* ReadLineFocusOverlay.swift */; };
 		ABD6A4A1D6DA4BA971890FA8 /* ReadTableScrollBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB7EF6A18EA35856E6C79E56 /* ReadTableScrollBox.swift */; };
 		1F0000010000000000000078 /* OutlineSidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000078 /* OutlineSidebarView.swift */; };
@@ -380,6 +382,7 @@
 		1F0000400000000000000021 /* LineformiOSTextView+ImagePaste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ImagePaste.swift"; sourceTree = "<group>"; };
 		1F0000400000000000000022 /* ImagePasteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePasteTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000023 /* LineformReadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformReadView.swift; sourceTree = "<group>"; };
+		ABE16CE89E290EEC54FDA27C /* ReadSpokenWordHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadSpokenWordHighlight.swift; sourceTree = "<group>"; };
 		AB4B59E8115A4BDF43B474FB /* ReadLineFocusOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusOverlay.swift; sourceTree = "<group>"; };
 		AB0F962F6FB58A1CC18F62D5 /* ReadTableScrollBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTableScrollBox.swift; sourceTree = "<group>"; };
 		1F0000400000000000000024 /* ReadViewRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadViewRepresentable.swift; sourceTree = "<group>"; };
@@ -483,6 +486,7 @@
 		1F0000020000000000000131 /* FirstLaunchIntro */ = {isa = PBXFileReference; lastKnownFileType = folder; path = FirstLaunchIntro; sourceTree = "<group>"; };
 		1F0000020000000000000065 /* LineformAppNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformAppNotification.swift; sourceTree = "<group>"; };
 		1F0000020000000000000077 /* MarkdownPreviewViewRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownPreviewViewRepresentable.swift; sourceTree = "<group>"; };
+		ABABAA3DEB550A419E11556B /* ReadSpokenWordHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadSpokenWordHighlight.swift; sourceTree = "<group>"; };
 		AB1FA845710F75B6F6304EC9 /* ReadLineFocusOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusOverlay.swift; sourceTree = "<group>"; };
 		AB7EF6A18EA35856E6C79E56 /* ReadTableScrollBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTableScrollBox.swift; sourceTree = "<group>"; };
 		1F0000020000000000000078 /* OutlineSidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlineSidebarView.swift; sourceTree = "<group>"; };
@@ -846,6 +850,7 @@
 			children = (
 				1F0000020000000000000325 /* DocumentExportRenderer.swift */,
 				1F0000020000000000000077 /* MarkdownPreviewViewRepresentable.swift */,
+				ABABAA3DEB550A419E11556B /* ReadSpokenWordHighlight.swift */,
 				AB1FA845710F75B6F6304EC9 /* ReadLineFocusOverlay.swift */,
 				AB7EF6A18EA35856E6C79E56 /* ReadTableScrollBox.swift */,
 				1F0000020000000000000104 /* DebouncedMarkdownPreviewView.swift */,
@@ -1126,6 +1131,7 @@
 			isa = PBXGroup;
 			children = (
 				1F0000400000000000000023 /* LineformReadView.swift */,
+				ABE16CE89E290EEC54FDA27C /* ReadSpokenWordHighlight.swift */,
 				AB4B59E8115A4BDF43B474FB /* ReadLineFocusOverlay.swift */,
 				AB0F962F6FB58A1CC18F62D5 /* ReadTableScrollBox.swift */,
 				1F0000400000000000000024 /* ReadViewRepresentable.swift */,
@@ -1585,6 +1591,7 @@
  				1F00000100000000000003B5 /* CrossFileSearchResultsView.swift in Sources */,
 				1F0000010000000000000325 /* DocumentExportRenderer.swift in Sources */,
 				1F0000010000000000000077 /* MarkdownPreviewViewRepresentable.swift in Sources */,
+				AB203B3E4CA10DEC4579B665 /* ReadSpokenWordHighlight.swift in Sources */,
 				AB89DB25EFEC33D92D2E96D7 /* ReadLineFocusOverlay.swift in Sources */,
 				ABD6A4A1D6DA4BA971890FA8 /* ReadTableScrollBox.swift in Sources */,
 				1F0000010000000000000104 /* DebouncedMarkdownPreviewView.swift in Sources */,
@@ -1705,6 +1712,7 @@
 				1F000041000000000000001C /* LineformiOSTextView+ReadingAssists.swift in Sources */,
 				1F0000410000000000000021 /* LineformiOSTextView+ImagePaste.swift in Sources */,
 				1F0000410000000000000023 /* LineformReadView.swift in Sources */,
+				AB6926645782A6E163D74F24 /* ReadSpokenWordHighlight.swift in Sources */,
 				AB8238FEA12764E9DF078C45 /* ReadLineFocusOverlay.swift in Sources */,
 				ABBD3EA2E90BAEE9F60EE5FC /* ReadTableScrollBox.swift in Sources */,
 				1F0000410000000000000095 /* PhoneExportWriter.swift in Sources */,

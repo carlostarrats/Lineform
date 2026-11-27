@@ -39,6 +39,8 @@ struct ReadViewRepresentable: UIViewRepresentable {
     var documentName: String?
     var canRename = false
     var onRename: () -> Void = {}
+    /// Read only: the read-aloud, for the word highlight.
+    var speechController: SpeechController?
 
     func makeUIView(context: Context) -> LineformReadView {
         let view = LineformReadView.make(profile: profile)
@@ -64,6 +66,7 @@ struct ReadViewRepresentable: UIViewRepresentable {
         view.setDocumentName(documentName, canRename: canRename, onRename: { rename() })
         positionKeeper?.reader = view
         view.isReadMode = linkedScroll == nil
+        view.connectSpeech(linkedScroll == nil ? speechController : nil)
         if let linkedScroll {
             linkedScroll.connect(preview: view)
             view.onScroll = { [weak linkedScroll] in linkedScroll?.previewDidScroll($0) }

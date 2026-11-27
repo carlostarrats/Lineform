@@ -40,3 +40,59 @@ final class ReadLineFocusTests: XCTestCase {
         XCTAssertFalse(view.stepLineFocus(by: 1), "off: the key does its usual job")
     }
 }
+
+/// The Mac word highlight: the spoken word lands on its own word in Read, never in Split's
+/// preview, and stale text stops it.
+@MainActor
+final class ReadSpokenWordTests: XCTestCase {
+    final class WordFake: SpeechSynthesizing {
+        var onFinish: (() -> Void)?
+        var onPause: (() -> Void)?
+        var onContinue: (() -> Void)?
+        var onWillSpeak: ((NSRange) -> Void)?
+        var isSpeaking = false
+        var isPaused = false
+        func speak(_ text: String, languageCode: String?) { isSpeaking = true }
+        func pause() {}
+        func continueSpeaking() {}
+        func stop() { isSpeaking = false }
+    }
+
+    func testTheSpokenWordIsHighlightedInReadOnly() throws {
+        let text = "The cat sat.\n\nThe cat ran."
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        let view = MarkdownPreviewTextView()
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 500)
+        scrollView.documentView = view
+        var profile = ReadingProfile.original
+        profile.wordHighlightEnabled = true
+        view.apply(text: text, profile: profile)
+        let fake = WordFake()
+        let controller = SpeechController(synthesizer: fake)
+        view.speechController = controller
+        let map = SpeechTextExtractor.mapped(from: text)
+        controller.startSpeaking(map, documentText: text)
+
+        let spoken = map.text as NSString
+        let secondCat = spoken.range(of: "cat", options: [], range: NSRange(location: 6, length: spoken.length - 6))
+        fake.onWillSpeak?(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWord.wordRange, "Split's preview draws no highlight")
+
+        view.isReadMode = true
+        fake.onWillSpeak?(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        fake.onWillSpeak?(secondCat)
+        view.updateSpokenWord()
+        let shown = try XCTUnwrap(view.spokenWord.wordRange)
+        let rendered = view.string as NSString
+        XCTAssertEqual(rendered.substring(with: shown), "cat")
+        XCTAssertGreaterThan(shown.location, rendered.range(of: "ran").location - 6, "the second cat, in order")
+        XCTAssertFalse(view.spokenWord.lines.isEmpty, "drawn on the highlighter")
+
+        view.apply(text: text + " Edited.", profile: profile)
+        fake.onWillSpeak?(secondCat)
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWord.wordRange, "stale text stops highlighting")
+    }
+}

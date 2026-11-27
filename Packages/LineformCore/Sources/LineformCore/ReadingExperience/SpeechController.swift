@@ -19,6 +19,10 @@ public protocol SpeechSynthesizing: AnyObject {
     var onPause: (() -> Void)? { get set }
     /// Invoked when speech actually resumes.
     var onContinue: (() -> Void)? { get set }
+    /// The range (in the spoken string) of the word about to be spoken, on the main thread, for
+    /// the CURRENT utterance only (the same identity guard as `onFinish`). A voice that reports
+    /// no word ranges never calls it.
+    var onWillSpeak: ((NSRange) -> Void)? { get set }
     var isSpeaking: Bool { get }
     var isPaused: Bool { get }
     /// `languageCode` is the DOCUMENT's language (BCP-47), or nil to keep the synthesizer's
@@ -35,6 +39,19 @@ public protocol SpeechSynthesizing: AnyObject {
 @MainActor
 public final class SpeechController: ObservableObject {
     @Published public private(set) var state: SpeechState = .idle
+    /// The word being spoken now, in `spokenMap.text`; nil before the first word, after Stop and
+    /// at the end. Pause leaves it on its word.
+    @Published public private(set) var spokenRange: NSRange?
+    /// The map of the reading under way (`startSpeaking(_:documentText:)`); nil for plain text.
+    public private(set) var spokenMap: SpokenTextMap?
+    /// The document text the map was built from. A Read view whose text differs (an edit, a
+    /// reload) stops highlighting for this reading; speech continues.
+    public private(set) var spokenDocumentText: String?
+    /// Bumped on every start, so a view's word cursor starts over.
+    @Published public private(set) var readingID = 0
+    /// Whether the page follows the spoken line. A scroll the reader makes stops it; any speech
+    /// control (and on the iPhone the pill's status area) resumes it.
+    @Published public private(set) var isFollowing = true
     private let synthesizer: SpeechSynthesizing
 
     public init(synthesizer: SpeechSynthesizing = SystemSpeechSynthesizer()) {
@@ -42,6 +59,11 @@ public final class SpeechController: ObservableObject {
         self.synthesizer.onFinish = { [weak self] in
             guard let self, self.state != .idle else { return }
             self.state = .idle
+            self.clearReading()
+        }
+        self.synthesizer.onWillSpeak = { [weak self] range in
+            guard let self, self.state != .idle, self.spokenMap != nil else { return }
+            self.spokenRange = range
         }
         // `state` is the user's INTENT, set optimistically so the menu responds to the click. The
         // synthesizer's pause is deferred to a word boundary, so a request can land after the user
@@ -61,11 +83,41 @@ public final class SpeechController: ObservableObject {
     public func startSpeaking(_ text: String) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         if state != .idle { synthesizer.stop() }
+        clearReading()
+        readingID &+= 1
+        isFollowing = true
         state = .speaking
         synthesizer.speak(text, languageCode: SpeechLanguageDetector.language(for: text))
     }
 
+    /// Speaks `map.text` and keeps the map, so Read can highlight each word where it came from.
+    public func startSpeaking(_ map: SpokenTextMap, documentText: String) {
+        startSpeaking(map.text)
+        guard state == .speaking else { return }
+        spokenMap = map
+        spokenDocumentText = documentText
+    }
+
+    /// The reader scrolled away: the highlight keeps moving, the page stays.
+    public func stopFollowing() {
+        guard state != .idle, isFollowing else { return }
+        isFollowing = false
+    }
+
+    /// Back to the voice: the page follows the spoken line again.
+    public func resumeFollowing() {
+        guard !isFollowing else { return }
+        isFollowing = true
+    }
+
+    private func clearReading() {
+        spokenRange = nil
+        spokenMap = nil
+        spokenDocumentText = nil
+    }
+
     public func pauseOrResume() {
+        isFollowing = true
         switch state {
         case .speaking:
             state = .paused
@@ -82,6 +134,7 @@ public final class SpeechController: ObservableObject {
         guard state != .idle else { return }
         synthesizer.stop()
         state = .idle
+        clearReading()
     }
 }
 
@@ -96,6 +149,7 @@ public final class SystemSpeechSynthesizer: NSObject, SpeechSynthesizing, AVSpee
     public nonisolated(unsafe) var onFinish: (() -> Void)?
     public nonisolated(unsafe) var onPause: (() -> Void)?
     public nonisolated(unsafe) var onContinue: (() -> Void)?
+    public nonisolated(unsafe) var onWillSpeak: ((NSRange) -> Void)?
     /// The utterance the app most recently asked for, or nil after a stop. `didFinish` is forwarded
     /// only for this one — see the `onFinish` contract on `SpeechSynthesizing`.
     private nonisolated(unsafe) var currentUtterance: AVSpeechUtterance?
@@ -200,6 +254,16 @@ public final class SystemSpeechSynthesizer: NSObject, SpeechSynthesizing, AVSpee
     }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {}
+
+    public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange,
+                                  utterance: AVSpeechUtterance) {
+        // The same identity guard as didFinish: a replaced utterance's words never reach the page.
+        let deliver = { [weak self] in
+            guard let self, utterance === self.currentUtterance else { return }
+            self.onWillSpeak?(characterRange)
+        }
+        if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+    }
 
     public func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) {
         if Thread.isMainThread { onPause?() } else { DispatchQueue.main.async { [onPause] in onPause?() } }

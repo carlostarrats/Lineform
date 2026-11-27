@@ -864,7 +864,8 @@ extension DocumentScreen {
             // Read shows the name as Write does; Preview's lower pane does not repeat it.
             documentName: displayMode == .split ? nil : WordMenu.documentTitle(for: document.url),
             canRename: document.url != nil,
-            onRename: { renameOpenDocument() }
+            onRename: { renameOpenDocument() },
+            speechController: displayMode == .split ? nil : exportCommands?.speechForReading
         )
     }
 

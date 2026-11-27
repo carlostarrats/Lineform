@@ -506,6 +506,51 @@ final class ReadViewTests: XCTestCase {
         XCTAssertEqual(bandTop, line.minY + view.textContainerInset.top, accuracy: 0.5)
     }
 
+    func testTheSpokenWordIsHighlightedInReadOnlyAndADragStopsFollowing() throws {
+        let text = "The cat sat.\n\nThe cat ran."
+        let view = LineformReadView.make()
+        host(view)
+        var profile = ReadingProfile.original
+        profile.wordHighlightEnabled = true
+        view.apply(text: text, profile: profile, documentDirectory: nil)
+        view.layoutIfNeeded()
+        let fake = PhoneFakeSpeechSynthesizer()
+        let controller = SpeechController(synthesizer: fake)
+        view.connectSpeech(controller)
+        let map = SpeechTextExtractor.mapped(from: text)
+        controller.startSpeaking(map, documentText: text)
+
+        let spoken = map.text as NSString
+        let secondCat = spoken.range(of: "cat", options: [], range: NSRange(location: 6, length: spoken.length - 6))
+        fake.speakWord(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWordRange, "Preview's pane draws no highlight")
+
+        view.isReadMode = true
+        fake.speakWord(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        fake.speakWord(secondCat)
+        view.updateSpokenWord()
+        let shown = try XCTUnwrap(view.spokenWordRange)
+        let rendered = view.textStorage.string as NSString
+        XCTAssertEqual(rendered.substring(with: shown), "cat")
+        XCTAssertGreaterThan(shown.location, rendered.range(of: "ran").location - 6, "the second cat, in order")
+        XCTAssertFalse(view.textStorage.string.isEmpty)
+        XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: shown.location, effectiveRange: nil), "never a text attribute")
+
+        // A drag the reader starts stops following; the Read Aloud pill resumes it.
+        XCTAssertTrue(controller.isFollowing)
+        view.scrollViewWillBeginDragging(view)
+        XCTAssertFalse(controller.isFollowing)
+        controller.resumeFollowing()
+        XCTAssertTrue(controller.isFollowing)
+
+        view.apply(text: text + " Edited.", profile: profile, documentDirectory: nil)
+        fake.speakWord(secondCat)
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWordRange, "stale text stops highlighting")
+    }
+
     func testHorizontalRuleLaysOutInReadView() async throws {
         let document = await preparedDocument(text: "a\n\n---\n\nb")
         let view = readView(for: document)
