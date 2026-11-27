@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 /// which opens Apple's folder picker. Removing only stops showing a folder; its files are untouched.
 struct WorkspaceFoldersRows: View {
     var files: FilesStore
-    @State private var isPicking = false
     @State private var refusal: String?
     @Environment(\.wordMenuPalette) private var palette
 
@@ -37,7 +36,7 @@ struct WorkspaceFoldersRows: View {
             ForEach(files.workspaces, id: \.folder.id) { workspace in
                 folderRow(workspace)
             }
-            Button { isPicking = true } label: {
+            Button { presentFolderPicker() } label: {
                 Text(Self.addTitle)
                     .foregroundStyle(palette.color(palette.blueText))
                     .padding(.horizontal, 14)
@@ -51,10 +50,6 @@ struct WorkspaceFoldersRows: View {
             }
             .buttonStyle(WordMenuPressStyle())
             .accessibilityIdentifier("settings.addWorkspaceFolder")
-            .fileImporter(isPresented: $isPicking, allowedContentTypes: [.folder]) { result in
-                guard case .success(let url) = result else { return }
-                Task { await add(url) }
-            }
             .alert(
                 refusal ?? "",
                 isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } })
@@ -62,6 +57,23 @@ struct WorkspaceFoldersRows: View {
                 Button(String(localized: "OK"), role: .cancel) {}
             }
         }
+    }
+
+    /// Apple's folder picker, presented from the window's topmost controller. Not `.fileImporter`:
+    /// the document screen already carries one (Reconnect), and SwiftUI then never presents a
+    /// second, nested one — the button did nothing.
+    private func presentFolderPicker() {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+            .first
+        guard var presenter = window?.rootViewController else { return }
+        while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        picker.allowsMultipleSelection = false
+        let delegate = FolderPickerDelegate { url in Task { await add(url) } }
+        FolderPickerDelegate.current = delegate
+        picker.delegate = delegate
+        presenter.present(picker, animated: true)
     }
 
     private func add(_ url: URL) async {
@@ -127,5 +139,25 @@ struct WorkspaceFoldersRows: View {
             RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
                 .fill(palette.color(palette.soft))
         )
+    }
+}
+
+/// Holds the folder picker's callback while it is on screen (UIKit keeps its delegate weak).
+@MainActor
+private final class FolderPickerDelegate: NSObject, UIDocumentPickerDelegate {
+    static var current: FolderPickerDelegate?
+    private let onPick: (URL) -> Void
+
+    init(onPick: @escaping (URL) -> Void) {
+        self.onPick = onPick
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let url = urls.first { onPick(url) }
+        Self.current = nil
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        Self.current = nil
     }
 }
