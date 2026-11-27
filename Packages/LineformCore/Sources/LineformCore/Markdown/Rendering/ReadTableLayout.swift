@@ -34,6 +34,13 @@ public final class MarkdownTableLayout: NSObject {
     public func isWide(forContainerWidth width: CGFloat) -> Bool {
         naturalWidth > width + 0.5
     }
+
+    /// Its values, never its address, so an attribute dump (the render golden) is stable.
+    override public var description: String {
+        func f(_ v: CGFloat) -> String { String(format: "%.1f", Double(v)) }
+        return "MarkdownTableLayout(width: \(f(naturalWidth)), starts: [\(columnStarts.map(f).joined(separator: ","))], "
+            + "widths: [\(contentWidths.map(f).joined(separator: ","))], rows: \(rowCount))"
+    }
 }
 
 /// Which columns are number columns: right-aligned with even-width digits. A column qualifies
