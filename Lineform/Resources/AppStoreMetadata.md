@@ -32,4 +32,4 @@ Lineform stores documents as local files and does not require an account. If you
 
 ## Credits
 
-Lineform bundles Atkinson Hyperlegible from Braille Institute of America, Inc. and OpenDyslexic from Abbie Gonzalez under the SIL Open Font License 1.1.
+Lineform bundles Atkinson Hyperlegible Next from Braille Institute of America, Inc. and OpenDyslexic from Abbie Gonzalez under the SIL Open Font License 1.1.

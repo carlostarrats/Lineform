@@ -41,4 +41,4 @@ Documents stay wherever the user saves them. Lineform does not add accounts, ana
 
 ## Credits
 
-Lineform bundles Atkinson Hyperlegible from Braille Institute of America, Inc. and OpenDyslexic from Abbie Gonzalez under the SIL Open Font License 1.1.
+Lineform bundles Atkinson Hyperlegible Next from Braille Institute of America, Inc. and OpenDyslexic from Abbie Gonzalez under the SIL Open Font License 1.1.

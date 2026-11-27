@@ -24,7 +24,7 @@
 - Use Apple's native Writing Tools in the editor, with Markdown structure (fenced code, front matter) protected from rewrites.
 - Save Markdown or plain text, print (⌘P), or export a copy as HTML, PDF, Styled PDF, or Rich Text — headings, tables, math, and diagrams included, on a clean white page at a standard document size. Exported HTML keeps your image and link paths exactly as you wrote them.
 - Preview Markdown files in Finder with Space, formatted rather than shown as raw text.
-- Adjust reading font, size, line height, spacing, width, theme, reading ruler, and typewriter mode — including the bundled accessibility fonts Atkinson Hyperlegible and OpenDyslexic.
+- Adjust reading font, size, line height, spacing, width, theme, reading ruler, and typewriter mode — including the bundled accessibility fonts Atkinson Hyperlegible Next and OpenDyslexic.
 
 ## Privacy
 
@@ -80,7 +80,7 @@ Lineform renders LaTeX math with [SwiftMath](https://github.com/mgriebling/Swift
 
 Lineform bundles accessibility-focused reader fonts under the SIL Open Font License 1.1:
 
-- Atkinson Hyperlegible, copyright 2020 Braille Institute of America, Inc.
+- Atkinson Hyperlegible Next, from Braille Institute of America, Inc., copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors.
 - OpenDyslexic, copyright Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
 
 ## Build From Source
