@@ -414,41 +414,13 @@ public enum MarkdownWritingToolsProtection {
         return ranges
     }
 
+    /// The one front matter rule (`MarkdownFrontMatter.range`), shared with the renderer.
     private static func frontMatterRange(in text: String) -> NSRange? {
-        frontMatterRange(in: text as NSString)
+        MarkdownFrontMatter.range(in: text as NSString)
     }
 
-    /// Identical to the `String` overload, which delegates here — so the scoped path can avoid
-    /// bridging the whole document just to test a four-character prefix.
     private static func frontMatterRange(in nsText: NSString) -> NSRange? {
-        // A UTF-8 byte-order mark sits before the opening `---`, so testing the raw prefix left
-        // a BOM'd file's front matter completely unprotected: Writing Tools could rewrite the
-        // YAML, the spell checker flagged every key, and ⌘1 inside it prepended a heading marker.
-        // The returned range still starts at 0 — the mark belongs to the block it precedes.
-        let bom = nsText.length > 0 && nsText.character(at: 0) == markdownByteOrderMark ? 1 : 0
-        let opensWithCRLF = nsText.hasPrefix(String(repeating: "\u{FEFF}", count: bom) + "---\r\n")
-        guard opensWithCRLF || nsText.hasPrefix(String(repeating: "\u{FEFF}", count: bom) + "---\n") else {
-            return nil
-        }
-
-        // Search from the opening delimiter's own trailing newline so a closing "\n---" that
-        // immediately follows the opening — i.e. empty front matter ("---\n---") — is detected.
-        let newlineOffset = bom + (opensWithCRLF ? 4 : 3)
-        let searchRange = NSRange(location: newlineOffset, length: max(0, nsText.length - newlineOffset))
-        let closingRange = nsText.range(of: "\n---", options: [], range: searchRange)
-        guard closingRange.location != NSNotFound else {
-            return nil
-        }
-
-        // Consume the closing "---" and its line ending, which is "\r\n", "\n", or absent at EOF.
-        var end = NSMaxRange(closingRange)
-        if end < nsText.length, nsText.character(at: end) == UInt16(UnicodeScalar("\r").value) {
-            end += 1
-        }
-        if end < nsText.length, nsText.character(at: end) == UInt16(UnicodeScalar("\n").value) {
-            end += 1
-        }
-        return NSRange(location: 0, length: min(nsText.length, end))
+        MarkdownFrontMatter.range(in: nsText)
     }
 
     private static func fencedCodeRanges(in text: String) -> [NSRange] {

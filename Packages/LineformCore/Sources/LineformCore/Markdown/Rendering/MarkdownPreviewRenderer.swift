@@ -135,7 +135,12 @@ public struct MarkdownPreviewRenderer {
         // block's FIRST source line is the line after the previous block's last — which lets a
         // `lastLineIndex`-only block still know its full source span.
         var sourceLineCursor = 0
-        for block in markdownBlocks(in: lines, lineRanges: lineRanges) {
+        let blocks = markdownBlocks(in: lines, lineRanges: lineRanges, recognizesFrontMatter: true)
+        // A front matter title shows as the document's heading. When the document's first heading
+        // says the same, it shows once — as the header's title, which then carries that heading's
+        // source range for the outline and VoiceOver.
+        let repeatedTitleHeadingLine = Self.headingLineRepeatingTitle(blocks: blocks, lines: lines)
+        for block in blocks {
             let blockRenderStart = output.length
             let blockFirstLine = sourceLineCursor
             switch block {
@@ -153,8 +158,21 @@ public struct MarkdownPreviewRenderer {
                     blockSpacingLineIndexes: blockSpacingLineIndexes,
                     imagesAsText: imagesAsText,
                     headingScale: headingScale,
+                    skippedHeadingLine: repeatedTitleHeadingLine,
                     displayMetrics: displayMetrics
                 )
+            case .frontMatter(let frontMatter, let lastLineIndex):
+                let rendered = appendFrontMatterHeader(
+                    frontMatter,
+                    to: output,
+                    profile: profile,
+                    theme: theme,
+                    headingScale: headingScale,
+                    titleHeadingSourceRange: repeatedTitleHeadingLine.map { lineRanges[$0] }
+                )
+                if rendered {
+                    appendBlockSeparator(afterLine: lastLineIndex, to: output, totalLines: lines.count, attributes: bodyAttributes)
+                }
             case .singleLineMath(let latex, let lineIndex):
                 appendMathBlock(
                     latex: latex,
@@ -312,8 +330,74 @@ public struct MarkdownPreviewRenderer {
             return closingIndex ?? (totalLines - 1)
         case .image(_, _, _, let lineIndex):
             return lineIndex
+        case .frontMatter(_, let lastLineIndex):
+            return lastLineIndex
         }
     }
+
+    /// The source line of the document's first heading when it repeats the front matter title,
+    /// else nil. Only the first heading is compared.
+    private static func headingLineRepeatingTitle(blocks: [MarkdownBlock], lines: [String]) -> Int? {
+        guard case .frontMatter(let frontMatter, _) = blocks.first, frontMatter.title != nil else { return nil }
+        for block in blocks {
+            guard case .lines(let range) = block else { continue }
+            for index in range {
+                guard let heading = MarkdownHeadingParser.heading(in: lines[index]) else { continue }
+                return frontMatter.titleMatches(heading: heading.title) ? index : nil
+            }
+        }
+        return nil
+    }
+
+    /// Front matter as Read shows it: a small "date · author" line in the secondary ink, then the
+    /// title at the Title level. Every other key is hidden, and the raw YAML never shows. Returns
+    /// false when nothing was drawn (no shown key), so no separator follows an empty header.
+    private func appendFrontMatterHeader(
+        _ frontMatter: MarkdownFrontMatter,
+        to output: NSMutableAttributedString,
+        profile: ReadingProfile,
+        theme: Theme,
+        headingScale: CGFloat,
+        titleHeadingSourceRange: NSRange?
+    ) -> Bool {
+        guard !frontMatter.isEmpty else { return false }
+        let titleAttributes: [NSAttributedString.Key: Any] = {
+            var attributes = headingAttributes(level: 1, profile: profile, usesBlockSpacing: true, headingScale: headingScale)
+            if let titleHeadingSourceRange {
+                attributes[.headingSourceRange] = NSValue(range: titleHeadingSourceRange)
+            }
+            return attributes
+        }()
+
+        if let line = frontMatter.headerLine() {
+            var attributes = MarkdownTextStyle.baseAttributes(for: profile)
+            let bodyFont = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: CGFloat(profile.fontSize))
+            let font = Self.font(bodyFont, size: max(11, bodyFont.pointSize * Self.frontMatterLineScale))
+            attributes[.font] = font
+            // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+            attributes[.foregroundColor] = theme.secondaryInk(alpha: 0.6)
+            let paragraph = frontMatter.title == nil
+                ? MarkdownTextStyle.blockSpacingParagraphStyle(for: profile, font: font)
+                : {
+                    let style = MarkdownTextStyle.paragraphStyle(for: profile, font: font)
+                    let mutable = (style.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                    mutable.paragraphSpacing = 2
+                    return mutable
+                }()
+            attributes[.paragraphStyle] = paragraph
+            output.append(NSAttributedString(string: line, attributes: attributes))
+            if frontMatter.title != nil {
+                output.append(NSAttributedString(string: "\n", attributes: attributes))
+            }
+        }
+        if let title = frontMatter.title {
+            output.append(inlineMarkdown(in: title, baseAttributes: titleAttributes, profile: profile))
+        }
+        return true
+    }
+
+    /// The front matter's "date · author" line, as a share of the body size (the mockup's 13 on 16).
+    public static let frontMatterLineScale: CGFloat = 0.82
 
     /// Emit a GFM table as live, selectable, theme-colored text (`MarkdownTableEmitter`: a native
     /// `NSTextTable` on macOS that lays out responsively to the reading column and wraps cell text
@@ -646,9 +730,12 @@ public struct MarkdownPreviewRenderer {
         blockSpacingLineIndexes: Set<Int>,
         imagesAsText: Bool = false,
         headingScale: CGFloat = 1.0,
+        skippedHeadingLine: Int? = nil,
         displayMetrics: RenderDisplayMetrics
     ) {
         for index in range {
+            // The first heading repeating the front matter title already shows as the header.
+            if index == skippedHeadingLine { continue }
             let line = lines[index]
             let usesBlockSpacing = blockSpacingLineIndexes.contains(index)
             let activeBodyAttributes = usesBlockSpacing ? bodyBlockSpacingAttributes : bodyAttributes

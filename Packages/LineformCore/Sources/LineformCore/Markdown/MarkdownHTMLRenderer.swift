@@ -281,6 +281,10 @@ public enum MarkdownHTMLRenderer {
             return "\(openTag)\(escape(body))</code></pre>"
         case let .image(alt, path, _, _):
             return "<p><img src=\"\(escapeAttribute(path))\" alt=\"\(escapeAttribute(alt))\"></p>"
+        case let .frontMatter(_, lastLineIndex):
+            // Never produced here (`body` does not ask for front matter, so HTML stays
+            // one-to-one); handled as the plain lines it would otherwise be.
+            return linesHTML(Array(lines[0...min(lastLineIndex, lines.count - 1)]), generatedImage: generatedImage)
         }
     }
 

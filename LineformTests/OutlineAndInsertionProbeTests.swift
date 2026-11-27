@@ -117,7 +117,17 @@ final class OutlineAndInsertionProbeTests: XCTestCase {
         var openMarker: (character: Character, length: Int)?
         var openStart: Int?
 
-        for (index, line) in source.lines.enumerated() {
+        // A leading front matter block is not prose either: the renderer shows it as a header and
+        // the outline skips its lines, so its `---` and `# comment` lines are never headings and
+        // fence tracking starts after it — the same `MarkdownFrontMatter` rule both read.
+        var firstBodyLine = 0
+        if let closing = MarkdownFrontMatter.closingLineIndex(in: source.lines) {
+            ranges.append(NSRange(location: source.ranges[0].location,
+                                  length: NSMaxRange(source.ranges[closing]) - source.ranges[0].location))
+            firstBodyLine = closing + 1
+        }
+
+        for (index, line) in source.lines.enumerated() where index >= firstBodyLine {
             let trimmed = line.trimmingCharacters(in: markdownLineTrimCharacters)
             if let marker = openMarker, let start = openStart {
                 if MermaidFence.isClosingFence(trimmed, matching: marker) {

@@ -35,8 +35,14 @@ public struct MarkdownOutlineParser {
         let source = markdownSourceLines(in: text)
         var openMarker: (character: Character, length: Int)?
         var openDisplayMath: MathBlockFence.Delimiter?
+        // Front matter is not prose (a `# comment` in the YAML is no heading): its lines are
+        // skipped, as Read skips them. Its title is listed first when no heading repeats it, and
+        // choosing it goes to the top.
+        let frontMatterClosing = MarkdownFrontMatter.closingLineIndex(in: source.lines)
+        let frontMatter = frontMatterClosing.map { MarkdownFrontMatter.parse(lines: source.lines, closingIndex: $0) }
 
         for (index, line) in source.lines.enumerated() {
+            if let frontMatterClosing, index <= frontMatterClosing { continue }
             // `.whitespaces`, matching `markdownBlocks` — NOT `markdownLineTrimCharacters`.
             // `markdownSourceLines` has already stripped a CRLF's `\r` and a line-0 BOM, so the
             // wider set only differs on a residual `\r` or a BOM in the MIDDLE of a document
@@ -84,6 +90,16 @@ public struct MarkdownOutlineParser {
                     length: (line as NSString).length
                 )
             ))
+        }
+
+        if let frontMatter, let title = frontMatter.title,
+           !(items.first.map { frontMatter.titleMatches(heading: $0.title) } ?? false) {
+            items.insert(MarkdownOutlineItem(
+                level: 1,
+                title: MarkdownFrontMatter.comparable(title),
+                lineNumber: 0,
+                characterRange: NSRange(location: source.ranges.first?.location ?? 0, length: 0)
+            ), at: 0)
         }
 
         return items

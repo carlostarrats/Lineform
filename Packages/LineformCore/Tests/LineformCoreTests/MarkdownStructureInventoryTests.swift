@@ -16,6 +16,9 @@ final class MarkdownStructureInventoryTests: XCTestCase {
 
     func testEveryBlockKindIsClassified() {
         let fixture = """
+        ---
+        title: Front matter title
+        ---
         Paragraph line
 
         $$x = 1$$
@@ -49,7 +52,8 @@ final class MarkdownStructureInventoryTests: XCTestCase {
         ![alt](image.png)
         """
         let source = markdownSourceLines(in: fixture)
-        let blocks = markdownBlocks(in: source.lines, lineRanges: source.ranges)
+        // The structure map asks for front matter, as Read does.
+        let blocks = markdownBlocks(in: source.lines, lineRanges: source.ranges, recognizesFrontMatter: true)
 
         var seen: Set<String> = []
         for block in blocks {
@@ -68,13 +72,14 @@ final class MarkdownStructureInventoryTests: XCTestCase {
             case .table: name = "table"; expected = .markersOnly
             case .fencedCode: name = "fencedCode"; expected = .whole
             case .image: name = "image"; expected = .whole
+            case .frontMatter: name = "frontMatter"; expected = .whole
             }
             seen.insert(name)
             XCTAssertEqual(MarkdownStructureMap.protection(of: block), expected, name)
         }
         XCTAssertEqual(seen, [
             "lines", "singleLineMath", "fencedMath", "mermaid", "horizontalRule", "blockquote",
-            "callout", "list", "table", "fencedCode", "image",
+            "callout", "list", "table", "fencedCode", "image", "frontMatter",
         ])
 
         // And every whole block contributes no prose at all.

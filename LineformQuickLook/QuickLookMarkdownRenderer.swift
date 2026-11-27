@@ -106,7 +106,33 @@ enum QuickLookMarkdownRenderer {
             return candidate.allSatisfy { $0 == "-" || $0 == ":" || $0 == "|" || $0 == " " }
         }
 
+        // Front matter as the app's Read shows it (`MarkdownFrontMatter`, mirrored by hand in
+        // `QuickLookFrontMatter`): a small "date · author" line, then the title as the heading;
+        // the YAML never shows. A first heading that repeats the title shows once.
+        var firstBodyLine = 0
+        var titleToSkip: String?
+        if let header = QuickLookFrontMatter.header(lines: lines) {
+            firstBodyLine = header.closingIndex + 1
+            if let kicker = header.kicker {
+                var attrs = bodyAttributes()
+                attrs[.font] = NSFont.systemFont(ofSize: max(11, bodyFontSize * QuickLookFrontMatter.lineScale))
+                attrs[.foregroundColor] = NSColor.secondaryLabelColor
+                attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: header.title == nil ? paragraphSpacing : 2)
+                output.append(NSAttributedString(string: kicker + "\n", attributes: attrs))
+            }
+            if let title = header.title {
+                let font = NSFont.boldSystemFont(ofSize: bodyFontSize + (headingSizeBoosts[1] ?? 0))
+                var attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: themeTextColor]
+                attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: paragraphSpacing + 4)
+                attrs[.kern] = letterSpacing
+                output.append(applyInlineFormatting(to: title, baseAttributes: attrs))
+                output.append(NSAttributedString(string: "\n", attributes: attrs))
+                titleToSkip = QuickLookFrontMatter.comparable(title)
+            }
+        }
+
         for (index, line) in lines.enumerated() {
+            if index < firstBodyLine { continue }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
             // Code blocks, per CommonMark and mirroring `MermaidFence` in the app: a fence is 3+
@@ -231,6 +257,14 @@ enum QuickLookMarkdownRenderer {
                     flushParagraph()
                     closeAllLists()
                     let content = String(trimmed.dropFirst(prefix.count))
+                    // Only the document's first heading can repeat the front matter title.
+                    if let title = titleToSkip {
+                        titleToSkip = nil
+                        if QuickLookFrontMatter.comparable(content) == title {
+                            handledAsHeading = true
+                            break
+                        }
+                    }
                     let headingSize = bodyFontSize + (headingSizeBoosts[level] ?? 0)
                     let font = NSFont.boldSystemFont(ofSize: headingSize)
                     var attrs: [NSAttributedString.Key: Any] = [
@@ -817,5 +851,88 @@ enum QuickLookMarkdownRenderer {
         result.append(NSAttributedString(string: "\n", attributes: spaceAttrs))
 
         return result
+    }
+}
+
+/// A hand mirror of the app's `MarkdownFrontMatter` (this appex cannot import the package): the
+/// same range rule over CR- and BOM-stripped lines, the same single-line `key: value` reading of
+/// `title`, `date` and `author`, and the same medium date. `MarkdownFrontMatterAgreementTests`
+/// asserts the two agree.
+enum QuickLookFrontMatter {
+    static let lineScale: CGFloat = 0.82
+
+    struct Header: Equatable {
+        var closingIndex: Int
+        var title: String?
+        var kicker: String?
+    }
+
+    /// The header to show, or nil when the document has no front matter block. A block with no
+    /// shown key returns a header with neither a title nor a kicker (nothing is drawn).
+    static func header(lines: [String], locale: Locale = appLocale) -> Header? {
+        guard lines.count > 1, lines[0] == "---",
+              let closing = (1..<lines.count).first(where: { lines[$0].hasPrefix("---") })
+        else { return nil }
+        var title: String?, date: String?, author: String?
+        for line in lines[1..<closing] {
+            guard let (key, value) = scalar(in: line) else { continue }
+            switch key {
+            case "title" where title == nil: title = value
+            case "date" where date == nil: date = value
+            case "author" where author == nil: author = value
+            default: break
+            }
+        }
+        let parts = [date.map { displayDate($0, locale: locale) }, author].compactMap { $0 }
+        return Header(closingIndex: closing, title: title, kicker: parts.isEmpty ? nil : parts.joined(separator: " · "))
+    }
+
+    static func scalar(in line: String) -> (key: String, value: String)? {
+        guard let first = line.first, !first.isWhitespace, first != "#", first != "-" else { return nil }
+        guard let colon = line.firstIndex(of: ":") else { return nil }
+        let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+        guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
+        if let next = line[line.index(after: colon)...].first, !next.isWhitespace { return nil }
+        var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        guard !value.isEmpty, let opener = value.first, !"[{|>&*!#".contains(opener) else { return nil }
+        if value.count >= 2, let last = value.last, opener == "\"" || opener == "'", last == opener {
+            value = String(value.dropFirst().dropLast())
+        }
+        value = value.trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : (key, value)
+    }
+
+    static func displayDate(_ raw: String, locale: Locale) -> String {
+        let pattern = #"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return raw }
+        let ns = raw as NSString
+        guard let match = regex.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)),
+              let year = Int(ns.substring(with: match.range(at: 1))),
+              let month = Int(ns.substring(with: match.range(at: 2))),
+              let day = Int(ns.substring(with: match.range(at: 3)))
+        else { return raw }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        let components = DateComponents(year: year, month: month, day: day)
+        guard let date = calendar.date(from: components),
+              calendar.dateComponents([.year, .month, .day], from: date) == components
+        else { return raw }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+
+    static var appLocale: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+    }
+
+    /// A heading's or title's text with inline markers removed, as this preview draws it.
+    static func comparable(_ text: String) -> String {
+        QuickLookMarkdownRenderer.applyInlineFormatting(to: text, baseAttributes: [:]).string
+            .trimmingCharacters(in: .whitespaces)
     }
 }
