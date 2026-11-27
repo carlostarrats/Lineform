@@ -65,6 +65,8 @@ final class LineformReadView: UITextView {
         var lastRenderMetrics: RenderDisplayMetrics?
         /// The column width the table rows' tab stops are placed for.
         var tableBoxes: [ReadTableScrollBox] = []
+        /// The text storage of the stack `make` builds (a container-made UITextView does not own it).
+        var textStorageOwner: NSTextStorage?
         /// Each box's sideways offset by table location, kept across a re-render of unchanged text.
         var tableOffsets: [Int: CGFloat] = [:]
         let mermaidProvider = MermaidImageProvider()
@@ -219,7 +221,17 @@ final class LineformReadView: UITextView {
     /// A configured Read view. Separate from `ReadViewRepresentable.makeUIView` so tests build
     /// one directly.
     static func make(profile: ReadingProfile = .original) -> LineformReadView {
-        let view = LineformReadView(usingTextLayoutManager: false)
+        // TextKit 1 through its own stack, so the layout manager is `ReadLayoutManager`, which
+        // draws a wide table's rows clear under its scroll box. (UITextView keeps the layout
+        // manager it was made with; swapping one into its container later throws.) The view
+        // holds the storage through `State`.
+        let storage = NSTextStorage()
+        let layoutManager = ReadLayoutManager()
+        storage.addLayoutManager(layoutManager)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        layoutManager.addTextContainer(container)
+        let view = LineformReadView(frame: .zero, textContainer: container)
+        view.state.textStorageOwner = storage
         view.configure()
         NotificationCenter.default.addObserver(view, selector: #selector(stylingDragDidEnd),
                                                name: StylingDrag.didEndNotification, object: nil)
@@ -1153,8 +1165,10 @@ final class LineformReadView: UITextView {
 
         var reusable = state.tableBoxes
         var placed: [ReadTableScrollBox] = []
+        var coveredRows: [NSRange] = []
         for table in tables where table.layout.isWide(forContainerWidth: available) {
             let location = table.characterRange.location
+            coveredRows.append(table.characterRange)
             let box: ReadTableScrollBox
             if let index = reusable.firstIndex(where: { $0.tableLocation == location }) ?? reusable.indices.first {
                 box = reusable.remove(at: index)
@@ -1180,6 +1194,9 @@ final class LineformReadView: UITextView {
             leftover.removeFromSuperview()
         }
         state.tableBoxes = placed
+        // Only the box shows a wide table: the text's copy of its rows (still laid out, read and
+        // selected there) is drawn clear, or it ran on past the box to the screen edge.
+        (layoutManager as? ReadLayoutManager)?.hiddenCharacterRanges = coveredRows
         for button in state.overlayButtons { bringSubviewToFront(button) }
     }
 

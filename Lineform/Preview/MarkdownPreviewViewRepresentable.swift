@@ -137,7 +137,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
 
     convenience init() {
         let textStorage = NSTextStorage()
-        let layoutManager = NSLayoutManager()
+        // Draws a wide table's rows clear under its scroll box (`ReadLayoutManager`).
+        let layoutManager = ReadLayoutManager()
         let textContainer = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
@@ -672,8 +673,10 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let originX = textContainerOrigin.x + textContainer.lineFragmentPadding
         var reusable = tableBoxes
         var placed: [ReadTableScrollBox] = []
+        var coveredRows: [NSRange] = []
         for table in readTables() where table.layout.isWide(forContainerWidth: available) {
             let location = table.characterRange.location
+            coveredRows.append(table.characterRange)
             let box: ReadTableScrollBox
             if let index = reusable.firstIndex(where: { $0.tableLocation == location }) ?? reusable.indices.first {
                 box = reusable.remove(at: index)
@@ -699,6 +702,9 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             leftover.removeFromSuperview()
         }
         tableBoxes = placed
+        // Only the box shows a wide table: the main text's copy of its rows (still laid out, read
+        // and selected there) is drawn clear, or it ran on past the box to the page edge.
+        (layoutManager as? ReadLayoutManager)?.hiddenCharacterRanges = coveredRows
     }
 
     /// The boxes are hidden from accessibility: the table is read once, from this text.

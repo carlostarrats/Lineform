@@ -140,6 +140,10 @@ public struct MarkdownPreviewRenderer {
         // says the same, it shows once — as the header's title, which then carries that heading's
         // source range for the outline and VoiceOver.
         let repeatedTitleHeadingLine = Self.headingLineRepeatingTitle(blocks: blocks, lines: lines)
+        // The hidden heading takes the blank lines just above it along, so the header's title is
+        // followed by the same gap a visible first heading would have (one blank line), not by the
+        // blank lines that used to sit on both sides of the hidden heading.
+        let skippedLines = Self.linesSkipped(withHeadingLine: repeatedTitleHeadingLine, lines: lines)
         for block in blocks {
             let blockRenderStart = output.length
             let blockFirstLine = sourceLineCursor
@@ -158,7 +162,7 @@ public struct MarkdownPreviewRenderer {
                     blockSpacingLineIndexes: blockSpacingLineIndexes,
                     imagesAsText: imagesAsText,
                     headingScale: headingScale,
-                    skippedHeadingLine: repeatedTitleHeadingLine,
+                    skippedLines: skippedLines,
                     displayMetrics: displayMetrics
                 )
             case .frontMatter(let frontMatter, let lastLineIndex):
@@ -170,8 +174,8 @@ public struct MarkdownPreviewRenderer {
                     headingScale: headingScale,
                     titleHeadingSourceRange: repeatedTitleHeadingLine.map { lineRanges[$0] }
                 )
-                if rendered {
-                    appendBlockSeparator(afterLine: lastLineIndex, to: output, totalLines: lines.count, attributes: bodyAttributes)
+                if let rendered {
+                    appendBlockSeparator(afterLine: lastLineIndex, to: output, totalLines: lines.count, attributes: rendered)
                 }
             case .singleLineMath(let latex, let lineIndex):
                 appendMathBlock(
@@ -349,9 +353,23 @@ public struct MarkdownPreviewRenderer {
         return nil
     }
 
+    /// The source lines Read leaves out for a heading that repeats the front matter title: the
+    /// heading itself and the blank lines directly above it.
+    private static func linesSkipped(withHeadingLine headingLine: Int?, lines: [String]) -> Set<Int> {
+        guard let headingLine else { return [] }
+        var skipped: Set<Int> = [headingLine]
+        var index = headingLine - 1
+        while index >= 0, lines[index].trimmingCharacters(in: markdownLineTrimCharacters).isEmpty {
+            skipped.insert(index)
+            index -= 1
+        }
+        return skipped
+    }
+
     /// Front matter as Read shows it: a small "date · author" line in the secondary ink, then the
     /// title at the Title level. Every other key is hidden, and the raw YAML never shows. Returns
-    /// false when nothing was drawn (no shown key), so no separator follows an empty header.
+    /// nil when nothing was drawn (no shown key), so no separator follows an empty header; else
+    /// the attributes of the header's last paragraph, for the separator that ends it.
     private func appendFrontMatterHeader(
         _ frontMatter: MarkdownFrontMatter,
         to output: NSMutableAttributedString,
@@ -359,8 +377,9 @@ public struct MarkdownPreviewRenderer {
         theme: Theme,
         headingScale: CGFloat,
         titleHeadingSourceRange: NSRange?
-    ) -> Bool {
-        guard !frontMatter.isEmpty else { return false }
+    ) -> [NSAttributedString.Key: Any]? {
+        guard !frontMatter.isEmpty else { return nil }
+        var lastAttributes = MarkdownTextStyle.baseAttributes(for: profile)
         let titleAttributes: [NSAttributedString.Key: Any] = {
             var attributes = headingAttributes(level: 1, profile: profile, usesBlockSpacing: true, headingScale: headingScale)
             if let titleHeadingSourceRange {
@@ -386,14 +405,18 @@ public struct MarkdownPreviewRenderer {
                 }()
             attributes[.paragraphStyle] = paragraph
             output.append(NSAttributedString(string: line, attributes: attributes))
+            lastAttributes = attributes
             if frontMatter.title != nil {
                 output.append(NSAttributedString(string: "\n", attributes: attributes))
             }
         }
         if let title = frontMatter.title {
             output.append(inlineMarkdown(in: title, baseAttributes: titleAttributes, profile: profile))
+            // Ended like a visible heading: the line break carries the heading's attributes, so
+            // its paragraph spacing is the heading's, as `appendLines` does for a heading line.
+            lastAttributes = titleAttributes
         }
-        return true
+        return lastAttributes
     }
 
     /// The front matter's "date · author" line, as a share of the body size (the mockup's 13 on 16).
@@ -529,11 +552,25 @@ public struct MarkdownPreviewRenderer {
                 // text. The box replaces the bullet. On screen and on paper it is an SF Symbol
                 // attachment (`square` / `checkmark.square.fill` in the theme's ink); plain-text
                 // exports (`imagesAsText`, RTF) keep the ☐ / ☑ characters.
-                output.append(checkboxMarker(isChecked: checkbox.isChecked,
-                                             sourceRange: checkbox.sourceRange,
-                                             attributes: attributes,
-                                             theme: theme,
-                                             asText: imagesAsText))
+                let marker = NSMutableAttributedString(attributedString: checkboxMarker(
+                    isChecked: checkbox.isChecked,
+                    sourceRange: checkbox.sourceRange,
+                    attributes: attributes,
+                    theme: theme,
+                    asText: imagesAsText
+                ))
+                // The box is wider than a bullet, so the text column moves past it with a gap
+                // (the mockup's 10 on a 16 pt body). Without it the tab stop sat inside or just
+                // after the box and the item's words touched it. Only the paragraph's indents
+                // change: the box and the tab are the same two characters as before.
+                let font = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: 16)
+                let boxWidth = Self.checkboxMarkerWidth(marker, font: font)
+                let taskTextIndent = base + max(markerColumn, ceil(boxWidth + font.pointSize * Self.checkboxTextGapScale))
+                paragraph.headIndent = taskTextIndent
+                paragraph.tabStops = [NSTextTab(textAlignment: .left, location: taskTextIndent)]
+                attributes[.paragraphStyle] = paragraph
+                marker.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: marker.length))
+                output.append(marker)
                 output.append(NSAttributedString(string: "\t", attributes: attributes))
             } else {
                 let marker = item.ordinal.map { "\($0)." } ?? "•"
@@ -581,6 +618,18 @@ public struct MarkdownPreviewRenderer {
     /// How much larger than the item's font the box symbol is drawn (the mockup's box is a touch
     /// taller than its text).
     static let checkboxSymbolScale: CGFloat = 1.05
+
+    /// The gap between a task's box and its words, as a share of the item's font size.
+    static let checkboxTextGapScale: CGFloat = 0.6
+
+    /// The drawn width of a task's box: the attachment's bounds, or the ☐ / ☑ glyph's advance.
+    private static func checkboxMarkerWidth(_ marker: NSAttributedString, font: PlatformFont) -> CGFloat {
+        guard marker.length > 0 else { return 0 }
+        if let attachment = marker.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment {
+            return attachment.bounds.width
+        }
+        return (marker.string as NSString).size(withAttributes: [.font: font]).width
+    }
 
     /// A task's box, carrying `.checkboxSourceRange` on its one character. An attachment holding
     /// the SF Symbol sized from the item's font, baseline-aligned like the callout symbol; the
@@ -814,12 +863,13 @@ public struct MarkdownPreviewRenderer {
         blockSpacingLineIndexes: Set<Int>,
         imagesAsText: Bool = false,
         headingScale: CGFloat = 1.0,
-        skippedHeadingLine: Int? = nil,
+        skippedLines: Set<Int> = [],
         displayMetrics: RenderDisplayMetrics
     ) {
         for index in range {
-            // The first heading repeating the front matter title already shows as the header.
-            if index == skippedHeadingLine { continue }
+            // The first heading repeating the front matter title already shows as the header
+            // (with the blank lines above it, `linesSkipped(withHeadingLine:lines:)`).
+            if skippedLines.contains(index) { continue }
             let line = lines[index]
             let usesBlockSpacing = blockSpacingLineIndexes.contains(index)
             let activeBodyAttributes = usesBlockSpacing ? bodyBlockSpacingAttributes : bodyAttributes
