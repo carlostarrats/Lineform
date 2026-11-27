@@ -1096,7 +1096,8 @@ is its own grey card (the soft fill, radius 14) under its small label (8 pt betw
 between one card and the next label. Exactly the mockup's groups and rows, by row identity
 (`BasicsSection.basicsGroupRowIDs`): **Headings** (Title, Section), **Emphasis** (Bold, Italic,
 Strikethrough, Code), **Lists** (Bullets, Numbers, Checkbox), **Links & images** (Link, Image) and
-**Blocks** (Quote, Table, Math, Diagram); the reference's other rows are not shown
+**Blocks** (Quote, Table, Math, Diagram), then the marks key, **What the marks mean** (see
+"Change marks"); the reference's other rows are not shown
 (`OutlineBasicsTests.testBasicsGroupsAreTheMockups`). A row is the mockup's three columns
 (1 : 1.2, then 36 pt): its short name ("Title", "Bold", "Bullets": `BasicsSection.name(for:)`),
 the Markdown in grey monospace, and the copy button (drawn 36 pt, a 44 pt target) that copies its
@@ -1556,8 +1557,9 @@ is ONE assignment, `aiHistory`: the document's `PhoneHistoryController`, set by 
 - **The overlay.** `AIReviewOverlayTextView`, a TextKit 1 `UITextView`, not editable or selectable,
   with its own EMPTY undo manager, laid over the editor (an overlay on `MarkdownEditor`: Write, or
   Preview's top pane; below the chrome) with the editor's text container inset, content inset,
-  padding and page colour. Its storage is its own, so the strike, receded ink, review tint and
-  re-inked runs are ordinary attributes there (the document's storage never sees them). It takes
+  padding and page colour. Its storage is its own, so the strike, receded ink and the insertions'
+  thin purple underline (`ChangeMarkPalette.aiUnderline`, change marks: no tint any more, so no
+  re-inking) are ordinary attributes there (the document's storage never sees them). It takes
   the editor's scroll position BY CHARACTER on make and hands it back on dismantle (the Mac's
   `topAnchor`); it scrolls on its own meanwhile. It takes the keyboard focus (the software keyboard
   goes down) and gives it back if the editor had it. Hardware `UIKeyCommand`s: Return accepts, Esc
@@ -1613,6 +1615,102 @@ says "Whole document" (`SelectionToolbarPresentation.wholeDocumentSubtitle`, as 
 Cancel puts the caret back. Send runs `AIActionController.runWholeDocument`, which checks the
 policy again before `resolvedConnection()`. The review is the same overlay and cards. Tests:
 `WholeDocumentAITests`. Details for both apps: `editor-behavior.md`, "Whole-document AI".
+
+## Change marks
+
+The marks that say what changed (change-marks spec, `docs/superpowers/specs/2026-11-27-change-marks-design.md`):
+orange for text a reload changed while the file was open, the lighter ink for text accepted from
+an AI suggestion, the amber dot on a card for a file changed since it was last opened here, and
+the key in Markdown Basics. None of it is ever in the text, the file or undo.
+
+**The model.** `DocumentChangeMarks` (`LineformiOS/PhoneChangeMarks.swift`), owned by
+`OpenDocument.changeMarks`: `changed` (orange) and `ai` (`AIAuthorshipMarks`), as ranges in the
+text of UTF-16 length `textLength`. Drawing asks `marks(forTextLength:)`, which answers nothing for
+any other length. The app's records (`ChangeMarkRecords`: last-seen, synced fingerprints, the dot
+scanner) are `PhoneChangeMarks.shared`, a `LazyChangeMarkRecords` made on FIRST USE (an open, a
+write, Files on screen), never at launch, under History's home (`NSHomeDirectory()` Application
+Support). The iCloud key-value store only in Release and never under XCTest; Debug and tests keep
+the fingerprints in memory. Tests inject `LazyChangeMarkRecords(records)` built on
+`InMemoryKeyValueSync` and `LastSeenStore(fileURL: nil)`; nil records nothing.
+
+**Reload.** `applyExternalChange` applies the text first (never held), then `markChanges(from:to:)`
+clears the marks and diffs old against new OFF the main thread (`ChangedRanges.marks`, earlier
+orange carried, AI ink carried with `ChangedRanges.carry`). The result lands only if
+`syncGeneration`, `documentGeneration` and the text (exact UTF-16) are still the ones it was
+started for; a newer reload cancels it (`changeMarksTask`). A change of only line endings or a BOM
+draws nothing. A read our own save overtook is dropped before it decides, so it marks nothing.
+`reconcileWithDisk` goes through the same path. One VoiceOver announcement after marks land,
+"Updated, N changes" (plural catalog entry, `OpenDocument.updatedAnnouncement`), never the editor's
+value.
+
+**Records.** `noteSeen` on open, after each applied reload, and in `closeCurrentDocument` (the
+outgoing text, before it goes; `flushNow` follows). `coordinatedWrite` encodes once and calls
+`noteWrite` with exactly those bytes after `.written` (every save branch and `saveNewNoteBeside`);
+a failed write records nothing. `adoptSaveAs` records the staged bytes at the destination. Add to
+Lineform Note's file path (`PhoneNoteText.append(records:)`) records the bytes it wrote; New
+Lineform Note, Read checkboxes, Reconnect and Convert all reach disk through the editor and save.
+`flushForBackground` flushes the records (only if something made them). In-app renames and moves
+carry the last-seen record (`FilesStore.lastSeenFollows`, `OpenDocument.userRenamed` / `followMove`
+/ the first-line rename).
+
+**Swap.** `closeCurrentDocument` (another file, New Document) cancels the diff and clears both
+marks. Going to the background is not a swap. A file deleted while open keeps its marks until the
+next swap.
+
+**Write** (`LineformiOSTextView+ChangeMarks.swift`). `MarkdownEditor` hands the editor the
+document's marks (`changeMarks`, weak, in `State`); the marks call back `changeMarksDidChange`.
+- Typing: a `didProcessEditing` observer (the hook History uses) passes each `.editedCharacters`
+  edit (pre-edit range, replacement length) to `DocumentChangeMarks.applyEdit`: typed text is never
+  orange, typing inside a run splits it, an edit in an AI word drops that word, so undoing an accept
+  removes its ink. `setDocumentText` (`isReplacingWholeText`) is never an edit. An edit no editor
+  reported (`OpenDocument.edit` with a length the marks do not know) clears them.
+- Orange: its own `HighlighterSelectionView` (`changeMarksView`), the highlighter's stroke shape
+  (`HighlighterSelection.path`) in `ChangeMarkPalette.orangeFill` (Increase Contrast as the blue),
+  from TextKit 1 line fragments over the visible lines only (`TextMarks.ranges(intersecting:)` on
+  the visible character range), redrawn in `layoutSubviews` when asked or when the visible origin
+  moved. Under the text, above the Reading Ruler and History's wash, and under the blue selection
+  (the selection's placement counts the orange view as below it). Hidden while History mode or an
+  AI review is up (`isShowingHistoryMode`, `isAIReviewActive` ask for a redraw as they change).
+- AI ink: `noteAIAuthored` (the `AIEditorSurface` call after an accept's edits all landed) adds the
+  ranges; `applyAIInk(in:)` lays `.foregroundColor` = `ChangeMarkPalette.aiText` over the AI marks
+  inside the scope, right after every token-styling pass (`refreshHighlighting`, the typing-delay
+  and scroll passes), so the next pass over a dropped word puts its token ink back.
+
+**Read and Preview** (`LineformiOS/Read/ReadChangeMarksView.swift`). `DocumentScreen` hands
+`ReadViewRepresentable` a `ReadChangeMarks` with the text (`showsChanged` false during History mode
+or an AI review). `LineformReadView` maps them only for the render of that same text
+(`renderedText == desiredText`, length checked): `ReadSourceMarkMapper` walks `.sourceSpan` once per
+render, maps each piece exactly when the rendered run reads the same, otherwise finds the marked
+text in the run near its offset, otherwise scales the offsets into the run (approximate inside
+stripped markup or redrawn blocks, as the scroll restore is). Orange is a `HighlighterSelectionView`
+just above the table rules (the lowest views), redrawn over the visible lines in `layoutSubviews`;
+AI ink is a `.foregroundColor` on the mapped runs of the Read view's own storage. Ink to take away
+re-renders the same text. A render still to come (Preview's text delay) keeps what is on screen
+until it replaces it.
+
+**Dots** (`FilesStore.unreadStates`, `DocumentCardTitle` in `FolderView.swift`). Worked out OFF the
+main thread with `UnreadScanner.state(for:isOpen:)` (stat first; hash only when size or date
+moved; cached) after each scan and for search results (`refreshUnread(for:)` from the search's card
+list), only while Files or a search is visible; merged into the cache; re-checked on
+`SaveFingerprintStore.didChangeNotification`. Nothing at launch. Every `DocumentCard` (folder pages,
+Recent) and `SearchResultCardView` shows the 8 pt amber dot (`ChangeMarkPalette.dot(on: palette.card)`,
+`@ScaledMetric` so it grows with the title) before the title, "Edited by Sam" after the meta line
+when the sync service names who, and VoiceOver hears "Changed since you last opened it" (and the
+name) in the card's value. The open document never gets one.
+
+**Review overlay.** Insertions: `.underlineStyle` single + `.underlineColor` =
+`ChangeMarkPalette.aiUnderline`, the same on every pending change; removals stay struck in the
+receded ink. Accepts are unchanged (one `applyAIEdits` group through `applyRuleEdit`).
+
+**Squiggle.** `spellingUnderlineColor` is `UIColor.systemRed` for the page's light or dark.
+
+**Key.** `BasicsSection`'s last group, `marksGroupID` ("marks"), titled with the package section's
+title ("What the marks mean"), six rows in `ChangeMarkSample` order. Each row
+(`BasicsMarkRow`) is its own soft card (the mockup's `.mrow`): the sample drawn with the real mark
+(orange fill, the dot, AI ink, struck + purple underline, the blue highlighter fill, a dotted
+`systemRed` underline) over the explanation; both wrap. One VoiceOver element reading
+`Row.accessibilityLabel()`; no copy button. Tests: `PhoneChangeMarksTests`,
+`OutlineBasicsTests.testBasicsMarksGroupIsLastWithSixRows`.
 
 ## Check for Updates
 
