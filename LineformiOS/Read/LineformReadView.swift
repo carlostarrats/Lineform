@@ -93,6 +93,10 @@ final class LineformReadView: UITextView {
         var copyFeedbackGeneration = 0
         var tableGridView: ReadTableGridView?
         var checkboxTap: UITapGestureRecognizer?
+        /// Read (true) or Preview's lower pane (false): Line focus and the word highlight are Read only.
+        var isReadMode = false
+        var lineFocusOverlay: ReadLineFocusOverlay?
+        var lineFocusTap: UITapGestureRecognizer?
         /// Become first responder once in a window (Read was chosen before the view was mounted).
         var wantsFocus = false
         /// Every scroll, for Preview's linked scrolling. Not called for the offset changes a render,
@@ -190,7 +194,7 @@ final class LineformReadView: UITextView {
     }()
 
     override var keyCommands: [UIKeyCommand]? {
-        (super.keyCommands ?? []) + Self.undoKeyCommands
+        (super.keyCommands ?? []) + Self.undoKeyCommands + lineFocusKeyCommands
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -236,6 +240,10 @@ final class LineformReadView: UITextView {
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleCheckboxTap(_:)))
         addGestureRecognizer(tap)
         state.checkboxTap = tap
+
+        let lineTap = UITapGestureRecognizer(target: self, action: #selector(handleLineFocusTap(_:)))
+        addGestureRecognizer(lineTap)
+        state.lineFocusTap = lineTap
 
         let grid = ReadTableGridView()
         insertSubview(grid, at: 0)
@@ -435,7 +443,8 @@ final class LineformReadView: UITextView {
 
     private func updateTextContainerInset() {
         let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: layoutProfile)
-        let inset = UIEdgeInsets(top: Self.topInset, left: side, bottom: Self.verticalInset, right: side)
+        // Line focus adds room below the text so the last line can reach the band.
+        let inset = UIEdgeInsets(top: Self.topInset, left: side, bottom: Self.verticalInset + lineFocusBottomRoom, right: side)
         if textContainerInset != inset {
             textContainerInset = inset
         }
@@ -791,6 +800,7 @@ final class LineformReadView: UITextView {
         }
         state.overlayButtons = placed
         layoutTableGrid(theme: theme, window: window)
+        updateLineFocus()
     }
 
     /// The characters from a page above the visible one to a page below it; nil (everything)
@@ -878,11 +888,29 @@ final class LineformReadView: UITextView {
         if gestureRecognizer === state.checkboxTap {
             return checkboxSourceRange(at: gestureRecognizer.location(in: self)) != nil
         }
+        if gestureRecognizer === state.lineFocusTap {
+            return lineFocusTapApplies(at: gestureRecognizer.location(in: self))
+        }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     @objc private func handleCheckboxTap(_ recognizer: UITapGestureRecognizer) {
         activateCheckbox(at: recognizer.location(in: self))
+    }
+
+    @objc private func handleLineFocusTap(_ recognizer: UITapGestureRecognizer) {
+        moveTappedLineIntoFocus(at: recognizer.location(in: self))
+    }
+
+    /// Read or Preview's lower pane (set by `ReadViewRepresentable`).
+    var isReadMode: Bool {
+        get { state.isReadMode }
+        set {
+            guard newValue != state.isReadMode else { return }
+            state.isReadMode = newValue
+            updateTextContainerInset()
+            updateLineFocus()
+        }
     }
 
     /// The tap's work: toggles the checkbox whose glyph contains `point` (view coordinates).
@@ -1189,6 +1217,7 @@ extension LineformReadView: UITextViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         scheduleVisibleTopReport()
+        updateLineFocus()
         placeOverlaysIfUncovered()
         if forwardsScrollToLink { state.onScroll?(scrollView) }
     }
@@ -1200,6 +1229,14 @@ extension LineformReadView: UITextViewDelegate {
 
     func scrollViewDidScrollToTop(_ scrollView: UIScrollView) {
         state.isScrollingToTop = false
+    }
+
+    /// Line focus: the drag settles so a line's top meets the band.
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        if let snapped = snappedLineFocusOffset(forTarget: targetContentOffset.pointee.y) {
+            targetContentOffset.pointee.y = snapped
+        }
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {

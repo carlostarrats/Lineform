@@ -23,6 +23,8 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
     /// restore, then cleared. Mirrors the Write-mode editor's `requestedScrollToTopRange`.
     @Binding var requestedScrollToTopRange: NSRange?
     var splitScrollSynchronizer: SplitScrollSynchronizer?
+    /// Read (true) or Split's preview (false): Line focus and the word highlight draw in Read only.
+    var isReadMode = false
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -39,6 +41,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.onImageReconnect = onImageReconnect
         textView.onVisibleTopRangeChanged = onVisibleTopRangeChanged
         textView.splitScrollSynchronizer = splitScrollSynchronizer
+        textView.isReadMode = isReadMode
 
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
@@ -62,6 +65,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         }
         textView.splitScrollSynchronizer = splitScrollSynchronizer
         splitScrollSynchronizer?.connect(preview: textView)
+        textView.isReadMode = isReadMode
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
 
         if let range = requestedScrollToTopRange {
@@ -95,6 +99,17 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     var onVisibleTopRangeChanged: ((NSRange) -> Void)?
     weak var splitScrollSynchronizer: SplitScrollSynchronizer?
     private var activeProfile = ReadingProfile.original
+    /// The profile Read draws with (Line focus, the word highlight, table rules).
+    var profileForDrawing: ReadingProfile { activeProfile }
+    /// True in Read; false in Split's preview. Line focus and the word highlight are Read only.
+    var isReadMode = false {
+        didSet {
+            guard isReadMode != oldValue else { return }
+            updateTextContainerLayout()
+            updateLineFocus()
+        }
+    }
+    var lineFocusOverlay: ReadLineFocusOverlay?
     private var renderedText: String?
     private var renderedProfile: ReadingProfile?
     private var renderedDocumentDirectory: URL?
@@ -358,6 +373,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let theme = Theme.theme(for: profile)
         backgroundColor = theme.backgroundColor
         updateTextContainerLayout()
+        updateLineFocus()
 
         guard
             text != renderedText || profile != renderedProfile || documentDirectory != renderedDocumentDirectory
@@ -562,6 +578,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         tableCache = nil
         needsDisplay = true
         setNeedsTableBoxes()
+        updateLineFocus()
     }
 
     // MARK: - Tables (rules and sideways scroll boxes)
@@ -914,6 +931,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             return
         }
         super.mouseDown(with: event)
+        // A click, not a drag that selected: Line focus moves that line into the band.
+        if selectedRange().length == 0 { moveClickedLineIntoFocus(at: point) }
     }
 
     /// The source range of a task checkbox whose glyph the event's point lands on, or nil. Requires
@@ -924,7 +943,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             return nil
         }
         let point = convert(event.locationInWindow, from: nil)
-        let containerPoint = NSPoint(x: point.x - textContainerInset.width, y: point.y - textContainerInset.height)
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
         let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
         guard glyphRect.contains(containerPoint) else { return nil }
@@ -1010,10 +1029,31 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             name: NSView.boundsDidChangeNotification,
             object: clipView
         )
+        NotificationCenter.default.removeObserver(self, name: NSScrollView.didEndLiveScrollNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(liveScrollDidEnd),
+            name: NSScrollView.didEndLiveScrollNotification,
+            object: enclosingScrollView
+        )
+    }
+
+    @objc private func liveScrollDidEnd(_ notification: Notification) {
+        snapLineFocusAfterScroll()
+    }
+
+    /// ↑ / ↓ move the Line focus band one line; otherwise the keys do their usual job.
+    override func moveUp(_ sender: Any?) {
+        if !stepLineFocus(by: -1) { super.moveUp(sender) }
+    }
+
+    override func moveDown(_ sender: Any?) {
+        if !stepLineFocus(by: 1) { super.moveDown(sender) }
     }
 
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.previewDidScroll(from: self)
+        updateLineFocus()
         if let cache = tableCache, !Self.window(cache.window, covers: visibleCharacterRange(), length: textStorage?.length ?? 0) {
             setNeedsTableBoxes()
         }
@@ -1081,10 +1121,19 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         updateTextContainerLayout()
     }
 
+    /// The text's top inset. Line focus's bottom room is added to the (symmetric) inset and taken
+    /// back off the top in `textContainerOrigin`, so the text never moves and only the bottom grows.
+    private static let topInset: CGFloat = 32
+
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x, y: origin.y - (textContainerInset.height - Self.topInset))
+    }
+
     private func updateTextContainerLayout() {
         let inset = NSSize(
             width: EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: activeProfile),
-            height: 32
+            height: Self.topInset + lineFocusBottomRoom / 2
         )
         if textContainerInset != inset {
             textContainerInset = inset

@@ -12,6 +12,8 @@ struct DebouncedMarkdownPreviewView: View {
     var documentDirectory: URL?
     /// One-shot scroll request (in SOURCE coordinates), forwarded to the underlying preview.
     @Binding var requestedScrollToTopRange: NSRange?
+    /// Read (true) or Split's preview (false).
+    var isReadMode = false
     @State private var previewText = ""
     @State private var pendingUpdate: DispatchWorkItem?
 
@@ -24,7 +26,8 @@ struct DebouncedMarkdownPreviewView: View {
             onVisibleTopRangeChanged: onVisibleTopRangeChanged,
             documentDirectory: documentDirectory,
             requestedScrollToTopRange: $requestedScrollToTopRange,
-            splitScrollSynchronizer: splitScrollSynchronizer
+            splitScrollSynchronizer: splitScrollSynchronizer,
+            isReadMode: isReadMode
         )
         .accessibilityLabel("Markdown read view")
             .onAppear {

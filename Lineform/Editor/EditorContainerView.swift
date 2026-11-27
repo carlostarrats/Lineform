@@ -1408,7 +1408,8 @@ struct EditorContainerView: View {
                     onImageReconnect: reconnectImage,
                     onVisibleTopRangeChanged: { activeOutlineSourceRange = $0 },
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
-                    requestedScrollToTopRange: $requestedScrollToTopRange
+                    requestedScrollToTopRange: $requestedScrollToTopRange,
+                    isReadMode: true
                 )
                 .frame(maxHeight: .infinity)
             }

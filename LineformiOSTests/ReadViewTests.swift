@@ -473,6 +473,39 @@ final class ReadViewTests: XCTestCase {
         }
     }
 
+    /// Line focus draws only in Read: a wash above and below one whole line, a tap on a line
+    /// moves it into the band, and Preview's lower pane draws nothing.
+    func testLineFocusWashesAllButWholeLinesInReadOnly() async throws {
+        let text = (0..<60).map { "Line \($0) of the document." }.joined(separator: "\n\n")
+        let view = LineformReadView.make()
+        host(view)
+        var profile = ReadingProfile.original
+        profile.lineFocus = .one
+        view.apply(text: text, profile: profile, documentDirectory: nil)
+        view.layoutIfNeeded()
+        view.updateLineFocus()
+        XCTAssertNil(view.state.lineFocusOverlay, "Preview's pane draws no band")
+
+        view.isReadMode = true
+        view.layoutOverlays()
+        let overlay = try XCTUnwrap(view.state.lineFocusOverlay)
+        XCTAssertFalse(overlay.isHidden)
+        XCTAssertEqual(overlay.washRects.count, 2)
+        let first = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: 0, layoutManager: view.layoutManager))
+        XCTAssertEqual(overlay.washRects[1].minY - overlay.washRects[0].maxY, first.height, accuracy: 0.5, "one whole line")
+        XCTAssertGreaterThan(view.textContainerInset.bottom, LineformReadView.verticalInset, "room for the last line")
+
+        // A tap on a lower line puts that line in the band.
+        let target = (text as NSString).range(of: "Line 6 ").location
+        let line = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: target, layoutManager: view.layoutManager))
+        let point = CGPoint(x: view.textContainerInset.left + 20, y: line.midY + view.textContainerInset.top)
+        XCTAssertTrue(view.lineFocusTapApplies(at: point))
+        view.moveTappedLineIntoFocus(at: point)
+        try await Task.sleep(for: .milliseconds(600)) // it slides unless Reduce Motion
+        let bandTop = view.contentOffset.y + view.adjustedContentInset.top + view.lineFocusBandOffset
+        XCTAssertEqual(bandTop, line.minY + view.textContainerInset.top, accuracy: 0.5)
+    }
+
     func testHorizontalRuleLaysOutInReadView() async throws {
         let document = await preparedDocument(text: "a\n\n---\n\nb")
         let view = readView(for: document)

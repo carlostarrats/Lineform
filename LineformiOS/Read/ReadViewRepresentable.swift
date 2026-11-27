@@ -63,6 +63,7 @@ struct ReadViewRepresentable: UIViewRepresentable {
         let rename = onRename
         view.setDocumentName(documentName, canRename: canRename, onRename: { rename() })
         positionKeeper?.reader = view
+        view.isReadMode = linkedScroll == nil
         if let linkedScroll {
             linkedScroll.connect(preview: view)
             view.onScroll = { [weak linkedScroll] in linkedScroll?.previewDidScroll($0) }
