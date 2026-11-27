@@ -98,7 +98,7 @@ file named after it carries the full story and the reasoning.
 - Keep the file tree FLAT and LAZY (`visibleFileRows` + `LazyVStack`). Recursive `VStack`/`ForEach` froze large workspaces — the scan was never the bottleneck, view layout was.
 - Every sidebar sub-view takes `usesDarkChrome` THREADED from the theme. Reading `@Environment(\.colorScheme)` in a nested control renders invisible text after a tab/inspector transition. A dynamic `NSColor` (the selection grey and its blue label) is the same rule for AppKit: resolve it inside `performAsCurrentDrawingAppearance` for that appearance, or it silently follows the SYSTEM light/dark instead of the theme.
 - `directoryRescanDebounceInterval` MUST exceed `DirectoryEventMonitor.coalescingLatency`, or autosave churn hitches typing.
-- EVERY write to `workspaceURL` must call `retargetWorkspaceWatcher()`. `DirectoryEventMonitor` binds FSEvents to a path string with no `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently dead — `setWorkspaceURL` retargeted and the bookmark-re-resolution branch did not, so renaming the workspace in Finder killed live refresh for the session while the tree still looked correct.
+- EVERY write to a workspace's url (one per Workspace Folder) goes through `setURL(_:for:)`, which calls `retargetWorkspaceWatcher(_:)` for THAT workspace. `DirectoryEventMonitor` binds FSEvents to a path string with no `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently dead — `setWorkspaceURL` retargeted and the bookmark-re-resolution branch did not, so renaming the workspace in Finder killed live refresh for the session while the tree still looked correct. Each workspace's scope is HELD (like the single one was), and a removed workspace's scope is released only when no tab in that window holds a file under it.
 - The expensive iCloud scan runs ONLY when the Files tab appears — never at launch or view construction. Preserve this laziness.
 - Never add an iCloud entitlement to Debug: it cannot be satisfied under ad-hoc signing and the test host stops launching (CI red).
 - `@Published` didSet observers DO fire for assignments in `OutlineFileBrowserStore.init`, so persisted prefs must load via `Published(initialValue:)` backing storage — a plain assignment runs the init-forbidden iCloud scan.
@@ -452,8 +452,8 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   Search on iPhone); the Themes sheet has no title, says "Reset to Theme", and closes on a tap on
   its grabber or the page above it; Settings is single-line rows with no visible notes (each note
   is the VoiceOver hint): three switches, a Files group ("Show iCloud in Files" only when the
-  iCloud container resolves, Show Hidden Folders, Sort folders by) and "Clear Version History"
-  (same wording on the Mac). Export & Print is exactly the mockup: Export PDF… / HTML… /
+  iCloud container resolves, Show Hidden Folders, Sort folders by, Workspace Folders with its
+  rows and Add Folder… while on) and "Clear Version History" last on its own (same wording on the Mac). Export & Print is exactly the mockup: Export PDF… / HTML… /
   Markdown…, Share…, Print…, Convert — no icons, no Paper Size, Styled PDF, Rich Text or Save As.
   Menu rows carry an icon only where the mockup draws one. The small words are 40 pt rows with
   44 pt targets; an empty, file-less page's status line is just "Untitled". The caret and selection
@@ -467,9 +467,8 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   search (never a bar on the page), in option C's one white card (field and replace row inside, a
   fixed 40 pt field, no clear button): its scope button picks All documents (cards) or the open
   document by its file name (count, ↑/↓, matches as rows, Replace / All through `EditorCommands`,
-  Replace All one undo step); replace never reaches another file. Files shows only the search, "iCloud" and "On My iPhone"
-  (each with its folders, its own documents as cards and a Lineform-blue round "+" making a document there; an empty root shows no empty-state text), then Recent — no Workspace (the
-  store's root stays dormant, `FilesSection.phoneRoots`), no Open from Files…, no New Folder. On My
+  Replace All one undo step); replace never reaches another file. Files shows only the search, "iCloud", "On My iPhone"
+  and, while Settings › Workspace Folders is on, each Workspace Folder (each with its folders, its own documents as cards and a Lineform-blue round "+" making a document there; an empty root shows no empty-state text), then Recent — no Open from Files…, no New Folder. On My
   iPhone always shows beside iCloud, and New Document in a folder saves there
   (`OpenDocument.newDocument(in:)`). Convert to
   Plain Text / Markdown is the Mac's state machine verbatim (`TextFormatConversion`), through the

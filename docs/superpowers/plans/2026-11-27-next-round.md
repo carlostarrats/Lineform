@@ -289,31 +289,31 @@ manage them, and the Mac sidebar polish.
 `Documents/WorkspaceLocationLabel.swift`, `LineformSettingKeys.swift`.
 
 **Tasks:**
-- [ ] 3.1 `WorkspaceFolderList` (pure): UUID ids, order, add with duplicate/overlap/own-container
+- [x] 3.1 `WorkspaceFolderList` (pure): UUID ids, order, add with duplicate/overlap/own-container
   refusal on component boundaries via `FileIdentity`, remove, persistence under one new key,
   one-time migration from `Lineform.outline.workspaceBookmark` (switch on only if a bookmark
   existed; old keys left readable).
-- [ ] 3.2 Mac store: per-workspace bookmark, held scope, monitor, debounced rescan, generation,
+- [x] 3.2 Mac store: per-workspace bookmark, held scope, monitor, debounced rescan, generation,
   snapshot, root; `retargetWorkspaceWatcher()` per workspace on every URL write;
   `Published(initialValue:)` loads; nothing at launch; per-window broadcast like Show Hidden
   Folders; scope release only when no tab in the window holds a file under it.
-- [ ] 3.3 Mac consumers: flattener over all roots, ⌘K and All Files search over every root,
+- [x] 3.3 Mac consumers: flattener over all roots, ⌘K and All Files search over every root,
   `refreshRoots(affecting:)` per workspace, `NewDocumentSaveLocation` proposes the first
   workspace, adaptive collapse default "more than one root visible".
-- [ ] 3.4 Mac Settings rows: switch, rows ("Notes · Dropbox", ×), Add Folder… (`NSOpenPanel`
+- [x] 3.4 Mac Settings rows: switch, rows ("Notes · Dropbox", ×), Add Folder… (`NSOpenPanel`
   sheet on the key window, async, `canCreateDirectories = true`, prompt "Add"); Choose/Change pill
   opens Add Folder…; Clear Version History in its own last group, red.
-- [ ] 3.5 `WorkspaceLocationLabel`: confirm the resource keys on a real Mac (CloudStorage provider
+- [x] 3.5 `WorkspaceLocationLabel`: confirm the resource keys on a real Mac (CloudStorage provider
   name, `/Volumes`, iCloud Drive); nil, never a path.
-- [ ] 3.6 Mac sidebar: custom open-folder symbol (SF Symbols template, all weights), max width
+- [x] 3.6 Mac sidebar: custom open-folder symbol (SF Symbols template, all weights), max width
   480 pt in both places, remembered app-wide; toggle invariants untouched.
-- [ ] 3.7 iPhone store: `FilesRootID.workspace(UUID)`, per-workspace bookmark/scope/monitor/scan;
+- [x] 3.7 iPhone store: `FilesRootID.workspace(UUID)`, per-workspace bookmark/scope/monitor/scan;
   `phoneRoots` includes workspaces (Recent, search, Export & Print chooser, App Intents ids by
   root id + path); remove keeps the scope while the open document lives there.
-- [ ] 3.8 iPhone Settings rows after "Sort folders by": switch (hint only, no visible caption),
+- [x] 3.8 iPhone Settings rows after "Sort folders by": switch (hint only, no visible caption),
   rows, round ×, Add Folder… via `.fileImporter([.folder])`; Clear Version History stays last.
   Workspace headings in Files with their own blue + (the + pop-up comes in Build 5).
-- [ ] 3.9 Docs: `files-sidebar.md`, `iphone-app.md`, CLAUDE.md Files invariant becomes per
+- [x] 3.9 Docs: `files-sidebar.md`, `iphone-app.md`, CLAUDE.md Files invariant becomes per
   workspace.
 
 **Tests while building:** `WorkspaceFolderListTests`, `WorkspaceLocationLabelTests`,

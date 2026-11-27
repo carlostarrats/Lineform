@@ -982,10 +982,10 @@ puts the keyboard away first.
   container resolves and `Lineform.settings.showICloudInSidebar` is on (followed live), and **On My
   iPhone** (iphone icon), the on-device save folder, ALWAYS, beside iCloud too and even when
   empty, so a writer can keep documents on the device (it is one root only if iCloud resolves to
-  the same folder). Debug never resolves iCloud. Nothing else: the iPhone shows no Workspace
-  (`FilesSection.phoneRoots`; the store still models one, dormant, and Files' search skips it), no
-  Open from Files…, no New Document row and no New Folder (the Mac has none) — owner review
-  2026-11-24, matching `mockups/word-menu.html`.
+  the same folder). Debug never resolves iCloud. Then, while Settings › Workspace Folders is on,
+  each Workspace Folder in the order added (2026-11-27, below). Nothing else: no Open from Files…,
+  no New Document row and no New Folder (the Mac has none) — owner review 2026-11-24, matching
+  `mockups/word-menu.html`.
 - **Each root**: its heading (cloud or phone icon; On My iPhone's heading has the mockup's iCloud
   styling: 12 pt uppercase, tertiary ink, the icon beside it) with a **+** in Lineform blue — a
   blue round button with a white +, the New Document pill's blue (`WordMenuRoundButton`, 30 pt
@@ -1040,12 +1040,32 @@ puts the keyboard away first.
   main actor like OpenDocument's own writes. The open document follows a rename or move and lets go
   of a trashed file (`fileWasTrashed(at:)`). Trash is `FileManager.trashItem` only: a refusal shows
   "Couldn’t move “%@” to the Trash." and the file stays. There is no `removeItem` path.
-- **Workspace** (dormant: never shown on iPhone since 2026-11-24; the store code stays):
-  chosen with `.fileImporter(allowedContentTypes: [.folder])`; a plain bookmark under
-  `Lineform.outline.workspaceBookmark`, re-resolved at launch and refreshed when stale; "Workspace
-  folder unavailable" with Change when it is gone. The security scope is held for the store's
-  lifetime (`FilesStore.shared` lives as long as the app). An empty Workspace names the scanned
-  folder ("Scanned folder: %@").
+- **Workspace Folders** (2026-11-27, `docs/superpowers/specs/2026-11-27-workspace-folders-design.md`
+  §3). Settings › Files › **Workspace Folders**, after Sort folders by (`WorkspaceFoldersRows`): a
+  switch, off by default, whose explanation is its VoiceOver hint only (no visible caption; it
+  names Dropbox, Working Copy, Nextcloud and servers connected in Files, and says Google Drive and
+  OneDrive give single files only). While on: one row per folder (name, where it lives in the
+  secondary ink — `WorkspaceLocationLabel`, nil on iPhone unless the folder reports a container
+  name — and a round ×; one VoiceOver element "Notes, Dropbox" with Remove as its own button and
+  a custom action), then **Add Folder…** in Lineform blue, which opens
+  `.fileImporter(allowedContentTypes: [.folder])` (New Folder is built in). Clear Version History
+  stays last, on its own, with space above. The list is the package's `WorkspaceFolderList` (one
+  key, `Lineform.outline.workspaceFolders`, per device); an old build's
+  `Lineform.outline.workspaceBookmark` is moved in once (`migrateIfNeeded`, switch stored on).
+  `FilesRootID.workspace(UUID)`: each workspace's root id is its stable id (raw value
+  `workspace-<uuid>`, used by the collapsed-roots key and App Intents ids), never its path. Each
+  has its own plain bookmark (made while the scope is held, which on iOS carries the grant),
+  scope held for the store's lifetime, state (`.available` / `.unavailable`), monitor while Files
+  is on screen and latest-wins scan. Adding refuses (alert, nothing kept) the same folder twice, a
+  folder inside or holding another workspace, and Lineform's own folders (its iCloud folder, On My
+  iPhone), all on a component boundary through `FileIdentity`. × removes at once and touches
+  nothing on disk; when the open document lives inside, its scope is kept until that document is
+  replaced (`releaseUnusedWorkspaceScopes(keeping:)`, from `DocumentScreen`'s `document.url`
+  change). An unavailable workspace keeps its heading and says "Workspace folder unavailable".
+  Workspaces join Recent, Files' search (headings by name), Export & Print's chooser, Spotlight and
+  the App Intents entity list (`PhoneNoteLibrary.live()` reads `FilesStore.shared.libraryWorkspaces`
+  on the main actor). Moves between a workspace and iCloud / On My iPhone stay refused. While the
+  switch is off the list and its held scopes stay; nothing is listed, scanned or watched.
 - **Watching:** one `DocumentFolderMonitor` per visible root while Files is on screen.
 - **iCloud placeholders:** listed under their real names; opening one downloads it first. No
   Rename, Trash or move until downloaded (`.notDownloaded`, always with the store's notice, and the
@@ -1724,9 +1744,9 @@ in the iPhone catalog with the Mac's translations.
   register. `PhoneAppIntentsTests.testAppIntentsMetadataIsEmittedIntoTheApp` asserts the file is
   in the built app.
 - **Notes as entities (iPhone only, 2026-11-25).** `LineformNoteEntity` is a note in iCloud's
-  Lineform folder or On My iPhone (never the Workspace or `Documents/Inbox`): id = root + path
-  inside it (`device:Folder/Note.md`), title = file name without extension, subtitle = "iCloud" /
-  "On My iPhone". `LineformNoteQuery` (suggestions, ids, name search) and `PhoneNoteLibrary` scan
+  Lineform folder, On My iPhone or a Workspace Folder (never `Documents/Inbox`): id = root + path
+  inside it (`device:Folder/Note.md`, `workspace-<uuid>:Note.md`), title = file name without
+  extension, subtitle = "iCloud" / "On My iPhone" / the workspace's own name. `LineformNoteQuery` (suggestions, ids, name search) and `PhoneNoteLibrary` scan
   with Files' own `FilesStore.liveScanner`; an id that leaves its root resolves to nothing.
   **Add to Lineform Note** appends on a line of its own in the file's own line ending
   (`PhoneNoteText.appending`). It never writes behind the open document's back: the note on screen
