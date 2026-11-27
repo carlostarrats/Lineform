@@ -199,4 +199,63 @@ final class DocumentFileWatchingTests: XCTestCase {
 
         XCTAssertEqual(events, ["move", "change"])
     }
+
+    /// Change marks spec §6 [28]: Claude Code and most command-line tools save by writing a temp
+    /// file and `rename(2)`-ing it over the original, with no file coordination. Each of three
+    /// such saves in a row must reach the owner as a CHANGE (never a delete or a move), the
+    /// FileManager stat must see each new date (so the reload's date pre-check never swallows a
+    /// save), and the reader must return each new text. On iOS the presenter is the same class;
+    /// the uncoordinated notice is only delivered by the macOS file-coordination daemon, so the
+    /// event half runs on macOS and the stat/read half everywhere.
+    func testThreeAtomicRenameSavesEachReadAsAChange() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("atomic-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("Plan.md")
+        try Data("# Plan\r\n\r\nfirst\r\n".utf8).write(to: url)
+
+        let watcher = DocumentFileWatcher(url: url)
+        let lock = NSLock()
+        nonisolated(unsafe) var events: [String] = []
+        nonisolated(unsafe) var changeCount = 0
+        watcher.onChange = { lock.withLock { events.append("change"); changeCount += 1 } }
+        watcher.onDelete = { lock.withLock { events.append("delete") } }
+        watcher.onMove = { _ in lock.withLock { events.append("move") } }
+        NSFileCoordinator.addFilePresenter(watcher)
+        defer { NSFileCoordinator.removeFilePresenter(watcher) }
+
+        let reader = FileSystemDiskReader()
+        var lastDate = reader.modificationDate(at: url)
+        let bodies = ["# Plan\r\n\r\nsecond 第二\r\n", "\u{FEFF}# Plan\n\nthird\n", "# Plan\n\nfourth e\u{301}\n"]
+        for (index, body) in bodies.enumerated() {
+            let inodeBefore = (try FileManager.default.attributesOfItem(atPath: url.path))[.systemFileNumber] as? Int
+            let temp = folder.appendingPathComponent(".Plan.md.tmp-\(index)")
+            try Data(body.utf8).write(to: temp)
+            // A fresh date, as a real save a second later would have.
+            try FileManager.default.setAttributes(
+                [.modificationDate: Date().addingTimeInterval(TimeInterval(10 * (index + 1)))],
+                ofItemAtPath: temp.path
+            )
+            XCTAssertEqual(Darwin.rename(temp.path, url.path), 0, "rename(2) failed")
+            let inodeAfter = (try FileManager.default.attributesOfItem(atPath: url.path))[.systemFileNumber] as? Int
+            XCTAssertNotEqual(inodeBefore, inodeAfter, "an atomic replace gives the file a new inode")
+
+            let date = reader.modificationDate(at: url)
+            XCTAssertNotNil(date)
+            XCTAssertNotEqual(date, lastDate, "save \(index + 1): the stat must see the new date")
+            lastDate = date
+            XCTAssertEqual(reader.readText(at: url), MarkdownFileCodec.decode(Data(body.utf8)))
+
+            #if os(macOS)
+            let deadline = Date().addingTimeInterval(5)
+            while lock.withLock({ changeCount }) < index + 1, Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            XCTAssertGreaterThanOrEqual(lock.withLock { changeCount }, index + 1, "save \(index + 1) must reach onChange")
+            #endif
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(lock.withLock { events }.filter { $0 != "change" }, [], "an atomic save is never a delete or a move")
+    }
 }
