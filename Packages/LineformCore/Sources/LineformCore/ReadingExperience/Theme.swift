@@ -7,9 +7,13 @@ public struct Theme: Equatable, Identifiable, Sendable {
     public var textColor: PlatformColor
     public var backgroundColor: PlatformColor
     public var caretColor: PlatformColor
-    /// Whether chrome may wear this theme's hue. High contrast deliberately strips theme color
-    /// from the page, so it strips it from the modal field too.
+    /// Whether chrome may wear this theme's hue.
     public var usesThemeTintedChrome = true
+    /// Increase Contrast is in effect (the in-app row or the system setting): every grey ink and
+    /// hairline asks `secondaryInk(alpha:)` / `hairline(alpha:)`, which darken through ONE rule
+    /// (`increasedContrastAlpha`), and the highlighter takes its stronger fill. The page and the
+    /// body ink never change. Display only: export never sets it.
+    public var increasesContrast = false
 
     /// Which hue the Muse modal field wears. It is NOT `id`: the high-contrast theme keeps the
     /// user's `themeID` so the theme picker still shows their selection, which is exactly why
@@ -90,6 +94,30 @@ public struct Theme: Equatable, Identifiable, Sendable {
         return Self.contrastRatio(current, ground) >= minimumRatio ? current : textColor
     }
 
+    // MARK: - Increase Contrast
+
+    /// The ONE Increase Contrast rule: a grey ink or hairline drawn as the theme ink at `alpha`
+    /// is pulled halfway to full ink when `increased`. Every secondary ink and hairline goes
+    /// through it (`secondaryInk`, `hairline`), so no ink can forget.
+    public static func increasedContrastAlpha(_ alpha: CGFloat, increased: Bool) -> CGFloat {
+        guard increased else { return alpha }
+        return alpha + (1 - alpha) * 0.5
+    }
+
+    /// A grey reader ink (captions, the front-matter line, done items, AI text, Line focus's
+    /// dimmed lines): the theme ink at `alpha`, darkened by Increase Contrast, and readable
+    /// (`readableInk`, AA by default) on the page either way.
+    public func secondaryInk(alpha: CGFloat = 0.6, minimumRatio: CGFloat = 4.5) -> PlatformColor {
+        let effective = Self.increasedContrastAlpha(alpha, increased: increasesContrast)
+        return readableInk(textColor.withAlphaComponent(effective), minimumRatio: minimumRatio)
+    }
+
+    /// A hairline (table rules, horizontal rules, code-block edges): the theme ink at `alpha`,
+    /// darkened by Increase Contrast. Translucent, as hairlines have always been drawn.
+    public func hairline(alpha: CGFloat) -> PlatformColor {
+        textColor.withAlphaComponent(Self.increasedContrastAlpha(alpha, increased: increasesContrast))
+    }
+
     public var usesDarkChrome: Bool {
         let rgb = backgroundColor.lineformSRGBComponentsOrOwn
         let luminance = (0.2126 * rgb.red) + (0.7152 * rgb.green) + (0.0722 * rgb.blue)
@@ -148,18 +176,28 @@ public struct Theme: Equatable, Identifiable, Sendable {
         builtIn.first { $0.id == id } ?? .system
     }
 
+    /// The theme a profile draws with: its theme, under its page tint (`PageTint`), with
+    /// full-contrast ink when `highContrastEnabled` (pure black on a light page, pure white on a
+    /// dark one; the page keeps its colour), and the effective Increase Contrast.
     public static func theme(for profile: ReadingProfile) -> Theme {
-        guard profile.highContrastEnabled else {
-            return theme(for: profile.themeID)
+        var theme = profile.pageTint.applied(to: theme(for: profile.themeID))
+        if profile.highContrastEnabled {
+            let ink: PlatformColor = theme.usesDarkChrome
+                ? .lineformSRGB(red: 1, green: 1, blue: 1, alpha: 1)
+                : .lineformSRGB(red: 0, green: 0, blue: 0, alpha: 1)
+            theme.textColor = ink
+            theme.caretColor = ink
         }
+        theme.increasesContrast = profile.increasesContrast
+        return theme
+    }
+}
 
-        return Theme(
-            id: profile.themeID,
-            name: "High Contrast",
-            textColor: .lineformText,
-            backgroundColor: .lineformTextBackground,
-            caretColor: .lineformText,
-            usesThemeTintedChrome: false
-        )
+/// Whether Increase Contrast is in effect: the in-app row (per device,
+/// `LineformSettingKeys.increaseContrast`, off by default) or the system's own Increase Contrast.
+/// While the system setting is on the row shows On and cannot be switched off.
+public enum IncreaseContrast {
+    public static func isEffective(setting: Bool, system: Bool) -> Bool {
+        setting || system
     }
 }

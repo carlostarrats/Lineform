@@ -45,7 +45,7 @@ enum MarkdownTableEmitter {
         textTable.collapsesBorders = true
         textTable.hidesEmptyCells = false
 
-        let borderColor = theme.textColor.withAlphaComponent(0.25)
+        let borderColor = theme.hairline(alpha: 0.25)
         let headerFill = theme.textColor.withAlphaComponent(0.06)
 
         for (rowIndex, row) in rows.enumerated() {

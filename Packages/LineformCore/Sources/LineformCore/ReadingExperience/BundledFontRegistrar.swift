@@ -3,10 +3,10 @@ import Foundation
 
 public enum BundledFontRegistrar {
     static let fontFileNames = [
-        "AtkinsonHyperlegible-Regular.ttf",
-        "AtkinsonHyperlegible-Bold.ttf",
-        "AtkinsonHyperlegible-Italic.ttf",
-        "AtkinsonHyperlegible-BoldItalic.ttf",
+        // Atkinson Hyperlegible Next: variable roman and italic (weights 200–800), named as the
+        // upstream release names them.
+        "AtkinsonHyperlegibleNext[wght].ttf",
+        "AtkinsonHyperlegibleNext-Italic[wght].ttf",
         "OpenDyslexic-Regular.otf",
         "OpenDyslexic-Bold.otf",
         "OpenDyslexic-Italic.otf",

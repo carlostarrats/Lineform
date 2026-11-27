@@ -15,6 +15,8 @@ public enum LineformSettingKeys {
     public static let checksSpellingWhileTyping = "Lineform.settings.checksSpellingWhileTyping"
     public static let checksForAnnouncements = "Lineform.settings.checksForAnnouncements"
     public static let automaticDarkMode = "Lineform.settings.automaticDarkMode"
+    /// The Reading panel's Increase Contrast row (`IncreaseContrast`). Per device, not per preset.
+    public static let increaseContrast = "Lineform.settings.increaseContrast"
 
     /// The value of each Boolean setting when its key is absent. `allowRootFolderCollapse` has no
     /// entry: absent means "the user never chose", which the Mac reads as nil.
@@ -24,6 +26,7 @@ public enum LineformSettingKeys {
         public static let checksSpellingWhileTyping = true
         public static let checksForAnnouncements = true
         public static let automaticDarkMode = true
+        public static let increaseContrast = false
     }
 
     // MARK: Files tree (`Lineform.outline.*`)

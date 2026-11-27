@@ -366,11 +366,9 @@ public struct MarkdownPreviewRenderer {
     /// `font`'s face at `size`. macOS: `NSFont(descriptor:size:)`, falling back to `font` when
     /// that fails, exactly as the renderer always has. iOS: `UIFont(descriptor:size:)`.
     private static func font(_ font: PlatformFont, size: CGFloat) -> PlatformFont {
-        #if os(macOS)
-        NSFont(descriptor: font.fontDescriptor, size: size) ?? font
-        #else
-        UIFont(descriptor: font.fontDescriptor, size: size)
-        #endif
+        // The descriptor resize, except for Atkinson Hyperlegible Next, which is rebuilt so its
+        // weight step follows the new size (`lineformFont(_:resizedTo:)`).
+        lineformFont(font, resizedTo: size)
     }
 
     /// Sets the VoiceOver description of a rendered image. macOS: `accessibilityDescription`.
@@ -623,7 +621,7 @@ public struct MarkdownPreviewRenderer {
         theme: Theme
     ) {
         let attachment = HorizontalRuleAttachment(
-            color: theme.textColor.withAlphaComponent(0.22),
+            color: theme.hairline(alpha: 0.22),
             height: CGFloat(profile.fontSize)
         )
         output.append(NSAttributedString(attachment: attachment))
@@ -829,8 +827,8 @@ public struct MarkdownPreviewRenderer {
         var captionAttributes = MarkdownTextStyle.baseAttributes(for: profile)
         // Through the contrast floor: a flat 0.6 alpha put this below AA on four of five themes,
         // and the caption is already drawn smaller than body text.
-        captionAttributes[.foregroundColor] = Theme.theme(for: profile)
-            .readableInk(Theme.theme(for: profile).textColor.withAlphaComponent(0.6))
+        // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+        captionAttributes[.foregroundColor] = Theme.theme(for: profile).secondaryInk(alpha: 0.6)
         if let font = captionAttributes[.font] as? PlatformFont {
             captionAttributes[.font] = PlatformFont.systemFont(ofSize: max(10, font.pointSize - 2))
         }
@@ -894,8 +892,8 @@ public struct MarkdownPreviewRenderer {
         var captionAttributes = MarkdownTextStyle.baseAttributes(for: profile)
         // Through the contrast floor: a flat 0.6 alpha put this below AA on four of five themes,
         // and the caption is already drawn smaller than body text.
-        captionAttributes[.foregroundColor] = Theme.theme(for: profile)
-            .readableInk(Theme.theme(for: profile).textColor.withAlphaComponent(0.6))
+        // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+        captionAttributes[.foregroundColor] = Theme.theme(for: profile).secondaryInk(alpha: 0.6)
         if let font = captionAttributes[.font] as? PlatformFont {
             captionAttributes[.font] = PlatformFont.systemFont(ofSize: max(10, font.pointSize - 2))
         }

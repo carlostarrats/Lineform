@@ -12,6 +12,19 @@ public enum ReadingExperienceControls {
         ReadingProfile.columnWidthMinimum...ReadingProfile.columnWidthMaximum
     }
 
+    /// The Page tint row's circles, in order: the theme's own first, then the five light tints,
+    /// then Quiet and Night.
+    public static let pageTints: [PageTint] = PageTint.allCases
+    /// The Line Focus row's choices.
+    public static let lineFocusOptions: [LineFocus] = LineFocus.allCases
+    /// The Increase Contrast row when its key is absent: off.
+    public static let increaseContrastDefault = LineformSettingKeys.Defaults.increaseContrast
+
+    /// The Increase Contrast row's spoken hint while the system setting holds it on.
+    public static var increaseContrastForcedHint: String {
+        String(localized: "On because Increase Contrast is on in Settings", bundle: .module)
+    }
+
     /// The font the picker shows. A profile persisted with a retired or unavailable font shows
     /// the default — the one `FontOption.resolved(for:)` actually renders.
     public static func visibleFontID(for profile: ReadingProfile) -> FontID {
