@@ -99,7 +99,7 @@ public enum OutlineFileScanner {
             return []
         }
 
-        let resourceKeys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isHiddenKey, .creationDateKey, .contentModificationDateKey]
+        let resourceKeys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isRegularFileKey, .isHiddenKey, .creationDateKey, .contentModificationDateKey]
         // A placeholder is a dot entry, so with placeholders included the enumerator cannot skip
         // hidden entries itself; the same items are dropped below instead.
         let options: FileManager.DirectoryEnumerationOptions =
@@ -137,6 +137,13 @@ public enum OutlineFileScanner {
 
             // Always exclude build/vcs noise directories, regardless of the toggle.
             if isDirectory, excludedNames.contains(name) {
+                return nil
+            }
+
+            // A package (`.pages`, `.rtfd`, an app) is one document to Finder and Files, never a
+            // folder to browse; it holds no Markdown the writer can open. Kept folders that may be
+            // empty (workspaces) otherwise showed them as empty folders.
+            if isDirectory, values.isPackage == true {
                 return nil
             }
 
