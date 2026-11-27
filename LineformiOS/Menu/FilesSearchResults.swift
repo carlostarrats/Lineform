@@ -219,7 +219,7 @@ struct FilesSearchResults: View {
             }
             WordMenuCardGrid(items: cards) { card in
                 let actions = item(for: card).map { FilesSwipeAction.actions(for: $0, store: store) } ?? []
-                SearchResultCardView(card: card) {
+                SearchResultCardView(card: card, unread: unread(for: card)) {
                     session?.noteOpenedDocument()
                     controller.activate(card.row, dismiss: onDismiss)
                 }
@@ -233,6 +233,17 @@ struct FilesSearchResults: View {
                     .padding(.horizontal, 4)
             }
         }
+        // The dots of the files found, worked out off the main thread while the search is up.
+        .task(id: cards.compactMap(\.row.url)) {
+            await store.refreshUnread(for: cards.compactMap(\.row.url))
+        }
+    }
+
+    /// A found file's dot state: none for the open document.
+    private func unread(for card: SearchResultCard) -> UnreadState? {
+        guard let url = card.row.url else { return nil }
+        if let open = document.url, FilesStore.key(open) == FilesStore.key(url) { return nil }
+        return store.unreadState(for: url)
     }
 }
 
@@ -292,6 +303,7 @@ private struct SearchMatchRowView: View {
 
 private struct SearchResultCardView: View {
     var card: SearchResultCard
+    var unread: UnreadState?
     var action: () -> Void
     @Environment(\.wordMenuPalette) private var palette
 
@@ -299,11 +311,8 @@ private struct SearchResultCardView: View {
         let shape = RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: card.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.color(palette.ink))
-                    .lineLimit(2)
-                Text(verbatim: card.detail)
+                DocumentCardTitle(title: card.title, showsDot: unread?.isUnread == true)
+                Text(verbatim: DocumentCardTitle.meta(card.detail, unread: unread))
                     .font(.caption)
                     .foregroundStyle(palette.color(palette.secondary))
                     .lineLimit(1)
@@ -326,6 +335,8 @@ private struct SearchResultCardView: View {
         }
         .buttonStyle(WordMenuPressStyle())
         .accessibilityElement(children: .combine)
+        // The dot is drawn only: VoiceOver hears it here.
+        .accessibilityValue(Text(verbatim: DocumentCardTitle.spokenUnread(unread) ?? ""))
     }
 
     /// The snippet with its match in bold, in the ink.

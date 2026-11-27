@@ -204,7 +204,8 @@ final class FilesStore {
         iCloudFolder: { previewICloudFolder() ?? DocumentFolderResolver.live().iCloudFolder() },
         deviceFolder: DocumentFolderResolver.live().deviceFolder,
         bookmarks: LiveWorkspaceBookmarks(),
-        fileOperations: LiveFilesFileOperations()
+        fileOperations: LiveFilesFileOperations(),
+        changeMarkRecords: PhoneChangeMarks.shared
     )
 
     /// The document on screen, so a rename follows it and a Trash detaches it.
@@ -234,6 +235,14 @@ final class FilesStore {
     private var scannedRoots: Set<FilesRootID> = []
     /// Every scanned folder's contents, keyed by `key(_:)`.
     private var childrenByFolder: [String: [OutlineFileTreeItem]] = [:]
+    /// The amber dots (change-marks spec §2.3), keyed by `key(_:)`: worked out OFF the main thread
+    /// after each scan and for search results, only while Files or a search is on screen, and
+    /// kept between looks. Nothing is worked out at launch.
+    private(set) var unreadStates: [String: UnreadState] = [:]
+    /// The app's change-mark records (`PhoneChangeMarks.shared`): the dots, and renames and moves
+    /// carrying the last-seen records. Nil (no dots) in tests that do not exercise them.
+    @ObservationIgnored let changeMarkRecords: LazyChangeMarkRecords?
+    @ObservationIgnored private var fingerprintObserver: (any NSObjectProtocol)?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let iCloudFolder: @Sendable () -> URL?
@@ -267,7 +276,8 @@ final class FilesStore {
         bookmarks: any WorkspaceBookmarking,
         fileOperations: any FilesFileOperating,
         ubiquitousItems: any UbiquitousItemAccessing = LiveUbiquitousItems(),
-        scanner: @escaping Scanner = FilesStore.liveScanner
+        scanner: @escaping Scanner = FilesStore.liveScanner,
+        changeMarkRecords: LazyChangeMarkRecords? = nil
     ) {
         self.defaults = defaults
         self.iCloudFolder = iCloudFolder
@@ -276,6 +286,7 @@ final class FilesStore {
         self.fileOperations = fileOperations
         self.ubiquitousItems = ubiquitousItems
         self.scanner = scanner
+        self.changeMarkRecords = changeMarkRecords
         showsHidden = defaults.bool(forKey: LineformSettingKeys.showsHiddenFolders)
         // The Mac reconciles its two keys the same way, preferring the Workspace value.
         let workspaceSort = OutlineFileSortOrder(rawValue: defaults.string(forKey: LineformSettingKeys.workspaceSortOrder) ?? "")
@@ -306,9 +317,18 @@ final class FilesStore {
         ) { [weak self] _ in
             Task { @MainActor in await self?.iCloudIdentityDidChange() }
         }
+        // Another device's fingerprints arrived: a dot shown before them may go.
+        if changeMarkRecords != nil {
+            fingerprintObserver = NotificationCenter.default.addObserver(
+                forName: SaveFingerprintStore.didChangeNotification, object: nil, queue: nil
+            ) { [weak self] _ in
+                Task { @MainActor in await self?.refreshUnread() }
+            }
+        }
     }
 
     isolated deinit {
+        if let fingerprintObserver { NotificationCenter.default.removeObserver(fingerprintObserver) }
         if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
         if let identityObserver { NotificationCenter.default.removeObserver(identityObserver) }
     }
@@ -493,6 +513,63 @@ final class FilesStore {
         updateMonitors()
         for target in scanTargets {
             await scan(target.id, at: target.url)
+        }
+        await refreshUnread()
+    }
+
+    // MARK: - Dots
+
+    /// The dot state of the document at `url`, as last worked out; nil when not known.
+    func unreadState(for url: URL) -> UnreadState? {
+        unreadStates[Self.key(url)]
+    }
+
+    /// Every listed Markdown or text file (`OutlineFileTreeItem` documents; folders never get a dot).
+    private var listedDocumentURLs: [URL] {
+        childrenByFolder.values.joined().filter { !$0.isDirectory && Self.dotExtensions.contains($0.url.pathExtension.lowercased()) }
+            .map(\.url)
+    }
+
+    private static let dotExtensions: Set<String> = ["md", "markdown", "txt"]
+
+    /// Works the dots out again for every listed document.
+    func refreshUnread() async {
+        await refreshUnread(for: listedDocumentURLs)
+    }
+
+    /// Works out the dots of `urls` OFF the main thread (the scanner stats, and hashes only a
+    /// file whose size or date moved, cached), only while Files or a search is on screen. The
+    /// open document never gets one.
+    func refreshUnread(for urls: [URL]) async {
+        guard isVisible, let lazy = changeMarkRecords, !urls.isEmpty else { return }
+        let openKey = openDocument?.url.map { Self.key($0) }
+        let found = await Task.detached(priority: .utility) { () -> [String: UnreadState] in
+            // Made here on first use, off the main thread.
+            let scanner = lazy.records.unread
+            var states: [String: UnreadState] = [:]
+            for url in urls {
+                let key = FilesStore.key(url)
+                states[key] = scanner.state(for: url, isOpen: key == openKey)
+            }
+            return states
+        }.value
+        guard isVisible else { return }
+        let merged = unreadStates.merging(found) { _, new in new }
+        if merged != unreadStates { unreadStates = merged }
+    }
+
+    /// An in-app rename or move: the last-seen records follow the file (or every file under a folder).
+    private func lastSeenFollows(from source: URL, to destination: URL, isDirectory: Bool) {
+        guard let records = changeMarkRecords?.records else { return }
+        if isDirectory {
+            records.lastSeen.movedDirectory(from: source, to: destination)
+        } else {
+            records.lastSeen.moved(from: source, to: destination)
+        }
+        let old = Self.key(source)
+        if let state = unreadStates[old], !isDirectory {
+            unreadStates[old] = nil
+            unreadStates[Self.key(destination)] = state
         }
     }
 
@@ -785,6 +862,7 @@ final class FilesStore {
             notice = String(localized: "Couldn’t rename “\(item.name)”.")
             throw error
         }
+        lastSeenFollows(from: source, to: destination, isDirectory: item.isDirectory)
         if let document = openDocument, let url = document.url,
            let followed = Self.relocated(url, from: source, to: destination) {
             document.userRenamed(to: followed)
@@ -906,6 +984,7 @@ final class FilesStore {
             notice = String(localized: "Couldn’t move “\(item.name)”.")
             throw error
         }
+        lastSeenFollows(from: source, to: destination, isDirectory: item.isDirectory)
         if let document = openDocument, let url = document.url,
            let followed = Self.relocated(url, from: source, to: destination) {
             document.userRenamed(to: followed)

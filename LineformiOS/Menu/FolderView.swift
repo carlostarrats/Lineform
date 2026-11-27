@@ -40,7 +40,9 @@ struct FolderView: View {
 
 /// A document card: the name, where it is and when it changed, and the start of its text, clipped
 /// to the card's fixed height. White with a soft shadow on light; a lighter grey with no shadow on
-/// dark. The open document gets no ring. Its ⋯ offers Rename… and Move to Trash.
+/// dark. The open document gets no ring. Its ⋯ offers Rename… and Move to Trash. A file changed
+/// since it was last opened here has the amber dot before its name (`FilesStore.unreadState`),
+/// and "Edited by Sam" on its meta line when the sync service names who; the open one never.
 struct DocumentCard: View {
     var item: OutlineFileTreeItem
     var document: OpenDocument
@@ -62,6 +64,11 @@ struct DocumentCard: View {
 
     /// The folder it is in (the root's name at the top of iCloud or On My iPhone), then when it
     /// changed ("2 min. ago").
+    /// The dot state shown: none for the open document.
+    private var unread: UnreadState? {
+        isOpenDocument ? nil : store.unreadState(for: item.url)
+    }
+
     @MainActor
     static func detail(for item: OutlineFileTreeItem, store: FilesStore? = nil, now: Date = Date()) -> String {
         let parent = item.url.deletingLastPathComponent()
@@ -81,12 +88,9 @@ struct DocumentCard: View {
             // The document opens at once: the menu closes straight to the page, with no motion.
             Button(action: open) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: Self.title(for: item))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(palette.color(palette.ink))
-                        .lineLimit(2)
+                    DocumentCardTitle(title: Self.title(for: item), showsDot: unread?.isUnread == true)
                         .padding(.trailing, 28)
-                    Text(verbatim: Self.detail(for: item, store: store))
+                    Text(verbatim: DocumentCardTitle.meta(Self.detail(for: item, store: store), unread: unread))
                         .font(.caption)
                         .foregroundStyle(palette.color(palette.secondary))
                         .lineLimit(1)
@@ -109,7 +113,8 @@ struct DocumentCard: View {
             }
             .buttonStyle(WordMenuPressStyle())
             .accessibilityLabel(Text(verbatim: Self.title(for: item)))
-            .accessibilityValue(Text(verbatim: [Self.detail(for: item, store: store), FilesRow.accessibilityValue(for: item)]
+            .accessibilityValue(Text(verbatim: ([DocumentCardTitle.spokenUnread(unread)]
+                + [Self.detail(for: item, store: store), FilesRow.accessibilityValue(for: item)])
                 .compactMap { $0 }.joined(separator: ", ")))
             .filesSwipeAccessibilityActions(FilesSwipeAction.actions(for: item, store: store))
             let menuActions = FilesRowAction.menuActions(for: item)
@@ -146,6 +151,52 @@ struct DocumentCard: View {
         var url: URL
         var modified: Date?
         var isOpen: Bool
+    }
+}
+
+/// A document card's name, after the amber dot when the file changed since it was last opened
+/// here (the mockup's 8 pt dot, growing with the name under Dynamic Type). The dot is drawn only;
+/// VoiceOver hears it in the card's value (`spokenUnread`).
+struct DocumentCardTitle: View {
+    var title: String
+    var showsDot: Bool
+
+    @Environment(\.wordMenuPalette) private var palette
+    @ScaledMetric(relativeTo: .subheadline) private var dotSize: CGFloat = 8
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if showsDot {
+                Circle()
+                    .fill(palette.color(ChangeMarkPalette.dot(for: Theme.theme(for: palette.tintID), on: palette.card)))
+                    .frame(width: dotSize, height: dotSize)
+                    // Centred on the first line's lower-case letters.
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotSize * 0.45 }
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.color(palette.ink))
+                .lineLimit(2)
+        }
+    }
+
+    /// The meta line: "folder · when", then "Edited by Sam" when the sync service names who.
+    static func meta(_ detail: String, unread: UnreadState?) -> String {
+        guard let name = unread?.editorName, !name.isEmpty else { return detail }
+        return "\(detail) · \(editedBy(name))"
+    }
+
+    static func editedBy(_ name: String) -> String {
+        String(localized: "Edited by \(name)")
+    }
+
+    /// What VoiceOver adds for the dot: "Changed since you last opened it" (and "Edited by Sam").
+    static func spokenUnread(_ unread: UnreadState?) -> String? {
+        guard unread?.isUnread == true else { return nil }
+        let changed = String(localized: "Changed since you last opened it")
+        guard let name = unread?.editorName, !name.isEmpty else { return changed }
+        return "\(changed), \(editedBy(name))"
     }
 }
 

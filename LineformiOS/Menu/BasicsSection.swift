@@ -47,7 +47,10 @@ final class BasicsCopyState {
 ///
 /// Exactly the mockup's groups and rows: Headings (Title, Section), Emphasis (Bold, Italic,
 /// Strikethrough, Code), Lists (Bullets, Numbers, Checkbox), Links & images (Link, Image) and
-/// Blocks (Quote, Table, Math, Diagram). Each row is the package's `MarkdownReference` row (the
+/// Blocks (Quote, Table, Math, Diagram), then the key, "What the marks mean" (the change-marks
+/// mockup): six rows, each its own soft card, the sample drawn WITH the real mark over its
+/// explanation, one VoiceOver element each and no copy button. Each row is the package's
+/// `MarkdownReference` row (the
 /// Mac's reference syntax, word for word), picked by its identity; the reference's other rows are
 /// not shown on iPhone, and its iPhone branch has no label rows (Tab, Block Spacing) or Spelling
 /// and Search groups at all.
@@ -73,7 +76,11 @@ struct BasicsSection: View {
         ("lists", ["- bullet", "1. item", "- [ ] to do"]),
         ("links", ["[text](url)", "![alt](url)"]),
         ("blocks", ["> quote", "| a | b |", "$x^2 + y^2$", "```mermaid"]),
+        // The key, last (change-marks spec §5), in the package's order.
+        (marksGroupID, MarkdownReference.ChangeMarkSample.allCases.map { "mark-\($0.rawValue)" }),
     ]
+
+    static let marksGroupID = "marks"
 
     static func groupTitle(_ id: String) -> String {
         switch id {
@@ -81,6 +88,8 @@ struct BasicsSection: View {
         case "emphasis": String(localized: "Emphasis")
         case "lists": String(localized: "Lists")
         case "links": String(localized: "Links & images")
+        // The package's own title, "What the marks mean".
+        case marksGroupID: sections.first { $0.id == marksGroupID }?.title ?? ""
         default: String(localized: "Blocks")
         }
     }
@@ -111,21 +120,28 @@ struct BasicsSection: View {
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     WordMenuGroupLabel(title: group.title, isTight: true)
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
-                            if index > 0 {
-                                Rectangle()
-                                    .fill(palette.color(palette.hair).opacity(0.7))
-                                    .frame(height: 1)
-                            }
-                            rowView(row)
+                    if group.id == Self.marksGroupID {
+                        // The mockup's key: a soft card per mark.
+                        VStack(spacing: WordMenuMetrics.rowSpacing) {
+                            ForEach(group.rows, id: \.id) { row in BasicsMarkRow(row: row) }
                         }
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 {
+                                    Rectangle()
+                                        .fill(palette.color(palette.hair).opacity(0.7))
+                                        .frame(height: 1)
+                                }
+                                rowView(row)
+                            }
+                        }
+                        .background(
+                            RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
+                                .fill(palette.color(palette.soft))
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous))
                     }
-                    .background(
-                        RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
-                            .fill(palette.color(palette.soft))
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous))
                 }
                 // With the page's 8 pt: `groupGap` from one card to the next label.
                 .padding(.top, Self.topPadding(isFirst: group.id == groups.first?.id))
@@ -208,6 +224,92 @@ struct BasicsSection: View {
         // A row added to the mockup's list later: its explanation's first phrase.
         default: return row.explanation.components(separatedBy: ".").first ?? row.explanation
         }
+    }
+}
+
+/// One row of the key: its sample drawn with the real mark (orange highlight, the amber dot, the
+/// lighter AI ink, struck + purple underline, the blue highlighter, the red dotted squiggle), its
+/// explanation below in the secondary ink. Both wrap under Dynamic Type. One VoiceOver element,
+/// reading "sample: explanation" (`Row.accessibilityLabel`); no copy button (nothing to copy).
+struct BasicsMarkRow: View {
+    var row: MarkdownReference.Row
+
+    @Environment(\.wordMenuPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .subheadline) private var dotSize: CGFloat = 8
+
+    /// The theme the marks are measured against: the menu's tint theme when its light or dark
+    /// matches the menu, otherwise Paper or Night.
+    private var theme: Theme {
+        let tint = Theme.theme(for: palette.tintID)
+        return tint.usesDarkChrome == palette.isDark ? tint : Theme.theme(for: palette.isDark ? .night : .paper)
+    }
+
+    private var increasedContrast: Bool {
+        contrast == .increased || theme.increasesContrast
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            sample
+                .font(.subheadline)
+                .foregroundStyle(palette.color(palette.ink))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: row.explanation)
+                .font(.footnote)
+                .foregroundStyle(palette.color(palette.secondary))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
+                .fill(palette.color(palette.soft))
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: row.accessibilityLabel()))
+        .accessibilityAddTraits(.isStaticText)
+    }
+
+    @ViewBuilder
+    private var sample: some View {
+        switch row.mark {
+        case .changedText:
+            highlighted(ChangeMarkPalette.orangeFill(for: theme, increasedContrast: increasedContrast))
+        case .unreadDot:
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle()
+                    .fill(palette.color(ChangeMarkPalette.dot(for: theme, on: palette.soft)))
+                    .frame(width: dotSize, height: dotSize)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotSize * 0.45 }
+                Text(verbatim: row.syntax)
+            }
+        case .aiText:
+            Text(verbatim: row.syntax).foregroundStyle(palette.color(ChangeMarkPalette.aiText(for: theme)))
+        case .aiSuggestion:
+            let parts = MarkdownReference.suggestionSampleParts()
+            Text(verbatim: parts.removed)
+                .strikethrough()
+                .foregroundStyle(palette.color(HistoryPalette.recededInk(for: theme)))
+            + Text(verbatim: " ")
+            + Text(verbatim: parts.inserted)
+                .underline(color: palette.color(ChangeMarkPalette.aiUnderline(for: theme)))
+        case .selection:
+            highlighted(HighlighterSelection.fillColor(for: theme, increasedContrast: increasedContrast))
+        case .misspelling:
+            // The editor's squiggle: round dots in the system red.
+            Text(verbatim: row.syntax).underline(pattern: .dot, color: Color(uiColor: .systemRed))
+        case nil:
+            Text(verbatim: row.syntax)
+        }
+    }
+
+    /// The sample on a highlighter fill, as the editor draws the mark behind the text.
+    private func highlighted(_ fill: UIColor) -> some View {
+        Text(verbatim: row.syntax)
+            .padding(.horizontal, 1)
+            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(palette.color(fill)))
     }
 }
 

@@ -98,9 +98,9 @@ final class OutlineBasicsTests: XCTestCase {
     func testBasicsGroupsAreTheMockups() throws {
         try skipUnlessEnglishInterface()
         let groups = BasicsSection.groups
-        // pinned-en: the mockup's groups and names, in order.
-        XCTAssertEqual(groups.map(\.title), ["Headings", "Emphasis", "Lists", "Links & images", "Blocks"])
-        XCTAssertEqual(groups.map { $0.rows.map(BasicsSection.name(for:)) }, [
+        // pinned-en: the mockup's groups and names, in order, the marks key last.
+        XCTAssertEqual(groups.map(\.title), ["Headings", "Emphasis", "Lists", "Links & images", "Blocks", "What the marks mean"])
+        XCTAssertEqual(groups.dropLast().map { $0.rows.map(BasicsSection.name(for:)) }, [
             ["Title", "Section"],
             ["Bold", "Italic", "Strikethrough", "Code"],
             ["Bullets", "Numbers", "Checkbox"],
@@ -109,10 +109,22 @@ final class OutlineBasicsTests: XCTestCase {
         ])
         let rows = groups.flatMap(\.rows)
         XCTAssertEqual(Set(rows.map(\.id)).count, rows.count, "every row once")
-        XCTAssertTrue(rows.allSatisfy { $0.copyAffordance() != nil }, "every row is Markdown with a copy button")
-        // The package's iPhone reference has no label rows at all.
-        XCTAssertTrue(MarkdownReference.sections.flatMap(\.rows).allSatisfy(\.rendersSyntaxAsCode))
+        let markdownRows = groups.dropLast().flatMap(\.rows)
+        XCTAssertTrue(markdownRows.allSatisfy { $0.copyAffordance() != nil }, "every Markdown row has a copy button")
+        // The package's iPhone reference has no label rows: Markdown rows and the key's mark rows.
+        XCTAssertTrue(MarkdownReference.sections.flatMap(\.rows).allSatisfy { $0.rendersSyntaxAsCode || $0.mark != nil })
         XCTAssertFalse(MarkdownReference.sections.contains { ["spelling", "search"].contains($0.id) })
+    }
+
+    /// The key, "What the marks mean": the last group, six rows in the package's order, each a
+    /// mark row with no copy button, read by VoiceOver as "sample: explanation".
+    func testBasicsMarksGroupIsLastWithSixRows() throws {
+        let marks = try XCTUnwrap(BasicsSection.groups.last)
+        XCTAssertEqual(marks.id, BasicsSection.marksGroupID)
+        XCTAssertEqual(marks.title, MarkdownReference.sections.last?.title)
+        XCTAssertEqual(marks.rows.map(\.mark), MarkdownReference.ChangeMarkSample.allCases)
+        XCTAssertTrue(marks.rows.allSatisfy { $0.copyAffordance() == nil }, "nothing to copy")
+        XCTAssertTrue(marks.rows.allSatisfy { $0.accessibilityLabel().contains($0.explanation) })
     }
 
     func testBasicsRowCopies() async throws {
