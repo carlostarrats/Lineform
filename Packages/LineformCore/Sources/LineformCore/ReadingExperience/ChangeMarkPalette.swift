@@ -34,13 +34,21 @@ public enum ChangeMarkPalette {
     }
 
     /// The orange fill for `theme`'s page. Increase Contrast: the theme's own, or `increasedContrast`.
+    ///
+    /// The stronger Increase Contrast fill is capped where the body ink would drop below AA
+    /// (4.5:1) on it: on light pages the stepped orange alone would take black ink to about 4.2:1.
     public static func orangeFill(for theme: Theme, increasedContrast: Bool? = nil) -> PlatformColor {
         let dark = theme.usesDarkChrome
         let rgb = dark ? orangeDark : orangeLight
-        return .lineformSRGB(
-            red: CGFloat(rgb.red) / 255, green: CGFloat(rgb.green) / 255, blue: CGFloat(rgb.blue) / 255,
-            alpha: orangeOpacity(usesDarkChrome: dark, increasedContrast: increasedContrast ?? theme.increasesContrast)
-        )
+        let red = CGFloat(rgb.red) / 255, green = CGFloat(rgb.green) / 255, blue = CGFloat(rgb.blue) / 255
+        var alpha = orangeOpacity(usesDarkChrome: dark, increasedContrast: increasedContrast ?? theme.increasesContrast)
+        let page = theme.backgroundColor.lineformSRGBComponentsOrOwn
+        func ground(_ alpha: CGFloat) -> PlatformColor {
+            .lineformSRGB(red: page.red + (red - page.red) * alpha, green: page.green + (green - page.green) * alpha,
+                          blue: page.blue + (blue - page.blue) * alpha, alpha: 1)
+        }
+        while alpha > 0.05, Theme.contrastRatio(theme.textColor, ground(alpha)) < 4.5 { alpha -= 0.01 }
+        return .lineformSRGB(red: red, green: green, blue: blue, alpha: alpha)
     }
 
     // MARK: Amber dot
