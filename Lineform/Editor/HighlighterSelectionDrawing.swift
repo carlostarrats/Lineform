@@ -43,7 +43,9 @@ enum HighlighterSelectionDrawing {
     /// between two lines darkens like ink laid twice.
     static func draw(_ lines: [HighlighterSelection.Line], theme: Theme, dirtyRect: NSRect) {
         guard !lines.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
-        let increased = increasedContrast
+        // The system setting, or the Reading panel's Increase Contrast row carried on the
+        // display theme (`Theme.increasesContrast`): one rule for every grey ink and the stroke.
+        let increased = increasedContrast || theme.increasesContrast
         let fill = HighlighterSelection.fillColor(for: theme, increasedContrast: increased)
         let separate = HighlighterSelection.darkensOverlaps(increasedContrast: increased)
         context.saveGState()

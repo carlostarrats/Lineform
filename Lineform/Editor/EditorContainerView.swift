@@ -975,6 +975,8 @@ struct EditorContainerView: View {
                 case .readingExperience:
                     ReadingExperienceInspector(
                         store: readingProfileStore,
+                        settings: settings,
+                        systemAppearance: systemAppearance,
                         usesDarkChrome: theme.usesDarkChrome,
                         pageBackground: theme.backgroundColor,
                         onClose: { setReadingInspectorVisible(false) }
@@ -1180,7 +1182,11 @@ struct EditorContainerView: View {
     private var displayProfile: ReadingProfile {
         readingProfileStore.activeProfile.displayProfile(
             automaticDarkMode: settings.automaticDarkMode,
-            systemIsDark: systemAppearance.isDark
+            systemIsDark: systemAppearance.isDark,
+            increaseContrast: IncreaseContrast.isEffective(
+                setting: settings.increaseContrast,
+                system: systemAppearance.increasesContrast
+            )
         )
     }
 

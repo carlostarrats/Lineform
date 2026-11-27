@@ -17,6 +17,7 @@ final class LineformSettingsStore: ObservableObject {
     static let checksSpellingWhileTypingKey = LineformSettingKeys.checksSpellingWhileTyping
     static let checksForAnnouncementsKey = LineformSettingKeys.checksForAnnouncements
     static let automaticDarkModeKey = LineformSettingKeys.automaticDarkMode
+    static let increaseContrastKey = LineformSettingKeys.increaseContrast
 
     @Published var showSidebarOnLaunch: Bool {
         didSet {
@@ -94,6 +95,17 @@ final class LineformSettingsStore: ObservableObject {
         }
     }
 
+    /// The Reading panel's Increase Contrast row (default off). Per device, never per preset:
+    /// changing preset or Reset leaves it alone. While the Mac's own Increase Contrast is on the
+    /// row shows On and cannot be switched off; this keeps the writer's own value underneath. See
+    /// `IncreaseContrast.isEffective(setting:system:)`.
+    @Published var increaseContrast: Bool {
+        didSet {
+            guard oldValue != increaseContrast else { return }
+            defaults.set(increaseContrast, forKey: Self.increaseContrastKey)
+        }
+    }
+
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
@@ -113,6 +125,7 @@ final class LineformSettingsStore: ObservableObject {
         _checksSpellingWhileTyping = Published(initialValue: boolOrDefault(Self.checksSpellingWhileTypingKey, LineformSettingKeys.Defaults.checksSpellingWhileTyping))
         _checksForAnnouncements = Published(initialValue: boolOrDefault(Self.checksForAnnouncementsKey, LineformSettingKeys.Defaults.checksForAnnouncements))
         _automaticDarkMode = Published(initialValue: boolOrDefault(Self.automaticDarkModeKey, LineformSettingKeys.Defaults.automaticDarkMode))
+        _increaseContrast = Published(initialValue: boolOrDefault(Self.increaseContrastKey, LineformSettingKeys.Defaults.increaseContrast))
     }
 }
 

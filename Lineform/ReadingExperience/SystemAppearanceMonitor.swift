@@ -10,10 +10,27 @@ final class SystemAppearanceMonitor: ObservableObject {
     static let shared = SystemAppearanceMonitor()
 
     @Published private(set) var isDark: Bool
+    /// The Mac's own Increase Contrast (System Settings ▸ Accessibility ▸ Display), which turns
+    /// the Reading panel's Increase Contrast on with it (`IncreaseContrast.isEffective`).
+    @Published private(set) var increasesContrast: Bool
     private var observation: NSKeyValueObservation?
+    private var contrastObserver: NSObjectProtocol?
 
     private init() {
         isDark = Self.currentIsDark()
+        increasesContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        contrastObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                let increased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+                if SystemAppearanceMonitor.shared.increasesContrast != increased {
+                    SystemAppearanceMonitor.shared.increasesContrast = increased
+                }
+            }
+        }
         observation = NSApp?.observe(\.effectiveAppearance, options: [.new]) { _, _ in
             Task { @MainActor in
                 let dark = SystemAppearanceMonitor.currentIsDark()

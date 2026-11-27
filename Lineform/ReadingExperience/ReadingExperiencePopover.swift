@@ -3,6 +3,10 @@ import LineformCore
 
 struct ReadingExperienceInspector: View {
     @ObservedObject var store: ReadingProfileStore
+    /// The Increase Contrast row is a per-device setting, not a profile value.
+    @ObservedObject var settings: LineformSettingsStore = .shared
+    /// The Mac's own Increase Contrast, which holds the row on.
+    @ObservedObject var systemAppearance: SystemAppearanceMonitor = .shared
     var usesDarkChrome = false
     // The active theme's page color. When provided, the drawer inherits it as its background —
     // Paper's cream and Calm's tint carry into the panel (and the nav band above it matches,
@@ -14,6 +18,8 @@ struct ReadingExperienceInspector: View {
 
     static let visibleControlLabels = [
         "Themes",
+        "Accessibility",
+        "Page tint",
         "Font",
         "Font Size",
         "Line Height",
@@ -21,6 +27,9 @@ struct ReadingExperienceInspector: View {
         "(Read / Preview)",
         "Letter Spacing",
         "Column Width",
+        "Line Focus",
+        "Word Highlight When Reading Aloud",
+        "Increase Contrast",
         "Reading Ruler",
         "Highlights the current line while you write.",
         "Typewriter Mode",
@@ -31,6 +40,10 @@ struct ReadingExperienceInspector: View {
     static let usesResetSeparator = false
     static let presetGridColumnCount = 3
     static let themeTitle = String(localized: "Themes")
+    static let accessibilityTitle = String(localized: "Accessibility")
+    static let pageTintTitle = String(localized: "Page tint")
+    /// A tint circle's drawn diameter, smaller than the mockup's, with more space between.
+    static let tintCircleDiameter: CGFloat = 24
     static let themeTitleFontSize: CGFloat = 13
     static let controlLabelFontSize: CGFloat = 13
     static let controlQualifierFontSize: CGFloat = 11
@@ -69,6 +82,10 @@ struct ReadingExperienceInspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 presetGrid
+
+                accessibilityGrid
+
+                pageTintRow
                     .padding(.bottom, Self.themeToFontSpacing)
 
                 PickerRow(title: String(localized: "Font")) {
@@ -119,6 +136,28 @@ struct ReadingExperienceInspector: View {
                     valueText: Self.valueText(for: \.columnWidth, in: store.activeProfile),
                     value: numericBinding(\.columnWidth, range: ReadingExperienceControls.columnWidthRange),
                     range: ReadingExperienceControls.columnWidthRange
+                )
+
+                PickerRow(title: String(localized: "Line Focus")) {
+                    Picker(String(localized: "Line Focus"), selection: lineFocusSelection) {
+                        ForEach(ReadingExperienceControls.lineFocusOptions, id: \.self) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                }
+
+                InspectorToggleRow(
+                    title: String(localized: "Word Highlight When Reading Aloud"),
+                    isOn: wordHighlightBinding
+                )
+
+                InspectorToggleRow(
+                    title: String(localized: "Increase Contrast"),
+                    isOn: increaseContrastBinding,
+                    isLocked: systemAppearance.increasesContrast,
+                    lockedHint: ReadingExperienceControls.increaseContrastForcedHint
                 )
 
                 InspectorToggleRow(
@@ -220,7 +259,7 @@ struct ReadingExperienceInspector: View {
                 .foregroundStyle(.primary)
 
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
-                ForEach(ReadingPreset.builtIn) { preset in
+                ForEach(ReadingPreset.themes) { preset in
                     ReadingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
@@ -231,6 +270,90 @@ struct ReadingExperienceInspector: View {
                 }
             }
         }
+    }
+
+    /// The Accessibility group: a second label, then one full row of three cards, the same card
+    /// design as the Themes cards.
+    private var accessibilityGrid: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: 10),
+            count: Self.presetGridColumnCount
+        )
+        let selectedPresetID = store.activePresetID ?? ReadingPreset.matchingPresetID(for: store.activeProfile)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(Self.accessibilityTitle)
+                .font(Self.inspectorUIFont(size: Self.themeTitleFontSize))
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
+                ForEach(ReadingPreset.accessibility) { preset in
+                    ReadingPresetCard(
+                        preset: preset,
+                        isSelected: selectedPresetID == preset.id,
+                        usesDarkChrome: usesDarkChrome
+                    ) {
+                        store.applyPreset(preset)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Page tint: a label, then one row of eight circles sized to the panel's width.
+    private var pageTintRow: some View {
+        let baseTheme = Theme.theme(for: store.activeProfile.themeID)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(Self.pageTintTitle)
+                .font(Self.inspectorUIFont(size: Self.themeTitleFontSize))
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(.isHeader)
+
+            HStack(spacing: 0) {
+                ForEach(ReadingExperienceControls.pageTints, id: \.self) { tint in
+                    PageTintCircle(
+                        tint: tint,
+                        swatch: tint.swatch(for: baseTheme),
+                        isSelected: store.activeProfile.pageTint == tint,
+                        usesDarkChrome: usesDarkChrome
+                    ) {
+                        store.update { $0.pageTint = tint }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+
+    private var lineFocusSelection: Binding<LineFocus> {
+        Binding(
+            get: { store.activeProfile.lineFocus },
+            set: { value in store.update { $0.lineFocus = value } }
+        )
+    }
+
+    private var wordHighlightBinding: Binding<Bool> {
+        Binding(
+            get: { store.activeProfile.wordHighlightEnabled },
+            set: { value in store.update { $0.wordHighlightEnabled = value } }
+        )
+    }
+
+    /// On whenever the Mac's own Increase Contrast is on (and then not switchable); otherwise
+    /// the writer's own per-device value.
+    private var increaseContrastBinding: Binding<Bool> {
+        let settings = settings
+        let systemAppearance = systemAppearance
+        return Binding(
+            get: {
+                IncreaseContrast.isEffective(setting: settings.increaseContrast, system: systemAppearance.increasesContrast)
+            },
+            set: { value in
+                guard !systemAppearance.increasesContrast else { return }
+                settings.increaseContrast = value
+            }
+        )
     }
 
     private var fontSelection: Binding<FontID> {
@@ -320,16 +443,22 @@ struct ReadingPresetCard: View {
         Theme.theme(for: preset.profile)
     }
 
+    /// OpenDyslexic draws big: its "Aa" and title are scaled to match the other cards optically,
+    /// the same scale its body text draws at (`FontOption.drawnSizeScale`).
+    private var scale: CGFloat {
+        FontOption.drawnSizeScale(for: preset.profile.fontID)
+    }
+
     var body: some View {
         Button(action: apply) {
             VStack(spacing: 2) {
                 Text("Aa")
-                    .font(previewFont(size: 30))
+                    .font(previewFont(size: 30 * scale))
                     .foregroundStyle(Color(nsColor: theme.textColor))
                     .lineLimit(1)
 
                 Text(preset.title)
-                    .font(previewFont(size: 12))
+                    .font(previewFont(size: 12 * scale))
                     .foregroundStyle(Color(nsColor: theme.textColor))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -382,12 +511,55 @@ struct ReadingPresetCard: View {
         case .jetBrainsMono:
             return .system(size: size, weight: .regular, design: .monospaced)
         case .atkinsonHyperlegible:
-            return .custom("AtkinsonHyperlegible-Regular", size: size)
+            return .custom(AtkinsonNextFace.romanPostScriptName, size: size)
         case .openDyslexic:
             return .custom("OpenDyslexic-Regular", size: size)
         case .lexend, .comicSans:
             return .system(size: size, weight: .regular)
         }
+    }
+}
+
+/// One Page tint circle: the tint's page, drawn smaller than its row slot, with the cards' blue
+/// selection ring when chosen. A button named by its tint ("Cream page").
+private struct PageTintCircle: View {
+    var tint: PageTint
+    var swatch: NSColor
+    var isSelected: Bool
+    var usesDarkChrome: Bool
+    var apply: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        let diameter = ReadingExperienceInspector.tintCircleDiameter
+        Button(action: apply) {
+            Circle()
+                .fill(Color(nsColor: swatch))
+                .overlay {
+                    Circle().fill(Color.primary.opacity(isHovered ? ReadingExperienceInspector.presetCardHoverFillOpacity : 0))
+                }
+                .overlay {
+                    Circle().stroke(Color(nsColor: ReadingPresetCard.unselectedStrokeColor(usesDarkChrome: usesDarkChrome)), lineWidth: 1)
+                }
+                .frame(width: diameter, height: diameter)
+                .padding(3)
+                .overlay {
+                    if isSelected {
+                        Circle().stroke(
+                            Color(nsColor: ReadingExperienceInspector.selectedThemeStrokeColor(usesDarkChrome: usesDarkChrome)),
+                            lineWidth: 2
+                        )
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(tint.title)
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) { isHovered = hovering }
+        }
+        .accessibilityLabel(tint.accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -460,11 +632,17 @@ private struct InspectorToggleRow: View {
     var title: String
     var subtitle: String?
     @Binding var isOn: Bool
+    /// Held on by something outside the panel (the Mac's own Increase Contrast): the switch shows
+    /// On, cannot be switched off, and says why in its help and VoiceOver hint.
+    var isLocked = false
+    var lockedHint: String?
 
-    init(title: String, subtitle: String? = nil, isOn: Binding<Bool>) {
+    init(title: String, subtitle: String? = nil, isOn: Binding<Bool>, isLocked: Bool = false, lockedHint: String? = nil) {
         self.title = title
         self.subtitle = subtitle
         self._isOn = isOn
+        self.isLocked = isLocked
+        self.lockedHint = lockedHint
     }
 
     var body: some View {
@@ -489,8 +667,11 @@ private struct InspectorToggleRow: View {
 
                 Toggle(title, isOn: $isOn)
                     .labelsHidden()
+                    .disabled(isLocked)
+                    .help(isLocked ? (lockedHint ?? "") : "")
                     .accessibilityLabel(title)
                     .accessibilityValue(isOn ? String(localized: "On") : String(localized: "Off"))
+                    .accessibilityHint(isLocked ? (lockedHint ?? String()) : String())
             }
         }
     }
