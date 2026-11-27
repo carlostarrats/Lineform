@@ -438,6 +438,7 @@ final class ReadViewTests: XCTestCase {
         XCTAssertEqual(rowSegments, 1)
         XCTAssertEqual(grid.headerLayer.path?.boundingBox.width ?? 0, layout.naturalWidth, accuracy: 0.5)
         XCTAssertTrue(view.tableBoxes.isEmpty, "a table that fits has no box")
+        XCTAssertEqual((view.layoutManager as? ReadLayoutManager)?.hiddenCharacterRanges, [], "and is drawn in place")
     }
 
     /// A table wider than the column: the rows stay in the main text and a sideways box over
@@ -471,6 +472,15 @@ final class ReadViewTests: XCTestCase {
             XCTAssertEqual(mainTop, boxTop, accuracy: 0.5, "row at \(row.location) is not lined up")
             boxRowStart = NSMaxRange(boxString.paragraphRange(for: NSRange(location: boxRowStart, length: 0)))
         }
+        // Only the box shows the rows: the main text keeps them (same characters, for VoiceOver,
+        // selection and Copy) but draws them clear, so nothing runs on past the box.
+        let layoutManager = try XCTUnwrap(view.layoutManager as? ReadLayoutManager)
+        let hidden = try XCTUnwrap(layoutManager.hiddenCharacterRanges.first)
+        XCTAssertEqual(layoutManager.hiddenCharacterRanges.count, 1)
+        XCTAssertEqual(hidden.location, rows[0].location)
+        XCTAssertGreaterThanOrEqual(NSMaxRange(hidden), NSMaxRange(rows[rows.count - 1]))
+        XCTAssertFalse((view.textStorage.string as NSString).substring(with: hidden).contains("Intro"))
+        XCTAssertFalse((view.textStorage.string as NSString).substring(with: hidden).contains("After"))
     }
 
     /// Line focus draws only in Read: a wash above and below one whole line, a tap on a line
@@ -647,6 +657,8 @@ final class ReadViewTests: XCTestCase {
         XCTAssertNil(view.onVisibleTopSourceLocationChanged)
 
         let made = LineformReadView.make()
+        XCTAssertNil(made.textLayoutManager, "made: TextKit 1 too")
+        XCTAssertTrue(made.layoutManager is ReadLayoutManager)
         XCTAssertFalse(made.isEditable)
         XCTAssertTrue(made.isSelectable)
         XCTAssertEqual(made.textContainerInset.top, LineformTextView.pageTopInset, "the editor's top, so the text never moves between modes")

@@ -138,6 +138,17 @@ final class MarkdownFrontMatterTests: XCTestCase {
         XCTAssertTrue(different.contains("Field notes"))
         XCTAssertTrue(different.contains("Another"))
         XCTAssertEqual(MarkdownPreviewRenderer().render("---\n---\nBody", profile: .original).string, "Body")
+        // The hidden heading takes the blank lines above it along: the title is followed by the
+        // one blank line a visible first heading has, on LF and CRLF, with Body's span intact.
+        let spaced = "---\ntitle: Field notes\n---\n\n# Field notes\n\nBody"
+        let visible = MarkdownPreviewRenderer().render("# Field notes\n\nBody", profile: .original).string
+        for text in [spaced, spaced.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let rendered = MarkdownPreviewRenderer().render(text, profile: .original)
+            XCTAssertEqual(rendered.string, visible, text.debugDescription)
+            let body = (rendered.string as NSString).range(of: "Body")
+            let span = (rendered.attribute(.sourceSpan, at: body.location, effectiveRange: nil) as? NSValue)?.rangeValue
+            XCTAssertEqual(span.map { (text as NSString).substring(with: $0) }, "Body")
+        }
     }
 
     func testOutlineListsTheTitleOnlyWhenNoHeadingRepeatsIt() {

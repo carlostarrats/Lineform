@@ -84,10 +84,19 @@ final class ReadTableLayoutTests: XCTestCase {
             boxRowStart = NSMaxRange(boxString.paragraphRange(for: NSRange(location: boxRowStart, length: 0)))
         }
 
-        // Narrow enough to fit: the box goes.
+        // Only the box shows the rows: the main text keeps them but draws them clear.
+        let readLM = try XCTUnwrap(mainLM as? ReadLayoutManager)
+        XCTAssertEqual(readLM.hiddenCharacterRanges.count, 1)
+        let hidden = try XCTUnwrap(readLM.hiddenCharacterRanges.first)
+        XCTAssertEqual(hidden.location, rows.first!.location)
+        XCTAssertGreaterThanOrEqual(NSMaxRange(hidden), NSMaxRange(rows.last!))
+        XCTAssertFalse((view.textStorage!.string as NSString).substring(with: hidden).contains("After"))
+
+        // Narrow enough to fit: the box goes, and the rows draw in place.
         view.apply(text: "| a | b |\n|---|---|\n| 1 | 2 |\n", profile: .original)
         view.layoutTableBoxes()
         XCTAssertTrue(view.tableBoxesForTesting.isEmpty)
+        XCTAssertEqual(readLM.hiddenCharacterRanges, [])
     }
 
     /// Paper: a table wider than the page column is scaled to fit, down to the floor; past it the

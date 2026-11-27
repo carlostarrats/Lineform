@@ -321,6 +321,19 @@ the window when it starts inside the laid-out prefix, and positions are never es
   Find and VoiceOver; the box is hidden from accessibility, and vertical wheel or pan gestures pass
   through to the page. A box's sideways offset is kept across a same-text re-render. Because the
   box is opaque, the Line focus wash, a selection or the word highlight under it are covered.
+  The main text's copy of a boxed table's rows is drawn clear: both Read views lay out through
+  `ReadLayoutManager` (package), which skips glyph drawing for `hiddenCharacterRanges`, set to the
+  boxed tables' rows each time the boxes are placed. The rows stay laid out and in storage; only
+  their glyphs are not drawn. Without it the clipped rows ran on past the box's trailing edge
+  into the page margin. The iPhone Read view gets the custom stack through
+  `init(frame:textContainer:)` in `make`: swapping a layout manager into a UITextView's container
+  afterwards throws, because the view keeps the one it was made with.
+- **Task box gap.** A task item's text indent is the box's drawn width plus 0.6 × the font size
+  (the mockup's 10 on 16), never less than the bullet column; the box and its tab are the same two
+  characters as before, so `.checkboxSourceRange` and toggling are unchanged.
+- **Front matter title gap.** When the first heading repeats the front matter title, it is
+  hidden together with the blank lines directly above it, and the header's title ends with the
+  heading's attributes, so the gap under the title is the visible-heading gap.
 - **Line focus (2.6).** Read only, never Split or Preview. `LineFocusBand` (package) is the
   geometry: the band is the first line's height below the top when Read is at the top, always whole
   line fragments (1, 3 or 5 lines), and everything above and below is washed with the page colour

@@ -153,3 +153,49 @@ public struct ReadTableGeometry {
         theme.hairline(alpha: 0.18)
     }
 }
+
+/// The Read views' layout manager (both apps): an `NSLayoutManager` that leaves the glyphs of
+/// `hiddenCharacterRanges` undrawn. A wide table's rows stay in the text, laid out where they
+/// are (offsets, selection, Copy, Find, VoiceOver and speech all read them there), but their
+/// glyphs are drawn clear: only the sideways scroll box over them shows the rows. Drawn as they
+/// were, the main text's rows ran on past the box's trailing edge to the page edge. Backgrounds,
+/// the selection and everything drawn behind the text are untouched; only glyph drawing skips.
+public final class ReadLayoutManager: NSLayoutManager {
+    /// Character ranges whose glyphs are not drawn. Set by the Read view to the rows of the
+    /// tables its scroll boxes cover; a change redraws the ranges that left or joined.
+    public var hiddenCharacterRanges: [NSRange] = [] {
+        didSet {
+            guard hiddenCharacterRanges != oldValue else { return }
+            let length = textStorage?.length ?? 0
+            for range in oldValue + hiddenCharacterRanges {
+                let clamped = NSIntersectionRange(range, NSRange(location: 0, length: length))
+                guard clamped.length > 0 else { continue }
+                invalidateDisplay(forCharacterRange: clamped)
+            }
+        }
+    }
+
+    override public func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        guard !hiddenCharacterRanges.isEmpty, glyphsToShow.length > 0 else {
+            super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+            return
+        }
+        let length = textStorage?.length ?? 0
+        let hidden = hiddenCharacterRanges
+            .map { NSIntersectionRange($0, NSRange(location: 0, length: length)) }
+            .filter { $0.length > 0 }
+            .map { glyphRange(forCharacterRange: $0, actualCharacterRange: nil) }
+            .sorted { $0.location < $1.location }
+        var cursor = glyphsToShow.location
+        let end = NSMaxRange(glyphsToShow)
+        for range in hidden where NSMaxRange(range) > cursor && range.location < end {
+            if range.location > cursor {
+                super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: range.location - cursor), at: origin)
+            }
+            cursor = max(cursor, NSMaxRange(range))
+        }
+        if cursor < end {
+            super.drawGlyphs(forGlyphRange: NSRange(location: cursor, length: end - cursor), at: origin)
+        }
+    }
+}

@@ -166,10 +166,16 @@ enum DocumentCardPreview {
         }.value
     }
 
-    /// The text after the first heading, its lines joined, without leading Markdown marks.
+    /// The text after the first heading, its lines joined, without leading Markdown marks. A
+    /// front matter block (`MarkdownFrontMatter`, the one rule: BOM and CRLF included) is skipped
+    /// whole, so the card never shows the YAML.
     static func excerpt(from text: String) -> String {
-        var lines = text.prefix(byteLimit).split(whereSeparator: \.isNewline).map {
-            $0.trimmingCharacters(in: .whitespaces)
+        var head = String(text.prefix(byteLimit))
+        if let frontMatter = MarkdownFrontMatter.range(in: head) {
+            head = (head as NSString).substring(from: NSMaxRange(frontMatter))
+        }
+        var lines = head.split(whereSeparator: \.isNewline).map {
+            $0.trimmingCharacters(in: markdownLineTrimCharacters)
         }
         if let first = lines.first, first.hasPrefix("#") { lines.removeFirst() }
         let cleaned = lines.compactMap { line -> String? in
