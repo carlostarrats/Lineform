@@ -58,11 +58,13 @@ final class SettingsTests: XCTestCase {
         ])
         // Each row still explains itself, to VoiceOver only (the hint), never as drawn text.
         XCTAssertTrue((SettingsSection.rows + [SettingsSection.iCloudRow]).allSatisfy { !$0.note.isEmpty })
-        // pinned-en: the switches, the Files group, then Clear Version History (the Mac's copy).
+        // pinned-en: the switches, the Files group (Workspace Folders and, while on, Add Folder…
+        // last in it), then Clear Version History (the Mac's copy), last on its own.
         // Check Document Now left Settings for the format row's Check Spelling (2026-11-24).
         XCTAssertEqual(SettingsSection.rowTitles, [
             "Automatic Dark Mode", "Check spelling while typing", "In-app notifications",
             "Show iCloud in Files", "Show Hidden Folders", "Sort folders by",
+            "Workspace Folders", "Add Folder…",
             "Clear Version History",
         ])
         XCTAssertFalse(SettingsSection.clearHistoryNote.isEmpty)

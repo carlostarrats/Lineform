@@ -226,8 +226,8 @@ struct FilesSection: View {
     /// The iCloud root's heading: the place, not the folder's name.
     static var iCloudHeading: String { String(localized: "iCloud") }
 
-    /// A root's heading and its icon: iCloud with a cloud, On My iPhone with a phone. (The dormant
-    /// Workspace root never shows on iPhone: `phoneRoots`.)
+    /// A root's heading and its icon: iCloud with a cloud, On My iPhone with a phone, a Workspace
+    /// Folder with a folder and its own name.
     static func heading(for root: FilesRoot) -> (title: String, systemImage: String) {
         switch root.id {
         case .icloud: (iCloudHeading, "icloud")
@@ -236,9 +236,10 @@ struct FilesSection: View {
         }
     }
 
-    /// The roots the iPhone shows, in order: iCloud, then On My iPhone. Never the Workspace.
+    /// The roots the iPhone shows, in order: iCloud, On My iPhone, then each Workspace Folder
+    /// (the store lists workspaces only while Settings › Workspace Folders is on).
     static func phoneRoots(_ roots: [FilesRoot]) -> [FilesRoot] {
-        roots.filter { $0.id != .workspace }
+        roots
     }
 
     /// What a root lists under its folders: its own documents (not those in its folders), newest
@@ -611,7 +612,8 @@ struct FilesSection: View {
         let heading = Self.heading(for: root)
         // An empty root (scanned, nothing in it) has nothing to show: no chevron, nothing to
         // expand; its "+" still works (owner review 6).
-        let isEmpty = root.hasScanned && root.items.isEmpty
+        let isUnavailable = root.state == .unavailable
+        let isEmpty = !isUnavailable && root.hasScanned && root.items.isEmpty
         let collapsed = isEmpty || isCollapsed(root.id)
         let shape = RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius + 4, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
@@ -653,7 +655,15 @@ struct FilesSection: View {
                 }
             }
             if !collapsed {
-                if !root.hasScanned {
+                if isUnavailable {
+                    // A workspace whose folder or bookmark is gone keeps its heading and says so.
+                    Text(FilesStore.unavailableNotice)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.color(palette.secondary))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
+                } else if !root.hasScanned {
                     ProgressView()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)

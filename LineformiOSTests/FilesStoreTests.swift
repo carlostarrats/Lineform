@@ -246,40 +246,55 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertEqual(document.text, "Moved")
     }
 
-    // MARK: - Workspace
+    // MARK: - Workspace Folders
+
+    /// An old build's single Workspace bookmark, moved into the list with the switch on.
+    private func seedOldWorkspaceBookmark() {
+        defaults.set(Data("old".utf8), forKey: LineformSettingKeys.workspaceBookmark)
+    }
+
+    private func workspaceRootID(_ store: FilesStore, at index: Int = 0) throws -> FilesRootID {
+        try XCTUnwrap(store.workspaces.indices.contains(index) ? store.workspaces[index].rootID : nil)
+    }
 
     func testWorkspaceStaleBookmarkShowsUnavailable() async throws {
         let device = try makeFolder("Device")
         let workspace = try makeFolder("Workspace")
         try write("W", to: workspace.appendingPathComponent("W.md"))
+        seedOldWorkspaceBookmark()
 
         // Stale, and it cannot be refreshed (the provider no longer grants it).
-        defaults.set(Data("old".utf8), forKey: LineformSettingKeys.workspaceBookmark)
         let stale = FakeBookmarks(resolvesTo: workspace, isStale: true, refreshFails: true)
         let log = FilesScanLog()
         let store = makeStore(device: device, log: log, bookmarks: stale)
+        XCTAssertTrue(store.showsWorkspaces, "a migrated workspace turns the switch on")
         store.setVisible(true)
         await store.scanIfVisible()
-        XCTAssertEqual(store.root(.workspace)?.state, .unavailable)
+        XCTAssertEqual(store.root(try workspaceRootID(store))?.state, .unavailable)
         XCTAssertFalse(log.scannedURLs.contains(workspace.standardizedFileURL), "never scans without access")
+        XCTAssertEqual(stale.stopped.map(\.standardizedFileURL), [workspace.standardizedFileURL],
+                       "a scope that cannot be kept is given back")
 
         // A bookmark that no longer resolves at all.
         let broken = FakeBookmarks(resolvesTo: nil)
         let brokenStore = makeStore(device: device, log: log, bookmarks: broken)
         brokenStore.setVisible(true)
         await brokenStore.scanIfVisible()
-        XCTAssertEqual(brokenStore.root(.workspace)?.state, .unavailable)
+        XCTAssertEqual(brokenStore.root(try workspaceRootID(brokenStore))?.state, .unavailable)
 
-        // Stale but refreshable: re-resolved, refreshed under the same key, and held.
+        // Stale but refreshable: re-resolved, refreshed in the list, and held.
         let refreshable = FakeBookmarks(resolvesTo: workspace, isStale: true)
         let refreshedStore = makeStore(device: device, log: log, bookmarks: refreshable)
         refreshedStore.setVisible(true)
         await refreshedStore.scanIfVisible()
-        XCTAssertEqual(refreshedStore.root(.workspace)?.state, .available)
-        XCTAssertEqual(refreshedStore.root(.workspace)?.items.map(\.name), ["W.md"])
-        XCTAssertEqual(defaults.data(forKey: LineformSettingKeys.workspaceBookmark), FakeBookmarks.freshData)
+        let id = try workspaceRootID(refreshedStore)
+        XCTAssertEqual(refreshedStore.root(id)?.state, .available)
+        XCTAssertEqual(refreshedStore.root(id)?.title, "Workspace", "named after its folder")
+        XCTAssertEqual(refreshedStore.root(id)?.items.map(\.name), ["W.md"])
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.first?.bookmark, FakeBookmarks.freshData)
         XCTAssertEqual(refreshable.started.map(\.standardizedFileURL), [workspace.standardizedFileURL])
         XCTAssertEqual(refreshable.stopped, [], "the scope is held for the store's lifetime")
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.count, 1, "migrated once only")
     }
 
     func testNoScanBeforeWorkspaceAccepted() async throws {
@@ -289,20 +304,108 @@ final class FilesStoreTests: XCTestCase {
         let bookmarks = FakeBookmarks(resolvesTo: workspace)
         let log = FilesScanLog()
         let store = makeStore(device: device, log: log, bookmarks: bookmarks)
+        XCTAssertFalse(store.showsWorkspaces, "off by default")
+        store.setShowsWorkspaces(true)
         store.setVisible(true)
         await store.scanIfVisible()
-        XCTAssertEqual(store.root(.workspace)?.state, .unassigned)
+        XCTAssertEqual(store.roots.map(\.id), [.device])
         XCTAssertEqual(log.scannedURLs, [device.standardizedFileURL], "no Workspace scan before a folder is chosen")
 
-        store.chooseWorkspace(workspace)
+        let refusal = await store.addWorkspace(workspace)
+        XCTAssertNil(refusal)
         await store.scanIfVisible()
-        XCTAssertEqual(defaults.data(forKey: LineformSettingKeys.workspaceBookmark), FakeBookmarks.freshData,
-                       "a plain bookmark, under the Mac's key name")
-        XCTAssertEqual(store.root(.workspace)?.state, .available)
-        XCTAssertEqual(store.root(.workspace)?.title, "Picked")
-        XCTAssertEqual(store.root(.workspace)?.folderURL?.standardizedFileURL, workspace.standardizedFileURL)
-        XCTAssertEqual(store.root(.workspace)?.items.map(\.name), ["Idea.md"])
+        let id = try workspaceRootID(store)
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.map(\.bookmark), [FakeBookmarks.freshData],
+                       "a plain bookmark, in the list")
+        XCTAssertEqual(store.roots.map(\.id), [.device, id])
+        XCTAssertEqual(store.root(id)?.state, .available)
+        XCTAssertEqual(store.root(id)?.title, "Picked")
+        XCTAssertEqual(store.root(id)?.folderURL?.standardizedFileURL, workspace.standardizedFileURL)
+        XCTAssertEqual(store.root(id)?.items.map(\.name), ["Idea.md"])
+        XCTAssertEqual(store.rootID(containing: workspace.appendingPathComponent("Idea.md")), id)
         XCTAssertEqual(bookmarks.stopped, [])
+
+        // The list survives a relaunch with the same id (so App Intents ids and collapse state do).
+        let relaunched = makeStore(device: device, log: FilesScanLog(), bookmarks: FakeBookmarks(resolvesTo: workspace))
+        XCTAssertEqual(try workspaceRootID(relaunched), id)
+        XCTAssertEqual(FilesRootID(rawValue: id.rawValue), id)
+    }
+
+    func testAddRefusesTheSameFolderOverlapsAndLineformsOwnFolders() async throws {
+        let device = try makeFolder("Device")
+        let notes = try makeFolder("Notes")
+        let inner = try makeFolder("Notes/Inner")
+        let bookmarks = FakeBookmarks(resolvesTo: nil, encodesPaths: true)
+        let store = makeStore(device: device, log: FilesScanLog(), bookmarks: bookmarks)
+        store.setShowsWorkspaces(true)
+
+        let first = await store.addWorkspace(notes)
+        XCTAssertNil(first)
+        let twice = await store.addWorkspace(notes)
+        XCTAssertEqual(twice, .alreadyInside("Notes"))
+        let inside = await store.addWorkspace(inner)
+        XCTAssertEqual(inside, .alreadyInside("Notes"))
+        let holding = await store.addWorkspace(folder)
+        XCTAssertNotNil(holding, "a folder holding a workspace or On My iPhone is refused")
+        let own = await store.addWorkspace(device)
+        XCTAssertEqual(own, .alreadyShown(FilesStore.deviceTitle))
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.count, 1, "a refused folder is never kept")
+        XCTAssertEqual(bookmarks.started.count, bookmarks.stopped.count + 1, "a refused folder holds no scope")
+    }
+
+    func testRemoveKeepsTheScopeWhileTheOpenDocumentLivesThere() async throws {
+        let device = try makeFolder("Device")
+        let notes = try makeFolder("Notes")
+        let writing = try makeFolder("Writing")
+        let bookmarks = FakeBookmarks(resolvesTo: nil, encodesPaths: true)
+        let store = makeStore(device: device, log: FilesScanLog(), bookmarks: bookmarks)
+        store.setShowsWorkspaces(true)
+        _ = await store.addWorkspace(notes)
+        _ = await store.addWorkspace(writing)
+        let notesID = try XCTUnwrap(store.workspaces.first?.folder.id)
+        let writingID = try XCTUnwrap(store.workspaces.last?.folder.id)
+        XCTAssertEqual(store.workspaces.map(\.folder.name), ["Notes", "Writing"], "in the order added")
+
+        let openFile = notes.appendingPathComponent("Draft.md")
+        store.removeWorkspace(id: notesID, keeping: openFile)
+        XCTAssertEqual(store.workspaces.map(\.folder.name), ["Writing"])
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.map(\.id), [writingID])
+        XCTAssertEqual(bookmarks.stopped, [], "the open document's folder keeps its scope")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: notes.path), "removing touches nothing on disk")
+
+        store.releaseUnusedWorkspaceScopes(keeping: openFile)
+        XCTAssertEqual(bookmarks.stopped, [], "still open there")
+        store.releaseUnusedWorkspaceScopes(keeping: device.appendingPathComponent("Other.md"))
+        XCTAssertEqual(bookmarks.stopped.map(\.standardizedFileURL), [notes.standardizedFileURL],
+                       "released once the document is replaced")
+
+        store.removeWorkspace(id: writingID, keeping: nil)
+        XCTAssertEqual(bookmarks.stopped.map(\.standardizedFileURL), [notes, writing].map(\.standardizedFileURL))
+    }
+
+    func testSwitchOffHidesWorkspacesAndKeepsTheList() async throws {
+        let device = try makeFolder("Device")
+        let notes = try makeFolder("Notes")
+        try write("N", to: notes.appendingPathComponent("N.md"))
+        let log = FilesScanLog()
+        let store = makeStore(device: device, log: log, bookmarks: FakeBookmarks(resolvesTo: nil, encodesPaths: true))
+        store.setShowsWorkspaces(true)
+        _ = await store.addWorkspace(notes)
+        store.setVisible(true)
+        await store.scanIfVisible()
+        let id = try workspaceRootID(store)
+        XCTAssertEqual(store.root(id)?.items.map(\.name), ["N.md"])
+
+        store.setShowsWorkspaces(false)
+        XCTAssertEqual(store.roots.map(\.id), [.device])
+        let scansBefore = log.scannedURLs.count
+        await store.scanIfVisible()
+        XCTAssertEqual(log.scannedURLs.count, scansBefore + 1, "only On My iPhone is scanned while off")
+        XCTAssertEqual(WorkspaceFolderList.load(from: defaults).folders.count, 1, "the list is kept")
+
+        store.setShowsWorkspaces(true)
+        await store.scanIfVisible()
+        XCTAssertEqual(store.roots.map(\.id), [.device, id])
     }
 
     // MARK: - Roots
@@ -315,19 +418,19 @@ final class FilesStoreTests: XCTestCase {
         let unresolved = makeStore(device: device, iCloud: { nil }, log: FilesScanLog())
         unresolved.setVisible(true)
         await unresolved.scanIfVisible()
-        XCTAssertEqual(unresolved.roots.map(\.id), [.device, .workspace], "no dead iCloud entry")
+        XCTAssertEqual(unresolved.roots.map(\.id), [.device], "no dead iCloud entry")
 
         let resolved = makeStore(device: device, iCloud: { iCloud }, log: FilesScanLog())
         resolved.setVisible(true)
         await resolved.scanIfVisible()
-        XCTAssertEqual(resolved.roots.map(\.id), [.icloud, .device, .workspace], "On My iPhone shows beside iCloud")
+        XCTAssertEqual(resolved.roots.map(\.id), [.icloud, .device], "On My iPhone shows beside iCloud")
         XCTAssertEqual(resolved.root(.icloud)?.items.map(\.name), ["Cloud.md"])
 
         defaults.set(false, forKey: LineformSettingKeys.showICloudInSidebar)
         let switchedOff = makeStore(device: device, iCloud: { iCloud }, log: FilesScanLog())
         switchedOff.setVisible(true)
         await switchedOff.scanIfVisible()
-        XCTAssertEqual(switchedOff.roots.map(\.id), [.device, .workspace], "the setting hides iCloud")
+        XCTAssertEqual(switchedOff.roots.map(\.id), [.device], "the setting hides iCloud")
     }
 
     /// Owner review 4 (build 43, real iCloud): the iCloud heading showed nothing while Recent
@@ -517,7 +620,7 @@ final class FilesStoreTests: XCTestCase {
         let store = makeStore(device: device, iCloud: { iCloud }, log: FilesScanLog())
         store.setVisible(true)
         await store.scanIfVisible()
-        XCTAssertEqual(store.roots.map(\.id), [.icloud, .device, .workspace])
+        XCTAssertEqual(store.roots.map(\.id), [.icloud, .device])
 
         defaults.set(false, forKey: LineformSettingKeys.showICloudInSidebar)
         try await waitUntil { store.root(.icloud) == nil }
@@ -544,13 +647,13 @@ final class FilesStoreTests: XCTestCase {
         let empty = makeStore(device: device, iCloud: { iCloud }, log: FilesScanLog())
         empty.setVisible(true)
         await empty.scanIfVisible()
-        XCTAssertEqual(empty.roots.map(\.id), [.icloud, .device, .workspace], "On My iPhone shows even when empty, so documents can be kept on the device")
+        XCTAssertEqual(empty.roots.map(\.id), [.icloud, .device], "On My iPhone shows even when empty, so documents can be kept on the device")
 
         try write("Old", to: device.appendingPathComponent("Old.md"))
         let store = makeStore(device: device, iCloud: { iCloud }, log: FilesScanLog())
         store.setVisible(true)
         await store.scanIfVisible()
-        XCTAssertEqual(store.roots.map(\.id), [.icloud, .device, .workspace])
+        XCTAssertEqual(store.roots.map(\.id), [.icloud, .device])
         XCTAssertEqual(store.root(.device)?.items.map(\.name), ["Old.md"])
         XCTAssertEqual(store.root(.icloud)?.items.map(\.name), ["Cloud.md"])
 
@@ -1012,10 +1115,14 @@ final class FakeBookmarks: WorkspaceBookmarking, @unchecked Sendable {
     private var startedRecorded: [URL] = []
     private var stoppedRecorded: [URL] = []
 
-    init(resolvesTo target: URL?, isStale: Bool = false, refreshFails: Bool = false) {
+    /// With `encodesPaths`, each bookmark names its own folder (for several workspaces).
+    private let encodesPaths: Bool
+
+    init(resolvesTo target: URL?, isStale: Bool = false, refreshFails: Bool = false, encodesPaths: Bool = false) {
         self.target = target
         self.isStale = isStale
         self.refreshFails = refreshFails
+        self.encodesPaths = encodesPaths
     }
 
     var started: [URL] { lock.withLock { startedRecorded } }
@@ -1023,10 +1130,14 @@ final class FakeBookmarks: WorkspaceBookmarking, @unchecked Sendable {
 
     func bookmarkData(for url: URL) throws -> Data {
         if refreshFails { throw CocoaError(.fileReadNoPermission) }
+        if encodesPaths { return Data(("path:" + url.path).utf8) }
         return Self.freshData
     }
 
     func resolve(_ data: Data) throws -> (url: URL, isStale: Bool) {
+        if let text = String(data: data, encoding: .utf8), text.hasPrefix("path:") {
+            return (URL(fileURLWithPath: String(text.dropFirst(5)), isDirectory: true), false)
+        }
         guard let target else { throw CocoaError(.fileNoSuchFile) }
         return (target, isStale)
     }

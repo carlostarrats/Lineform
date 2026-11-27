@@ -5,7 +5,8 @@ import SwiftUI
 /// rows with no visible description and no icons. First the mockup's three switches (tinted
 /// Lineform blue): Automatic Dark Mode, Check spelling while typing, In-app notifications. Then
 /// the "Files" group: Show iCloud in Files (only when this device's iCloud container resolves),
-/// Show Hidden Folders, and Sort folders by with its value on the right. Then the "History" group's
+/// Show Hidden Folders, Sort folders by with its value on the right, and Workspace Folders (its rows
+/// and Add Folder… while on, `WorkspaceFoldersRows`). Then the "History" group's
 /// Clear Version History. Each row's explanation is VoiceOver's hint, never drawn text. The values
 /// are `AppSettings`, per device, under the Mac's keys. (Check Document Now is the format row's
 /// Check Spelling, 2026-11-24.)
@@ -48,6 +49,7 @@ struct SettingsSection: View {
     static var rowTitles: [String] {
         rows.map(\.title)
             + [iCloudRow.title, FilesSection.hiddenFoldersTitle, FilesSection.sortMenuTitle]
+            + [WorkspaceFoldersRows.title, WorkspaceFoldersRows.addTitle]
             + [clearHistoryTitle]
     }
 
@@ -120,8 +122,11 @@ struct SettingsSection: View {
                     )
                 )
                 sortMenu(files)
+                WorkspaceFoldersRows(files: files)
             }
+            // Clear Version History deletes: its own group, last, with space above it.
             WordMenuGroupLabel(title: Self.historyGroupTitle)
+                .padding(.top, 12)
             WordMenuRow(title: Self.clearHistoryTitle, accessory: .none, isDestructive: true) {
                 isConfirmingClearHistory = true
             }

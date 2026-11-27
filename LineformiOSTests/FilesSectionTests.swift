@@ -139,7 +139,7 @@ final class FilesSectionTests: XCTestCase {
             XCTAssertNotNil(Self.find("On My iPhone", in: window))
             XCTAssertNotNil(Self.find("Recent", in: window))
             XCTAssertNotNil(Self.find("New Document in On My iPhone", in: window), "the root's + makes a document there")
-            XCTAssertNil(Self.find("Workspace", in: window), "the Workspace never shows on iPhone")
+            XCTAssertNil(Self.find("Workspace", in: window), "no Workspace while Workspace Folders is off (the default)")
             XCTAssertNil(Self.find("Choose", in: window))
             XCTAssertNil(Self.find("Open from Files…", in: window))
             XCTAssertNil(Self.find("New Folder", in: window))

@@ -273,6 +273,7 @@
 		1F00004100000000000000A2 /* SaveAsPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00004000000000000000A2 /* SaveAsPicker.swift */; };
 		1F00004100000000000000A3 /* PhoneSaveAsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00004000000000000000A3 /* PhoneSaveAsTests.swift */; };
 		1F000041000000000000003F /* SettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000003F /* SettingsSection.swift */; };
+		AB31B3000000000000000003 /* WorkspaceFoldersRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB31B3000000000000000004 /* WorkspaceFoldersRows.swift */; };
 		1F0000410000000000000040 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000040 /* AppSettings.swift */; };
 		1F0000410000000000000092 /* PhonePDFExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000092 /* PhonePDFExportTests.swift */; };
 		1F0000410000000000000093 /* PhoneRasterInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000093 /* PhoneRasterInk.swift */; };
@@ -616,6 +617,7 @@
 		1F00004000000000000000A2 /* SaveAsPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveAsPicker.swift; sourceTree = "<group>"; };
 		1F00004000000000000000A3 /* PhoneSaveAsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSaveAsTests.swift; sourceTree = "<group>"; };
 		1F000040000000000000003F /* SettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSection.swift; sourceTree = "<group>"; };
+		AB31B3000000000000000004 /* WorkspaceFoldersRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceFoldersRows.swift; sourceTree = "<group>"; };
 		1F0000400000000000000040 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		1F0000F00000000000000001 /* ConnectAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectAITests.swift; sourceTree = "<group>"; };
 		1F0000F00000000000000002 /* ConnectAISection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectAISection.swift; sourceTree = "<group>"; };
@@ -1184,6 +1186,7 @@
 				1F0000400000000000000039 /* BasicsSection.swift */,
 				1F0000400000000000000038 /* OutlineSection.swift */,
 				1F000040000000000000003F /* SettingsSection.swift */,
+				AB31B3000000000000000004 /* WorkspaceFoldersRows.swift */,
 				1F000040000000000000003E /* ExportPrintSection.swift */,
 				1F00004000000000000000A2 /* SaveAsPicker.swift */,
 			);
@@ -1765,6 +1768,7 @@
 				1F0000410000000000000038 /* OutlineSection.swift in Sources */,
 				1F0000410000000000000040 /* AppSettings.swift in Sources */,
 				1F000041000000000000003F /* SettingsSection.swift in Sources */,
+				AB31B3000000000000000003 /* WorkspaceFoldersRows.swift in Sources */,
 				1F000041000000000000003E /* ExportPrintSection.swift in Sources */,
 				1F00004100000000000000A2 /* SaveAsPicker.swift in Sources */,
 				1F0000F10000000000000003 /* ConnectAISection.swift in Sources */,

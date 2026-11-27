@@ -362,16 +362,20 @@ struct LineformNoteEntity: AppEntity, IndexedEntity, Hashable {
     /// The file name without its extension.
     var title: String
     var location: FilesRootID
+    /// A Workspace Folder's name, shown as the note's place (nil for iCloud and On My iPhone).
+    var locationName: String? = nil
 
     var displayRepresentation: DisplayRepresentation {
         // Interpolated, so a note's name is shown as it is and never looked up in the catalog.
-        DisplayRepresentation(title: "\(title)", subtitle: Self.locationTitle(location))
+        DisplayRepresentation(title: "\(title)", subtitle: Self.locationTitle(location, name: locationName))
     }
 
-    static func locationTitle(_ location: FilesRootID) -> LocalizedStringResource {
+    static func locationTitle(_ location: FilesRootID, name: String? = nil) -> LocalizedStringResource {
         switch location {
         case .icloud: return "iCloud"
-        case .device, .workspace: return "On My iPhone"
+        case .device: return "On My iPhone"
+        // A folder's own name, never looked up in the catalog.
+        case .workspace: return "\(name ?? "")"
         }
     }
 }
@@ -407,6 +411,8 @@ struct PhoneNoteLibrary: Sendable {
     struct Root: Equatable, Sendable {
         var id: FilesRootID
         var folder: URL
+        /// A Workspace Folder's name (nil for iCloud and On My iPhone).
+        var name: String? = nil
     }
 
     var roots: [Root]
@@ -416,9 +422,13 @@ struct PhoneNoteLibrary: Sendable {
 
     /// The app's roots, looked up off the main thread: iCloud Drive's Lineform folder when the
     /// container resolves (the Debug preview folder under `-LineformPreviewICloud`, as Files),
-    /// and On My iPhone.
+    /// On My iPhone, then each available Workspace Folder (while the switch is on; the store
+    /// holds their scopes). A workspace note's id is its workspace's stable id + path.
     static func live() async -> PhoneNoteLibrary {
-        await Task.detached {
+        let workspaces = await MainActor.run {
+            FilesStore.shared.libraryWorkspaces.map { Root(id: $0.id, folder: $0.folder, name: $0.name) }
+        }
+        return await Task.detached {
             let resolver = DocumentFolderResolver.live()
             var roots: [Root] = []
             if let iCloud = FilesStore.previewICloudFolder() ?? resolver.iCloudFolder() {
@@ -427,6 +437,10 @@ struct PhoneNoteLibrary: Sendable {
             let device = resolver.deviceFolder
             if !roots.contains(where: { FilesStore.key($0.folder) == FilesStore.key(device) }) {
                 roots.append(Root(id: .device, folder: device))
+            }
+            for workspace in workspaces
+            where !roots.contains(where: { FilesStore.key($0.folder) == FilesStore.key(workspace.folder) }) {
+                roots.append(workspace)
             }
             return PhoneNoteLibrary(roots: roots, excludedFolders: [PhoneIntentFile.inboxFolder])
         }.value
@@ -467,7 +481,8 @@ struct PhoneNoteLibrary: Sendable {
         return LineformNoteEntity(
             id: "\(root.id.rawValue):\(relative)",
             title: url.deletingPathExtension().lastPathComponent,
-            location: root.id
+            location: root.id,
+            locationName: root.name
         )
     }
 

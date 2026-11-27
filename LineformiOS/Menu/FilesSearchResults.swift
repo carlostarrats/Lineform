@@ -198,7 +198,7 @@ struct FilesSearchResults: View {
             switch root.id {
             case .icloud: names[folder.path] = FilesSection.iCloudHeading
             case .device: names[folder.path] = FilesStore.deviceTitle
-            case .workspace: break
+            case .workspace: names[folder.path] = root.title
             }
         }
         return names

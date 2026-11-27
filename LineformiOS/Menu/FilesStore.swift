@@ -94,16 +94,42 @@ enum FilesVisibilityClient: Hashable {
     case chooser
 }
 
-/// A Files root's identity. The raw value is never shown.
-enum FilesRootID: String, CaseIterable {
+/// A Files root's identity. The raw value is never shown; it is persisted (collapsed roots, App
+/// Intents ids), so a workspace's is its stable id, never its folder's path or name.
+enum FilesRootID: Hashable, Sendable {
     /// Lineform's iCloud Documents folder, when the container resolves.
     case icloud
     /// The on-device save folder (On My iPhone › Lineform). Shown in iCloud's place when the
     /// container does not resolve, because that is where new documents save then, and beside
     /// iCloud whenever it holds documents (saved before iCloud came on), so they never vanish.
     case device
-    /// The folder the writer chose.
-    case workspace
+    /// A Workspace Folder the writer added (Settings › Workspace Folders), by its stable id.
+    case workspace(UUID)
+
+    var rawValue: String {
+        switch self {
+        case .icloud: "icloud"
+        case .device: "device"
+        case .workspace(let id): "workspace-" + id.uuidString
+        }
+    }
+
+    init?(rawValue: String) {
+        switch rawValue {
+        case "icloud": self = .icloud
+        case "device": self = .device
+        default:
+            guard rawValue.hasPrefix("workspace-"),
+                  let id = UUID(uuidString: String(rawValue.dropFirst("workspace-".count)))
+            else { return nil }
+            self = .workspace(id)
+        }
+    }
+
+    var isWorkspace: Bool {
+        if case .workspace = self { return true }
+        return false
+    }
 }
 
 struct FilesRoot: Identifiable, Equatable {
@@ -115,6 +141,8 @@ struct FilesRoot: Identifiable, Equatable {
     var state: OutlineFileRootState
     /// The folder this root scans, when it has one.
     var folderURL: URL?
+    /// Where a workspace lives ("Dropbox", "iCloud Drive"), or nil.
+    var location: String? = nil
     /// The root's top level. Each folder's contents come from `FilesStore.children(of:)`.
     var items: [OutlineFileTreeItem]
     /// False until the first scan lands, so the empty state never flashes before it.
@@ -191,9 +219,10 @@ final class FilesStore {
     private(set) var showsICloud: Bool
     /// A failed rename or Trash, for the section's alert.
     private(set) var notice: String?
-    /// The chosen Workspace folder, once accepted.
-    private(set) var workspaceURL: URL?
-    private var workspaceState: OutlineFileRootState = .unassigned
+    /// The Workspace Folders, in the order added (kept while the switch is off).
+    private(set) var workspaces: [PhoneWorkspace] = []
+    /// Settings › Workspace Folders: while off, no workspace is listed, scanned or watched.
+    private(set) var showsWorkspaces: Bool
     /// The iCloud Documents folder as of the last look, or nil. Looked up only while visible.
     private var iCloudURL: URL?
     private var hasLookedUpICloud = false
@@ -215,7 +244,11 @@ final class FilesStore {
     /// document's `LiveUbiquitousItems`; tests inject a fake).
     @ObservationIgnored private let ubiquitousItems: any UbiquitousItemAccessing
     @ObservationIgnored private let scanner: Scanner
-    @ObservationIgnored private var heldScopeURL: URL?
+    /// Each workspace's held security scope, by id.
+    @ObservationIgnored private var heldScopes: [UUID: URL] = [:]
+    /// Scopes of removed workspaces still held because the open document is inside one; released
+    /// once it is replaced (`releaseUnusedWorkspaceScopes(keeping:)`).
+    @ObservationIgnored private var deferredScopeReleases: [URL] = []
     @ObservationIgnored private var scanGenerations: [FilesRootID: Int] = [:]
     @ObservationIgnored private var monitors: [FilesRootID: (url: URL, monitor: DocumentFolderMonitor)] = [:]
     @ObservationIgnored private let log = Logger(subsystem: "com.lineform.app", category: "files")
@@ -249,7 +282,13 @@ final class FilesStore {
         let iCloudSort = OutlineFileSortOrder(rawValue: defaults.string(forKey: LineformSettingKeys.iCloudSortOrder) ?? "")
         sortOrder = workspaceSort ?? iCloudSort ?? .name
         showsICloud = Self.readShowsICloud(from: defaults)
-        loadWorkspaceBookmark()
+        // One-time move of an old build's single Workspace bookmark into the list.
+        let resolver = bookmarks
+        WorkspaceFolderList.migrateIfNeeded(in: defaults) { data in
+            (try? resolver.resolve(data))?.url.lastPathComponent
+        }
+        showsWorkspaces = WorkspaceFolderList.isEnabled(in: defaults)
+        loadWorkspaces()
         // Settings writes the switch to the same defaults; follow it at once.
         settingsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
@@ -292,8 +331,8 @@ final class FilesStore {
 
     // MARK: - Roots
 
-    /// The roots Files shows, in order: iCloud (or the on-device folder when iCloud does not
-    /// resolve), then the Workspace. Empty until the first look while visible.
+    /// The roots Files shows, in order: iCloud, On My iPhone, then each Workspace Folder in the
+    /// order added (while the switch is on). Empty until the first look while visible.
     var roots: [FilesRoot] {
         guard hasLookedUpICloud else { return [] }
         var roots: [FilesRoot] = []
@@ -303,12 +342,15 @@ final class FilesStore {
         if showsDeviceRoot {
             roots.append(makeRoot(.device, title: Self.deviceTitle, systemImage: "iphone", folder: deviceFolder))
         }
-        var workspace = makeRoot(
-            .workspace, title: workspaceURL?.lastPathComponent ?? Self.workspaceTitle, systemImage: "folder", folder: workspaceURL
-        )
-        workspace.state = workspaceState
-        if workspaceState != .available { workspace.items = [] }
-        roots.append(workspace)
+        if showsWorkspaces {
+            for workspace in workspaces {
+                var root = makeRoot(workspace.rootID, title: workspace.folder.name, systemImage: "folder", folder: workspace.url)
+                root.location = workspace.folder.location
+                root.state = workspace.state
+                if workspace.state != .available { root.items = [] }
+                roots.append(root)
+            }
+        }
         return roots
     }
 
@@ -354,6 +396,15 @@ final class FilesStore {
     /// The defaults changed: pick up Show iCloud in Files. Turning it off drops the iCloud list
     /// at once, so turning it back on never shows a stale one; the next scan lists it afresh.
     private func settingsChanged() {
+        let showsWorkspacesNow = WorkspaceFolderList.isEnabled(in: defaults)
+        if showsWorkspacesNow != showsWorkspaces {
+            showsWorkspaces = showsWorkspacesNow
+            rebuildIndex()
+            updateMonitors()
+            if showsWorkspacesNow, isVisible {
+                Task { await self.scanIfVisible() }
+            }
+        }
         let shows = Self.readShowsICloud(from: defaults)
         guard shows != showsICloud else { return }
         showsICloud = shows
@@ -382,7 +433,11 @@ final class FilesStore {
         if iCloudURL.map({ Self.key($0) != Self.key(deviceFolder) }) ?? true {
             targets.append((.device, deviceFolder))
         }
-        if workspaceState == .available, let workspaceURL { targets.append((.workspace, workspaceURL)) }
+        if showsWorkspaces {
+            for workspace in workspaces where workspace.state == .available {
+                if let url = workspace.url { targets.append((workspace.rootID, url)) }
+            }
+        }
         return targets
     }
 
@@ -434,7 +489,7 @@ final class FilesStore {
         guard isVisible else { return }
         if iCloudURL != found { iCloudURL = found }
         if !hasLookedUpICloud { hasLookedUpICloud = true }
-        checkWorkspaceFolder()
+        checkWorkspaceFolders()
         updateMonitors()
         for target in scanTargets {
             await scan(target.id, at: target.url)
@@ -448,14 +503,14 @@ final class FilesStore {
         let showsHidden = self.showsHidden
         let sortOrder = self.sortOrder
         let items = await Task.detached { scanner(url, showsHidden, sortOrder) }.value
-        // Latest wins, and a root that changed meanwhile (a new Workspace) drops the old scan.
+        // Latest wins, and a root that changed meanwhile (a removed Workspace) drops the old scan.
         guard scanGenerations[id] == generation, isVisible,
               scanTargets.contains(where: { $0.id == id && Self.key($0.url) == Self.key(url) })
         else { return }
         if itemsByRoot[id] != items {
             itemsByRoot[id] = items
-            // A file added, renamed or trashed in a note root: Spotlight's titles follow.
-            if id != .workspace { PhoneSpotlightIndex.shared.scheduleRefresh() }
+            // A file added, renamed or trashed in any root: Spotlight's titles follow.
+            PhoneSpotlightIndex.shared.scheduleRefresh()
         }
         scannedRoots.insert(id)
         rebuildIndex()
@@ -526,75 +581,161 @@ final class FilesStore {
         monitors = [:]
     }
 
-    // MARK: - Workspace
+    // MARK: - Workspace Folders
 
-    /// Re-resolves the stored bookmark. A stale one is refreshed under the same key. One that
-    /// cannot be resolved or refreshed leaves the root unavailable (Change and Choose), and
-    /// nothing is scanned without access. The scope, once started, is held for the store's
-    /// lifetime.
-    private func loadWorkspaceBookmark() {
-        guard let data = defaults.data(forKey: LineformSettingKeys.workspaceBookmark) else {
-            workspaceState = .unassigned
-            return
-        }
-        guard let (url, isStale) = try? bookmarks.resolve(data) else {
+    /// Reads the list and re-resolves each bookmark (refreshed when stale, its name updated after
+    /// a rename), holding each scope for the store's lifetime. A bookmark that cannot be resolved
+    /// or refreshed leaves that workspace unavailable, and nothing is scanned without access.
+    private func loadWorkspaces() {
+        workspaces = WorkspaceFolderList.load(from: defaults).folders.map(resolve)
+    }
+
+    private func resolve(_ folder: WorkspaceFolder) -> PhoneWorkspace {
+        var workspace = PhoneWorkspace(folder: folder, url: nil, state: .unavailable)
+        guard let (url, isStale) = try? bookmarks.resolve(folder.bookmark) else {
             log.error("The Workspace bookmark no longer resolves")
-            workspaceState = .unavailable
-            return
+            return workspace
         }
-        workspaceURL = url
-        holdScope(for: url)
+        holdScope(for: url, id: folder.id)
+        var refreshed = folder
         if isStale {
             guard let fresh = try? bookmarks.bookmarkData(for: url) else {
                 log.error("The stale Workspace bookmark could not be refreshed")
-                releaseScope()
-                workspaceState = .unavailable
-                return
+                releaseScope(id: folder.id)
+                return workspace
             }
-            defaults.set(fresh, forKey: LineformSettingKeys.workspaceBookmark)
+            refreshed.bookmark = fresh
         }
-        workspaceState = .available
+        if refreshed.name != url.lastPathComponent { refreshed.name = url.lastPathComponent }
+        if refreshed != folder {
+            var list = WorkspaceFolderList.load(from: defaults)
+            list.update(refreshed)
+            list.save(to: defaults)
+        }
+        workspace.folder = refreshed
+        workspace.url = url
+        workspace.state = .available
+        return workspace
     }
 
     /// A Workspace whose folder is gone, or is no longer a folder, reads as unavailable.
-    private func checkWorkspaceFolder() {
-        guard workspaceState == .available, let workspaceURL else { return }
-        var isDirectory: ObjCBool = false
-        if !FileManager.default.fileExists(atPath: workspaceURL.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
-            workspaceState = .unavailable
+    private func checkWorkspaceFolders() {
+        for index in workspaces.indices where workspaces[index].state == .available {
+            guard let url = workspaces[index].url else { continue }
+            var isDirectory: ObjCBool = false
+            if !FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
+                workspaces[index].state = .unavailable
+            }
         }
     }
 
-    /// The writer accepted a folder in the folder picker: hold its scope, keep a plain bookmark
-    /// under the Mac's key name (per device), and scan it while Files is visible.
-    func chooseWorkspace(_ url: URL) {
-        holdScope(for: url)
+    /// Lineform's own folders, which already show as roots: its iCloud folder (when it resolves)
+    /// and On My iPhone.
+    private func ownFolders() -> [WorkspaceFolderList.ShownFolder] {
+        var own: [WorkspaceFolderList.ShownFolder] = []
+        if let iCloudURL { own.append(.init(name: Self.iCloudTitle, url: iCloudURL)) }
+        own.append(.init(name: Self.deviceTitle, url: deviceFolder))
+        return own
+    }
+
+    /// The writer accepted a folder in the folder picker. Refused (nothing kept) when it already
+    /// shows: the same folder twice, one inside or holding another workspace, or Lineform's own
+    /// folders. Otherwise its scope is held, a plain bookmark made while the scope is held (on iOS
+    /// that carries the grant), it is appended, and it is scanned while Files is visible.
+    @discardableResult
+    func addWorkspace(_ url: URL) async -> WorkspaceFolderList.Refusal? {
+        if !hasLookedUpICloud, iCloudURL == nil {
+            iCloudURL = await lookUpICloudFolder()
+        }
+        let existing = workspaces.compactMap { workspace in
+            workspace.url.map { WorkspaceFolderList.ShownFolder(name: workspace.folder.name, url: $0) }
+        }
+        if let refusal = WorkspaceFolderList.refusal(adding: url, existing: existing, own: ownFolders()) {
+            return refusal
+        }
+        let id = UUID()
+        holdScope(for: url, id: id)
         guard let data = try? bookmarks.bookmarkData(for: url) else {
             log.error("Could not make a bookmark for the chosen Workspace")
-            releaseScope()
-            notice = Self.unavailableNotice
-            return
+            releaseScope(id: id)
+            return .unreadable(url.lastPathComponent)
         }
-        defaults.set(data, forKey: LineformSettingKeys.workspaceBookmark)
-        workspaceURL = url
-        workspaceState = .available
-        itemsByRoot[.workspace] = nil
-        scannedRoots.remove(.workspace)
+        let folder = WorkspaceFolder(
+            id: id, bookmark: data, name: url.lastPathComponent,
+            location: WorkspaceLocationLabel.label(for: url, localName: nil)
+        )
+        var list = WorkspaceFolderList.load(from: defaults)
+        list.append(folder)
+        list.save(to: defaults)
+        workspaces.append(PhoneWorkspace(folder: folder, url: url, state: .available))
         rebuildIndex()
         updateMonitors()
-        Task { await self.rescan(.workspace) }
+        Task { await self.rescan(.workspace(id)) }
+        return nil
     }
 
-    private func holdScope(for url: URL) {
-        guard heldScopeURL.map(Self.key) != Self.key(url) else { return }
-        releaseScope()
+    /// Settings' ×: stops showing the folder. Nothing on disk is touched. Its bookmark and monitor
+    /// go; its scope is released at once unless the open document is inside it, in which case it
+    /// is held until that document is replaced, so the next autosave still works.
+    func removeWorkspace(id: UUID) {
+        removeWorkspace(id: id, keeping: openDocument?.url)
+    }
+
+    /// `removeWorkspace(id:)` with the open document's file given (tests).
+    func removeWorkspace(id: UUID, keeping openURL: URL?) {
+        var list = WorkspaceFolderList.load(from: defaults)
+        list.remove(id: id)
+        list.save(to: defaults)
+        workspaces.removeAll { $0.folder.id == id }
+        let rootID = FilesRootID.workspace(id)
+        itemsByRoot[rootID] = nil
+        scannedRoots.remove(rootID)
+        scanGenerations[rootID] = (scanGenerations[rootID] ?? 0) + 1
+        rebuildIndex()
+        updateMonitors()
+        if let held = heldScopes.removeValue(forKey: id) {
+            deferredScopeReleases.append(held)
+        }
+        releaseUnusedWorkspaceScopes(keeping: openURL)
+    }
+
+    /// Settings › Workspace Folders. Off hides every workspace (the list is kept); on shows them
+    /// again and scans them while Files is visible.
+    func setShowsWorkspaces(_ shows: Bool) {
+        defaults.set(shows, forKey: LineformSettingKeys.showWorkspaceFolders)
+        settingsChanged()
+    }
+
+    /// Releases every removed workspace's scope that `url` (the open document) is not inside.
+    func releaseUnusedWorkspaceScopes(keeping url: URL?) {
+        guard !deferredScopeReleases.isEmpty else { return }
+        let open = url.map(Self.key)
+        deferredScopeReleases.removeAll { scope in
+            let scopeKey = Self.key(scope)
+            if let open, open == scopeKey || WorkspaceFolderList.isInside(open, scopeKey) { return false }
+            bookmarks.stopAccess(scope)
+            return true
+        }
+    }
+
+    private func holdScope(for url: URL, id: UUID) {
+        guard heldScopes[id].map(Self.key) != Self.key(url) else { return }
+        releaseScope(id: id)
         // False for a folder that needs no scope (inside the app's container): nothing to hold.
-        if bookmarks.startAccess(url) { heldScopeURL = url }
+        if bookmarks.startAccess(url) { heldScopes[id] = url }
     }
 
-    private func releaseScope() {
-        if let heldScopeURL { bookmarks.stopAccess(heldScopeURL) }
-        heldScopeURL = nil
+    private func releaseScope(id: UUID) {
+        if let held = heldScopes.removeValue(forKey: id) { bookmarks.stopAccess(held) }
+    }
+
+    /// The available workspaces App Intents and Spotlight read (only while the switch is on).
+    var libraryWorkspaces: [(id: FilesRootID, folder: URL, name: String)] {
+        guard showsWorkspaces else { return [] }
+        return workspaces.compactMap { workspace in
+            guard workspace.state == .available, let url = workspace.url else { return nil }
+            return (workspace.rootID, url, workspace.folder.name)
+        }
     }
 
     // MARK: - Rename and Trash
@@ -677,7 +818,8 @@ final class FilesStore {
     /// The root `url` is in: iCloud, On My iPhone or the Workspace (nil when none).
     func rootID(containing url: URL) -> FilesRootID? {
         let path = Self.key(url)
-        let folders: [(FilesRootID, URL?)] = [(.icloud, iCloudURL), (.device, deviceFolder), (.workspace, workspaceURL)]
+        let folders: [(FilesRootID, URL?)] = [(.icloud, iCloudURL), (.device, deviceFolder)]
+            + workspaces.map { ($0.rootID, $0.url) }
         for (id, folder) in folders {
             guard let folder else { continue }
             let folderPath = Self.key(folder)
@@ -697,7 +839,7 @@ final class FilesStore {
             return iCloudURL != nil && showsICloud && showsDeviceRoot ? [.icloud] : []
         case .icloud:
             return showsDeviceRoot ? [.device] : []
-        case .workspace, nil:
+        case .workspace?, nil:
             return []
         }
     }
@@ -707,7 +849,7 @@ final class FilesStore {
         switch root {
         case .icloud: iCloudURL
         case .device: deviceFolder
-        case .workspace: workspaceURL
+        case .workspace(let id): workspaces.first { $0.folder.id == id }?.url
         }
     }
 
@@ -960,4 +1102,15 @@ final class FilesStore {
     nonisolated static func key(_ url: URL) -> String {
         url.standardizedFileURL.resolvingSymlinksInPath().path
     }
+}
+
+/// One Workspace Folder as this device resolved it.
+struct PhoneWorkspace: Equatable {
+    var folder: WorkspaceFolder
+    /// The resolved folder, or nil when the bookmark no longer resolves.
+    var url: URL?
+    /// `.available`, or `.unavailable` when the bookmark or the folder is gone.
+    var state: OutlineFileRootState
+
+    var rootID: FilesRootID { .workspace(folder.id) }
 }

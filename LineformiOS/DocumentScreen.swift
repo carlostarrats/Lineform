@@ -482,6 +482,8 @@ struct DocumentScreen: View {
             openDocumentBookmark = document.storedBookmark
             // A new file, a first-line rename or a deleted file: Spotlight's titles follow.
             PhoneSpotlightIndex.shared.scheduleRefresh()
+            // A removed Workspace Folder's scope was kept while this document lived in it.
+            files.releaseUnusedWorkspaceScopes(keeping: document.url)
             if document.url != nil {
                 withAnimation(firstRunFade) {
                     endFirstRun(firstRun.documentOpened())
