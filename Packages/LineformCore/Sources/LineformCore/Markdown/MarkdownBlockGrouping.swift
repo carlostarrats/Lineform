@@ -88,6 +88,9 @@ public struct MarkdownTable: Equatable {
     public var headers: [String]
     public var alignments: [MarkdownTableAlignment]
     public var rows: [[String]]
+    /// Per column: whether its delimiter cell has a colon (`:--`, `--:`, `:-:`). A colon
+    /// alignment always wins over the number rule (`MarkdownTableNumbers`).
+    public var explicitAlignments: [Bool] = []
 
     public var columnCount: Int { alignments.count }
 }
@@ -141,11 +144,13 @@ public enum MarkdownTableParser {
     /// Assemble a table from its header, delimiter, and body lines. Columns are defined by the
     /// delimiter row; every row is padded/truncated to that width.
     public static func parse(header: String, delimiter: String, body: [String]) -> MarkdownTable {
-        let alignments = cells(in: delimiter).map(alignment(of:))
+        let delimiterCells = cells(in: delimiter)
+        let alignments = delimiterCells.map(alignment(of:))
         let columns = alignments.count
         let headers = fit(cells(in: header), to: columns)
         let rows = body.map { fit(cells(in: $0), to: columns) }
-        return MarkdownTable(headers: headers, alignments: alignments, rows: rows)
+        return MarkdownTable(headers: headers, alignments: alignments, rows: rows,
+                             explicitAlignments: delimiterCells.map { $0.hasPrefix(":") || $0.hasSuffix(":") })
     }
 
     private static func fit(_ cells: [String], to columns: Int) -> [String] {

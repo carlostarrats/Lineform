@@ -399,11 +399,11 @@ public struct MarkdownPreviewRenderer {
     /// The front matter's "date · author" line, as a share of the body size (the mockup's 13 on 16).
     public static let frontMatterLineScale: CGFloat = 0.82
 
-    /// Emit a GFM table as live, selectable, theme-colored text (`MarkdownTableEmitter`: a native
-    /// `NSTextTable` on macOS that lays out responsively to the reading column and wraps cell text
-    /// when narrow; tab-aligned rows on iOS). The header row is distinguished; per-column
-    /// alignment comes from the delimiter row; gridlines are quiet and contrast-derived from the
-    /// theme so they read on light and dark pages.
+    /// Emit a GFM table as live, selectable, theme-colored text (`MarkdownTableEmitter`: on screen
+    /// tab-stop rows at natural column widths that never wrap, on both apps; on paper scaled to
+    /// fit, wrapping only below a floor). The header row is distinguished; per-column alignment
+    /// comes from the delimiter row, and a column of numbers is right-aligned with even digits.
+    /// The rules are drawn by the Read views (on screen) or the page (paper), never attributes.
     private func appendTable(
         _ table: MarkdownTable,
         to output: NSMutableAttributedString,
@@ -436,11 +436,13 @@ public struct MarkdownPreviewRenderer {
         MarkdownTableEmitter.append(
             rows: allRows,
             alignments: table.alignments,
+            numberColumns: MarkdownTableNumbers.numberColumns(of: table),
             columnPercentages: columnPercentages,
             columnWidth: columnWidth,
             fitToWidth: fitToWidth,
             cellFont: cellFont,
             headerFont: headerFont,
+            resize: { Self.font($0, size: $1) },
             baseAttributes: baseAttributes,
             theme: theme,
             to: output

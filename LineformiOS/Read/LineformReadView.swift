@@ -64,7 +64,9 @@ final class LineformReadView: UITextView {
         var hasRendered = false
         var lastRenderMetrics: RenderDisplayMetrics?
         /// The column width the table rows' tab stops are placed for.
-        var tableTabBasisWidth: CGFloat = 0
+        var tableBoxes: [ReadTableScrollBox] = []
+        /// Each box's sideways offset by table location, kept across a re-render of unchanged text.
+        var tableOffsets: [Int: CGFloat] = [:]
         let mermaidProvider = MermaidImageProvider()
         let mathProvider = MathImageProvider()
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
@@ -335,6 +337,14 @@ final class LineformReadView: UITextView {
         // Only here, right before the storage is replaced: the blanket colour would flatten the
         // code colours. The rendered string carries the ink on every run; this is a backstop.
         textColor = Theme.theme(for: profile).textColor
+        // A table box keeps its sideways offset across a re-render of the same text (a profile
+        // change); new text starts every table at its leading edge.
+        if text == state.renderedText {
+            for box in state.tableBoxes { state.tableOffsets[box.tableLocation] = box.horizontalOffset }
+        } else {
+            state.tableOffsets = [:]
+        }
+        for box in state.tableBoxes { box.tableLocation = NSNotFound }
         textStorage.setAttributedString(Self.markingHeadingLevels(in: rendered, source: text))
         state.renderedText = text
         state.renderedProfile = profile
@@ -342,12 +352,10 @@ final class LineformReadView: UITextView {
         state.renderedScale = scale
         state.hasRendered = true
         state.lastRenderMetrics = metrics
-        state.tableTabBasisWidth = columnWidth
         state.lastReportedVisibleTop = nil
 
         updateTextContainerInset()
         refitBlockAttachments()
-        refitTableRows()
         if let sourceAnchor { restoreSourceAnchor(sourceAnchor) }
         setNeedsOverlayLayout()
         applyPendingScrollIfPossible()
@@ -454,31 +462,6 @@ final class LineformReadView: UITextView {
         }
     }
 
-    /// Re-place every table row's tab stops for the view's column: the renderer placed them at
-    /// `tableTabBasisWidth` (each column's share of that width), so they scale by the ratio.
-    private func refitTableRows() {
-        guard textStorage.length > 0, bounds.width > 1, state.tableTabBasisWidth > 0 else { return }
-        let fitWidth = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: bounds.width, profile: layoutProfile)
-        guard fitWidth > 0, abs(fitWidth - state.tableTabBasisWidth) > 0.5 else { return }
-        let ratio = fitWidth / state.tableTabBasisWidth
-        var restyled: [(NSRange, NSParagraphStyle)] = []
-        textStorage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
-            guard value != nil,
-                  let style = textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle,
-                  let mutable = style.mutableCopy() as? NSMutableParagraphStyle
-            else { return }
-            mutable.tabStops = style.tabStops.map { NSTextTab(textAlignment: $0.alignment, location: $0.location * ratio, options: $0.options) }
-            restyled.append((range, mutable))
-        }
-        state.tableTabBasisWidth = fitWidth
-        guard !restyled.isEmpty else { return }
-        textStorage.beginEditing()
-        for (range, style) in restyled {
-            textStorage.addAttribute(.paragraphStyle, value: style, range: range)
-        }
-        textStorage.endEditing()
-    }
-
     // MARK: - Width changes
 
     override var frame: CGRect {
@@ -518,7 +501,6 @@ final class LineformReadView: UITextView {
             textContainer.size = CGSize(width: containerWidth, height: textContainer.size.height)
         }
         refitBlockAttachments()
-        refitTableRows()
         if let anchor { restoreReflowAnchor(anchor) }
         setNeedsOverlayLayout()
         applyPendingScrollIfPossible()
@@ -1122,101 +1104,75 @@ final class LineformReadView: UITextView {
         setContentOffsetY(min(max(topContentOffsetY, targetTop - adjustedContentInset.top), maximumY))
     }
 
-    // MARK: - Table grid
+    // MARK: - Tables
 
-    /// A hairline grid behind the table rows (`.markdownTableRow`): a line above the header, one
-    /// under every row, and a line at each column edge given by the rows' tab stops, in the theme
-    /// ink at 0.15 through `readableInk` (ratio 1.5).
+    /// Quieter rules behind the tables that fit (a heavier one under the header, hairlines between
+    /// rows, no column lines), and a sideways scroll box over each table wider than the column,
+    /// for the tables touching `window` only. Boxes are reused as the reader scrolls.
     private func layoutTableGrid(theme: Theme, window: NSRange?) {
         guard let grid = state.tableGridView else { return }
         sendSubviewToBack(grid)
-        let ink = theme.readableInk(theme.textColor.withAlphaComponent(Self.tableGridAlpha), minimumRatio: Self.tableGridMinimumRatio)
-        let lineWidth = 1 / max(1, currentDisplayScale)
-        grid.shapeLayer.strokeColor = ink.cgColor
-        grid.shapeLayer.lineWidth = lineWidth
-        grid.shapeLayer.fillColor = nil
-        let path = tableGridPath(in: window)
-        let height = max(contentSize.height, bounds.height, path.bounds.maxY + 1)
+        let tables = ReadTableGeometry.tables(in: window, textStorage: textStorage,
+                                              layoutManager: layoutManager, textContainer: textContainer)
+        let available = textContainer.size.width
+        let paths = tableRulePaths(tables.filter { !$0.layout.isWide(forContainerWidth: available) })
+        grid.apply(header: paths.header, rows: paths.rows, theme: theme)
+        let height = max(contentSize.height, bounds.height, paths.header.bounds.maxY + 2, paths.rows.bounds.maxY + 2)
         grid.frame = CGRect(x: 0, y: 0, width: max(bounds.width, 1), height: height)
-        grid.shapeLayer.path = path.isEmpty ? nil : path.cgPath
-    }
 
-    /// The table rows as (row index, character range), in order.
-    private func tableRows() -> [(index: Int, range: NSRange)] {
-        guard textStorage.length > 0 else { return [] }
-        var rows: [(Int, NSRange)] = []
-        textStorage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
-            guard let number = value as? NSNumber else { return }
-            rows.append((number.intValue, range))
-        }
-        return rows
-    }
-
-    /// The grid's lines, in view coordinates. With a `window`, only the tables that touch it.
-    func tableGridPath(in window: NSRange? = nil) -> UIBezierPath {
-        let path = UIBezierPath()
-        let rows = tableRows()
-        guard !rows.isEmpty else { return path }
-        let originX = textContainerInset.left
-        let originY = textContainerInset.top
-        // The width the rows' stops were placed for (`blockAttachmentFitWidth` once refitted):
-        // the row lines end there, and the column edges are its shares.
-        let fitWidth = state.tableTabBasisWidth > 0 ? state.tableTabBasisWidth : textContainer.size.width
-
-        // Split into tables: a row index of 0 (the header) starts a new one.
-        var tables: [[NSRange]] = []
-        for row in rows {
-            if row.index == 0 || tables.isEmpty {
-                tables.append([row.range])
+        var reusable = state.tableBoxes
+        var placed: [ReadTableScrollBox] = []
+        for table in tables where table.layout.isWide(forContainerWidth: available) {
+            let location = table.characterRange.location
+            let box: ReadTableScrollBox
+            if let index = reusable.firstIndex(where: { $0.tableLocation == location }) ?? reusable.indices.first {
+                box = reusable.remove(at: index)
             } else {
-                tables[tables.count - 1].append(row.range)
+                box = ReadTableScrollBox(frame: .zero)
+                addSubview(box)
             }
+            let isNewTable = box.tableLocation != location
+            box.tableLocation = location
+            box.frame = CGRect(x: textContainerInset.left, y: textContainerInset.top + table.frame.minY,
+                               width: max(1, available), height: table.frame.height)
+            var rows = table.characterRange
+            if rows.length > 0, (textStorage.string as NSString).character(at: NSMaxRange(rows) - 1) == 10 { rows.length -= 1 }
+            let firstGlyph = layoutManager.glyphIndexForCharacter(at: location)
+            let glyphTop = layoutManager.lineFragmentUsedRect(forGlyphAt: firstGlyph, effectiveRange: nil).minY - table.frame.minY
+            box.show(rows: textStorage.attributedSubstring(from: rows), theme: theme, glyphOffsetY: glyphTop)
+            if isNewTable { box.horizontalOffset = state.tableOffsets[location] ?? 0 }
+            bringSubviewToFront(box)
+            placed.append(box)
         }
-
-        for table in tables {
-            if let window, let first = table.first, let last = table.last {
-                let span = NSUnionRange(first, last)
-                guard NSIntersectionRange(span, window).length > 0 || NSLocationInRange(span.location, window) else { continue }
-            }
-            var rowTops: [CGFloat] = []
-            var bottom: CGFloat = 0
-            for range in table {
-                let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                guard glyphs.length > 0 else { continue }
-                let first = layoutManager.lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
-                let last = layoutManager.lineFragmentRect(forGlyphAt: NSMaxRange(glyphs) - 1, effectiveRange: nil)
-                rowTops.append(first.minY + originY)
-                bottom = last.maxY + originY
-            }
-            guard let top = rowTops.first else { continue }
-            for y in rowTops + [bottom] {
-                path.move(to: CGPoint(x: originX, y: y))
-                path.addLine(to: CGPoint(x: originX + fitWidth, y: y))
-            }
-            if let first = table.first,
-               let fractions = textStorage.attribute(.markdownTableColumnFractions, at: first.location, effectiveRange: nil) as? [NSNumber] {
-                for x in Self.columnEdges(fractions: fractions.map { CGFloat($0.doubleValue) }, fitWidth: fitWidth) {
-                    path.move(to: CGPoint(x: originX + x, y: top))
-                    path.addLine(to: CGPoint(x: originX + x, y: bottom))
-                }
-            }
+        for leftover in reusable {
+            state.tableOffsets[leftover.tableLocation] = leftover.horizontalOffset
+            leftover.removeFromSuperview()
         }
-        return path
+        state.tableBoxes = placed
+        for button in state.overlayButtons { bringSubviewToFront(button) }
     }
 
-    /// The inner column edges: the running sum of the renderer's column fractions
-    /// (`fitColumnPercentages`, the numbers the tab stops are placed with) times the fit width. A
-    /// column's edge is where its share ends, whatever its alignment, so a long right-aligned cell
-    /// after a centred column never has a line through it.
-    nonisolated static func columnEdges(fractions: [CGFloat], fitWidth: CGFloat) -> [CGFloat] {
-        guard fractions.count > 1 else { return [] }
-        var edges: [CGFloat] = []
-        var running: CGFloat = 0
-        for fraction in fractions.dropLast() {
-            running += fraction
-            edges.append(running * fitWidth)
+    /// The sideways scroll boxes on screen now (tests).
+    var tableBoxes: [ReadTableScrollBox] { state.tableBoxes }
+
+    private func tableRulePaths(_ tables: [ReadTableGeometry.Table]) -> (header: UIBezierPath, rows: UIBezierPath) {
+        let header = UIBezierPath()
+        let rows = UIBezierPath()
+        for table in tables {
+            ReadTableRulePaths.add(table, header: header, rows: rows,
+                                   originX: textContainerInset.left, originY: textContainerInset.top)
         }
-        return edges
+        return (header, rows)
+    }
+
+    /// The rules of the tables that fit, in view coordinates (header rule and hairlines in one
+    /// path). With a `window`, only the tables that touch it.
+    func tableGridPath(in window: NSRange? = nil) -> UIBezierPath {
+        let tables = ReadTableGeometry.tables(in: window, textStorage: textStorage,
+                                              layoutManager: layoutManager, textContainer: textContainer)
+        let paths = tableRulePaths(tables.filter { !$0.layout.isWide(forContainerWidth: textContainer.size.width) })
+        paths.header.append(paths.rows)
+        return paths.header
     }
 }
 
@@ -1251,20 +1207,34 @@ extension LineformReadView: UITextViewDelegate {
     }
 }
 
-/// The table grid's layer: the lowest subview of the Read view, behind the text, never touched.
+/// The table rules' layers: the lowest subview of the Read view, behind the text, never touched.
+/// `shapeLayer` holds the hairlines between rows; `headerLayer` the heavier rule under each header.
 final class ReadTableGridView: UIView {
     override class var layerClass: AnyClass { CAShapeLayer.self }
     var shapeLayer: CAShapeLayer { layer as! CAShapeLayer }
+    let headerLayer = CAShapeLayer()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         backgroundColor = .clear
+        shapeLayer.fillColor = nil
+        headerLayer.fillColor = nil
+        layer.addSublayer(headerLayer)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("ReadTableGridView is made in code")
+    }
+
+    func apply(header: UIBezierPath, rows: UIBezierPath, theme: Theme) {
+        shapeLayer.strokeColor = ReadTableGeometry.rowRuleColor(theme: theme).cgColor
+        shapeLayer.lineWidth = ReadTableGeometry.rowRuleWidth
+        shapeLayer.path = rows.isEmpty ? nil : rows.cgPath
+        headerLayer.strokeColor = ReadTableGeometry.headerRuleColor(theme: theme).cgColor
+        headerLayer.lineWidth = ReadTableGeometry.headerRuleWidth
+        headerLayer.path = header.isEmpty ? nil : header.cgPath
     }
 }

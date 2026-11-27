@@ -321,7 +321,7 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         XCTAssertFalse(image.accessibilityDescription?.isEmpty ?? true, "the box says its state")
     }
 
-    func testTableRendersAsNativeTextTableWithCellText() throws {
+    func testTableRendersAsTabStopRowsWithCellText() throws {
         let rendered = MarkdownPreviewRenderer().render("| a | b |\n|---|---|\n| 1 | 2 |", profile: .original)
         // Cell text is present and live; the pipes / delimiter dashes are gone.
         for cell in ["a", "b", "1", "2"] {
@@ -329,9 +329,14 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         }
         XCTAssertFalse(rendered.string.contains("|"))
         XCTAssertFalse(rendered.string.contains("---"))
-        // The content is laid out via a native NSTextTable (paragraph carries a text block).
+        // On screen: one tab-stop row per line that never wraps (no NSTextTable), carrying the
+        // table's measured layout.
         let style = try XCTUnwrap(rendered.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-        XCTAssertTrue(style.textBlocks.contains { $0 is NSTextTableBlock })
+        XCTAssertTrue(style.textBlocks.isEmpty)
+        XCTAssertEqual(style.lineBreakMode, .byClipping)
+        XCTAssertNotNil(rendered.attribute(.markdownTableLayout, at: 0, effectiveRange: nil) as? MarkdownTableLayout)
+        // Both columns are numbers (right-aligned), so the first needs a leading tab.
+        XCTAssertTrue(rendered.string.hasPrefix("\ta\tb\n\t1\t2"), rendered.string.debugDescription)
     }
 
     func testTableTextIsRelativelySmallerThanReadingFont() throws {
@@ -350,7 +355,7 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         let rendered = MarkdownPreviewRenderer().render("| a | b |\n|:--|:--:|\n| 1 | 2 |", profile: .original)
         let bIndex = (rendered.string as NSString).range(of: "b").location
         let style = try XCTUnwrap(rendered.attribute(.paragraphStyle, at: bIndex, effectiveRange: nil) as? NSParagraphStyle)
-        XCTAssertEqual(style.alignment, .center)
+        XCTAssertEqual(style.tabStops.map(\.alignment), [.center])
     }
 
     func testBulletedListRendersBulletWithHangingIndent() throws {

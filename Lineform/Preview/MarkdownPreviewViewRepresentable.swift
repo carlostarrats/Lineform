@@ -372,6 +372,14 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         // string already carries the body ink on every run, so this is only a backstop for any
         // unattributed glyph — and it must never run without a following setAttributedString.
         textColor = theme.textColor
+        // A box keeps its sideways offset across a re-render of the same text (a profile change);
+        // new text starts every table at its leading edge.
+        if text == renderedText {
+            for box in tableBoxes { tableOffsets[box.tableLocation] = box.horizontalOffset }
+        } else {
+            tableOffsets = [:]
+        }
+        for box in tableBoxes { box.tableLocation = NSNotFound }
 
         textStorage?.setAttributedString(
             MarkdownPreviewRenderer().render(
@@ -551,8 +559,119 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     func invalidateOverlayGeometry() {
         layoutGeneration &+= 1
         pillCache = nil
+        tableCache = nil
         needsDisplay = true
+        setNeedsTableBoxes()
     }
+
+    // MARK: - Tables (rules and sideways scroll boxes)
+
+    private struct TableCache {
+        let window: NSRange?
+        let width: CGFloat
+        let generation: Int
+        let tables: [ReadTableGeometry.Table]
+    }
+
+    private var tableCache: TableCache?
+    private var tableBoxes: [ReadTableScrollBox] = []
+    /// Each box's horizontal offset by table location, kept across a re-render of unchanged text.
+    private var tableOffsets: [Int: CGFloat] = [:]
+    private var tableBoxesScheduled = false
+
+    /// The tables touching the overlay window, measured once per render, width and window.
+    func readTables() -> [ReadTableGeometry.Table] {
+        let visible = visibleCharacterRange()
+        if let cache = tableCache,
+           cache.generation == layoutGeneration,
+           abs(cache.width - bounds.width) < 0.5,
+           Self.window(cache.window, covers: visible, length: textStorage?.length ?? 0) {
+            return cache.tables
+        }
+        guard let layoutManager, let textContainer, let textStorage else { return [] }
+        let window = overlayWindow()
+        let tables = ReadTableGeometry.tables(in: window, textStorage: textStorage,
+                                              layoutManager: layoutManager, textContainer: textContainer)
+        tableCache = TableCache(window: window, width: bounds.width, generation: layoutGeneration, tables: tables)
+        return tables
+    }
+
+    /// The width a table row has before it is wider than the column.
+    private var tableAvailableWidth: CGFloat {
+        guard let textContainer else { return 0 }
+        return textContainer.size.width - 2 * textContainer.lineFragmentPadding
+    }
+
+    /// Quieter rules behind a table that fits: a heavier one under the header and hairlines
+    /// between rows, drawn here (never attributes), only for tables in the overlay window. A wide
+    /// table's rules are drawn by its scroll box.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let textContainer else { return }
+        let theme = Theme.theme(for: activeProfile)
+        let originX = textContainerOrigin.x + textContainer.lineFragmentPadding
+        for table in readTables() where !table.layout.isWide(forContainerWidth: tableAvailableWidth) {
+            let frame = table.frame.offsetBy(dx: originX, dy: textContainerOrigin.y)
+            guard frame.insetBy(dx: 0, dy: -2).intersects(rect) else { continue }
+            ReadTableRules.draw(table, theme: theme, originX: originX, originY: textContainerOrigin.y)
+        }
+    }
+
+    private func setNeedsTableBoxes() {
+        guard !tableBoxesScheduled else { return }
+        tableBoxesScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.tableBoxesScheduled = false
+            self.layoutTableBoxes()
+        }
+    }
+
+    /// One scroll box over each wide table in the overlay window, reused as the reader scrolls.
+    func layoutTableBoxes() {
+        guard let textContainer, let textStorage, let layoutManager else { return }
+        let theme = Theme.theme(for: activeProfile)
+        let available = tableAvailableWidth
+        let originX = textContainerOrigin.x + textContainer.lineFragmentPadding
+        var reusable = tableBoxes
+        var placed: [ReadTableScrollBox] = []
+        for table in readTables() where table.layout.isWide(forContainerWidth: available) {
+            let location = table.characterRange.location
+            let box: ReadTableScrollBox
+            if let index = reusable.firstIndex(where: { $0.tableLocation == location }) ?? reusable.indices.first {
+                box = reusable.remove(at: index)
+            } else {
+                box = ReadTableScrollBox(frame: .zero)
+                addSubview(box)
+            }
+            let isNewTable = box.tableLocation != location
+            box.tableLocation = location
+            box.frame = NSRect(x: originX, y: textContainerOrigin.y + table.frame.minY,
+                               width: max(1, available), height: table.frame.height)
+            var rows = table.characterRange
+            if rows.length > 0, (textStorage.string as NSString).character(at: NSMaxRange(rows) - 1) == 10 { rows.length -= 1 }
+            let firstGlyph = layoutManager.glyphIndexForCharacter(at: table.characterRange.location)
+            let glyphTop = layoutManager.lineFragmentUsedRect(forGlyphAt: firstGlyph, effectiveRange: nil).minY - table.frame.minY
+            box.show(rows: textStorage.attributedSubstring(from: rows), theme: theme,
+                     lineFragmentPadding: 0, glyphOffsetY: glyphTop)
+            if isNewTable { box.horizontalOffset = tableOffsets[location] ?? 0 }
+            placed.append(box)
+        }
+        for leftover in reusable {
+            tableOffsets[leftover.tableLocation] = leftover.horizontalOffset
+            leftover.removeFromSuperview()
+        }
+        tableBoxes = placed
+    }
+
+    /// The boxes are hidden from accessibility: the table is read once, from this text.
+    override func accessibilityChildren() -> [Any]? {
+        super.accessibilityChildren()?.filter { !($0 is ReadTableScrollBox) }
+    }
+
+    #if DEBUG
+    var tableBoxesForTesting: [ReadTableScrollBox] { tableBoxes }
+    #endif
 
     /// Whether `window` (nil = everything) holds every character in `visible`.
     private static func window(_ window: NSRange?, covers visible: NSRange?, length: Int) -> Bool {
@@ -895,6 +1014,9 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
 
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.previewDidScroll(from: self)
+        if let cache = tableCache, !Self.window(cache.window, covers: visibleCharacterRange(), length: textStorage?.length ?? 0) {
+            setNeedsTableBoxes()
+        }
         scheduleVisibleTopRangeReportAfterScroll()
     }
 
