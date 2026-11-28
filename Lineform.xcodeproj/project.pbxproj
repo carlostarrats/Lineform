@@ -113,6 +113,9 @@
 		1F00000100000000000004DC /* SettingsClearHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004DC /* SettingsClearHistoryTests.swift */; };
 		1F0000010000000000000011 /* LineformApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000011 /* LineformApp.swift */; };
 		1F00000100000000000004AF /* LineformAppIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004AF /* LineformAppIntents.swift */; };
+		B7B706000000000000000002 /* MacSpotlightIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B706000000000000000001 /* MacSpotlightIndex.swift */; };
+		B7B705000000000000000002 /* MacNoteLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B705000000000000000001 /* MacNoteLibrary.swift */; };
+		B7B704000000000000000002 /* LineformNoteIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B704000000000000000001 /* LineformNoteIntents.swift */; };
 		1F00000100000000000004B0 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004B0 /* AppIntents.framework */; };
 		1F0000010000000000000320 /* LineformSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000320 /* LineformSettings.swift */; };
 		1F0000010000000000000321 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000321 /* SettingsView.swift */; };
@@ -180,6 +183,7 @@
 		AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */; };
 		AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */; };
 		B7B703000000000000000002 /* NavigationRotorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B703000000000000000001 /* NavigationRotorTests.swift */; };
+		B7B707000000000000000002 /* MacNoteIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B707000000000000000001 /* MacNoteIntentsTests.swift */; };
 		ABB7C4A1B56ABAE8D925CD7E /* MarkdownFrontMatterAgreementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */; };
 		1F0000010000000000000116 /* OutlineSidebarViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000116 /* OutlineSidebarViewTests.swift */; };
 		1F0000010000000000000108 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000108 /* Assets.xcassets */; };
@@ -475,6 +479,9 @@
 		1F0000020000000000000005 /* LineformTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LineformTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1F0000020000000000000011 /* LineformApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformApp.swift; sourceTree = "<group>"; };
 		1F00000200000000000004AF /* LineformAppIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformAppIntents.swift; sourceTree = "<group>"; };
+		B7B706000000000000000001 /* MacSpotlightIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSpotlightIndex.swift; sourceTree = "<group>"; };
+		B7B705000000000000000001 /* MacNoteLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacNoteLibrary.swift; sourceTree = "<group>"; };
+		B7B704000000000000000001 /* LineformNoteIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformNoteIntents.swift; sourceTree = "<group>"; };
 		1F00000200000000000004B0 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		1F0000020000000000000320 /* LineformSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformSettings.swift; sourceTree = "<group>"; };
 		1F0000020000000000000321 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -545,6 +552,7 @@
 		ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTableLayoutTests.swift; sourceTree = "<group>"; };
 		AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusTests.swift; sourceTree = "<group>"; };
 		B7B703000000000000000001 /* NavigationRotorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationRotorTests.swift; sourceTree = "<group>"; };
+		B7B707000000000000000001 /* MacNoteIntentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacNoteIntentsTests.swift; sourceTree = "<group>"; };
 		AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownFrontMatterAgreementTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000116 /* OutlineSidebarViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlineSidebarViewTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000108 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -860,6 +868,9 @@
 			children = (
 				1F0000020000000000000011 /* LineformApp.swift */,
 				1F00000200000000000004AF /* LineformAppIntents.swift */,
+				B7B706000000000000000001 /* MacSpotlightIndex.swift */,
+				B7B705000000000000000001 /* MacNoteLibrary.swift */,
+				B7B704000000000000000001 /* LineformNoteIntents.swift */,
 				1F0000020000000000000320 /* LineformSettings.swift */,
 				1F0000020000000000000321 /* SettingsView.swift */,
 				AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */,
@@ -1026,6 +1037,7 @@
 				ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */,
 				AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */,
 				B7B703000000000000000001 /* NavigationRotorTests.swift */,
+				B7B707000000000000000001 /* MacNoteIntentsTests.swift */,
 				AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */,
 				1F0000020000000000000116 /* OutlineSidebarViewTests.swift */,
 				1F0000020000000000000312 /* SidebarFileActionsTests.swift */,
@@ -1650,6 +1662,9 @@
 			files = (
 				1F0000010000000000000011 /* LineformApp.swift in Sources */,
 				1F00000100000000000004AF /* LineformAppIntents.swift in Sources */,
+				B7B706000000000000000002 /* MacSpotlightIndex.swift in Sources */,
+				B7B705000000000000000002 /* MacNoteLibrary.swift in Sources */,
+				B7B704000000000000000002 /* LineformNoteIntents.swift in Sources */,
 				1F0000010000000000000320 /* LineformSettings.swift in Sources */,
 				1F0000010000000000000321 /* SettingsView.swift in Sources */,
 				AB31B3000000000000000001 /* WorkspaceFoldersSettingsRows.swift in Sources */,
@@ -1775,6 +1790,7 @@
 				AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */,
 				AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */,
 				B7B703000000000000000002 /* NavigationRotorTests.swift in Sources */,
+				B7B707000000000000000002 /* MacNoteIntentsTests.swift in Sources */,
 				ABB7C4A1B56ABAE8D925CD7E /* MarkdownFrontMatterAgreementTests.swift in Sources */,
 				1F0000010000000000000116 /* OutlineSidebarViewTests.swift in Sources */,
 				1F0000010000000000000312 /* SidebarFileActionsTests.swift in Sources */,

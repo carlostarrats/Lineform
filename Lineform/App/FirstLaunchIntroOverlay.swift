@@ -91,7 +91,10 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coldLaunchDocumentDelay) { [firstLaunchIntroPresenter] in
             firstLaunchIntroPresenter.showIfNeeded()
             if !AnnouncementStore.isRunningUnderTests {
-                firstLaunchIntroPresenter.openColdLaunchDocumentIfNeeded()
+                // Not when a background Shortcuts action (Add, Get, Find) launched the app.
+                ColdLaunchIntentGate.openWhenDecided {
+                    firstLaunchIntroPresenter.openColdLaunchDocumentIfNeeded()
+                }
             }
             #if DEBUG
             // Checking the welcome card on its own, without the full-screen intro.
@@ -99,6 +102,10 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
                 FirstLaunchWelcomePresenter.shared.showWhenWindowAppears()
             }
             #endif
+        }
+        // Spotlight's note index: listens for activation; never scans at launch or under XCTest.
+        if !AnnouncementStore.isRunningUnderTests {
+            MacSpotlightIndex.shared.install()
         }
         ManualSaveIntentMonitor.installIfNeeded()
         MainMenuIconDecorator.installIfNeeded()

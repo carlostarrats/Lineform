@@ -594,6 +594,8 @@ struct EditorContainerView: View {
             // URL is captured once in registerReloadWatcher; successful saves retarget their
             // specific tab in their NSDocument completion callback.
             defaultMarkdownApp.recordMarkdownUse(fileURL: newValue)
+            // The open document got, changed or lost its file: Spotlight's notes may have too.
+            MacSpotlightIndex.shared.scheduleRefresh()
             // A window opened by Finder/CLI/App Intents for a file another window already holds
             // hands it back and closes, instead of becoming a second live copy that autosaves over
             // it. File > Open is intercepted before window creation and routes straight to tabs.
@@ -735,6 +737,7 @@ struct EditorContainerView: View {
             // original delegate) without a matching windowNumber change to re-trigger the
             // onChange install below. Idempotent with the windowNumber onChange below.
             tabStore.windowNumber = windowNumber
+            installNoteIntentBridge()
             registerReloadWatcher()
             installWindowCloseControllerIfNeeded()
             // Refresh BEFORE recording this window's URL: the first real Markdown use only makes
@@ -2480,6 +2483,42 @@ struct EditorContainerView: View {
 
     /// A Read checkbox, a Reconnect or another one-span write through the binding: the marks
     /// follow it like an edit in the text view (trimmed to the span that changed).
+    /// Add to Lineform Note and Get Note Text reach this window's on-screen tab through here
+    /// (`NoteIntentEditorBridge`).
+    private func installNoteIntentBridge() {
+        tabStore.intentBridge = NoteIntentEditorBridge(
+            text: { document.text },
+            append: { addition in appendFromNoteIntent(addition) },
+            noteBackgroundEdit: { documentID, old, new in
+                let marks = changeMarksStore.marks(for: documentID)
+                let oldText = old as NSString
+                let edit = DocumentChangeMarks.minimalEdit(in: NSRange(location: 0, length: oldText.length), replacement: new, of: oldText)
+                marks.applyEdit(in: edit.range, replacementLength: edit.replacementLength, newText: new as NSString)
+            }
+        )
+    }
+
+    /// Add to Lineform Note on the tab on screen: a binding write, like a Read-mode checkbox, so it
+    /// is ONE ⌘Z and autosave writes it. Refused (nothing written) while an AI request runs or its
+    /// suggestion is under review, in History mode, and while an input method is composing.
+    private func appendFromNoteIntent(_ addition: String) -> Bool {
+        let editor = aiController.editor as? LineformTextView
+        guard !NoteIntentEditRefusal.refuses(
+            aiState: aiController.state,
+            isHistoryModeActive: historyController.isHistoryModeActive,
+            hasMarkedText: editor?.hasMarkedText() ?? false
+        ) else { return false }
+        let newText = NoteTextAppend.appending(addition, to: document.text)
+        guard newText != document.text else { return true }
+        // A Find's marks or a message would point at text that moved.
+        aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
+        document.text = newText
+        // Written through the binding, not the text view: History re-finds its passages.
+        historyController.noteWholeTextReplacement()
+        return true
+    }
+
     private func noteBindingWriteForChangeMarks(from old: String, to new: String) {
         let marks = changeMarksStore.marks(for: document.id)
         let oldText = old as NSString
