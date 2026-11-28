@@ -380,3 +380,9 @@ Repo gates: `LocalizationSourceSweepTests` and `LocalizationCatalogTests` in eve
 19. (Build 6) The orientation gate's "other sheet" is the announcement sheet, the Reconnect picker,
     the scan camera and the open-failure alert. Share and export sheets open from the word menu,
     which already holds portrait.
+20. (Build 6 review) Opening Read while the phone is already held sideways turns the screen to
+    match at once (the gate asks for the held landscape side when the new mask allows it).
+21. (Build 6 review) Landscape Read keeps its text clear of the Dynamic Island and home bar: each
+    side inset is the larger of the normal margin and the safe area plus 16 pt.
+22. (Build 6 review) On slides the empty line between blocks is half a body line tall, which matches
+    the mockup's heading-to-text gap. Read itself keeps its full blank lines.

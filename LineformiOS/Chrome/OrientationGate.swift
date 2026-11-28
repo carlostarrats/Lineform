@@ -14,6 +14,11 @@ import UIKit
 final class OrientationGate {
     static let shared = OrientationGate()
 
+    init() {
+        // `UIDevice.orientation` stays unknown until something asks for orientation events.
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+    }
+
     /// What the screen is showing, as far as turning goes.
     struct Context: Equatable {
         var displayMode: EditorDisplayMode = .write
@@ -48,15 +53,34 @@ final class OrientationGate {
         OrientationGate.foregroundScene()?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
     }
 
+    /// Which landscape the phone itself is held in, as an interface orientation (the device's
+    /// landscape left is the interface's landscape right), or nil when it is upright or flat.
+    var heldLandscape: () -> UIInterfaceOrientationMask? = {
+        switch UIDevice.current.orientation {
+        case .landscapeLeft: return .landscapeRight
+        case .landscapeRight: return .landscapeLeft
+        default: return nil
+        }
+    }
+    /// Turns the screen to the given landscape at once (Read opened while the phone is sideways).
+    var requestLandscape: (UIInterfaceOrientationMask) -> Void = { target in
+        OrientationGate.foregroundScene()?.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { _ in }
+    }
+
     /// The screen's state changed: a new mask goes to iOS, and a sideways screen whose new mask is
-    /// portrait only turns upright.
+    /// portrait only turns upright. When the new mask allows landscape and the phone is already
+    /// held sideways (Write switched to Read, slides opened), the screen turns to match at once;
+    /// iOS would otherwise wait for the next physical turn.
     func update(_ context: Context) {
         let newMask = Self.mask(for: context)
         guard newMask != mask else { return }
         mask = newMask
         invalidate()
-        if !newMask.contains(.landscapeLeft), !newMask.contains(.landscapeRight), isLandscape() {
+        let allowsLandscape = newMask.contains(.landscapeLeft) || newMask.contains(.landscapeRight)
+        if !allowsLandscape, isLandscape() {
             requestPortrait()
+        } else if allowsLandscape, !isLandscape(), let held = heldLandscape(), newMask.contains(held) {
+            requestLandscape(held)
         }
     }
 
