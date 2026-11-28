@@ -503,21 +503,21 @@ invariants; first run and announcement sheets must hold portrait.
 `AccessibilityNutritionLabel.md`, `app-integration.md`.
 
 **Tasks:**
-- [ ] 7.1 "Lineform announcements" on both apps; each language's own word for announcements;
+- [x] 7.1 "Lineform announcements" on both apps; each language's own word for announcements;
   website and doc mentions; `SettingsTests` pinned titles.
-- [ ] 7.2 `MarkdownNavigationItems` (pure): heading, link and whole-list ranges in source, fence
+- [x] 7.2 `MarkdownNavigationItems` (pure): heading, link and whole-list ranges in source, fence
   aware, CRLF/BOM safe.
-- [ ] 7.3 Rotors: Headings, Links, Lists (system types) on Mac Write and Read and iPhone Write and
+- [x] 7.3 Rotors: Headings, Links, Lists (system types) on Mac Write and Read and iPhone Write and
   Read, plus "Changed text" over orange runs; computed lazily when VoiceOver asks; caret
   untouched; no modifiers on the representable.
-- [ ] 7.4 Mac `LineformNoteEntity` / `LineformNoteQuery` / `MacNoteLibrary` over iCloud + every
+- [x] 7.4 Mac `LineformNoteEntity` / `LineformNoteQuery` / `MacNoteLibrary` over iCloud + every
   workspace (Build 3 ids), scopes held only while an action runs.
-- [ ] 7.5 Add to Lineform Note, Get Note Text, Find Notes, Open Lineform Note; Add goes through an
+- [x] 7.5 Add to Lineform Note, Get Note Text, Find Notes, Open Lineform Note; Add goes through an
   open tab's document as one undo step or one coordinated write (endings and BOM kept), refused
   during AI review / History, calls `SaveFingerprint`; background actions skip the cold-launch
   Untitled window.
-- [ ] 7.6 iPhone `PhoneNoteLibrary` gains workspace roots; remove the "iPhone only" comment.
-- [ ] 7.7 Verify `Contents/Resources/Metadata.appintents` in the built Mac app and that
+- [x] 7.6 iPhone `PhoneNoteLibrary` gains workspace roots; remove the "iPhone only" comment.
+- [x] 7.7 Verify `Contents/Resources/Metadata.appintents` in the built Mac app and that
   `AppIntents.framework` stays linked in both targets.
 
 **Tests while building:** `MarkdownNavigationItemsTests`, rotor stepping tests (`rotorTarget`),

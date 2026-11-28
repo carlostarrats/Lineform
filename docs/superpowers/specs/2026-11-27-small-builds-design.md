@@ -330,3 +330,31 @@ that pin a design value or grep the source.
 6. **The website:** the command and the skill go on one "Use with agents" page (2.4).
 7. **Translations:** each language's natural word for "announcements", not "notifications" (2.1).
 8. **AppleVis:** an owner step. Carlos submits it himself after the rotors ship (5).
+
+Made while building (Build 7, 2026-11-27):
+
+9. **German consistency:** with "Lineform-Ankündigungen", the announcement card's German strings
+   say "Ankündigung" too ("Ankündigung: %@", "Ankündigung ausblenden") (2.1).
+10. **Read links** are found through the render's `.sourceSpan` (`ReadSourceMarkMapper`), not a new
+    `.link` attribute, so the render and its golden are unchanged (2.2).
+11. **Where a rotor starts:** Write searches from the caret; Read (and Split's preview) from the top
+    of the visible page, because Read's selection is not a reading position (2.2, 3.2).
+12. **Changed text rotor** is offered only while orange shows; in Read it steps the rendered orange
+    runs (2.2).
+13. **Add to Note, background tab:** a clean tab's FILE gets one coordinated append and the tab takes
+    the result, marked saved (its snapshot could be older than the file, and appending to it would
+    later autosave over an outside change); a tab with unsaved edits gets the text in memory (2.3).
+14. **Add to Note, on-screen tab:** also refused while an AI request is still running and while an
+    input method composes; a Find's marks or a message are cleared, as a Read checkbox does (2.3).
+15. **Cold launch:** the note query (picking a note in Shortcuts) counts as a background action too.
+    A launch that is neither active nor running one waits up to 3 s, then makes its window (7).
+16. **Spotlight on the Mac** needs macOS 15 (the entity index); on macOS 14 the actions work and
+    nothing is indexed. Refreshed 2 s after activation, a Workspace Folders change, the open
+    document's file changing, and an Add (2.3).
+17. **One append rule:** `NoteTextAppend` moved into the package; the iPhone's `PhoneNoteText`
+    forwards to it, so both apps append the same way (2.3, 3.3).
+18. **A workspace note's subtitle** is the name the Settings row shows (`WorkspaceFolder.name`) (2.3).
+19. **iCloud notes are listed whatever "Show iCloud in Files" says**, as on iPhone: the switch hides
+    a sidebar row, not the notes (2.3).
+20. **Privacy.md** gains one line on Shortcuts, Siri and Spotlight: names and folders only, never
+    text, local index only (5).
