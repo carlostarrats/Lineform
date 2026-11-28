@@ -177,12 +177,16 @@ struct OutlineSidebarView: View {
     static let filesTreeIndentStep: CGFloat = 6
 
     static func filesRootCardStartColor(usesDarkChrome: Bool) -> Color {
-        Color(nsColor: NSColor(
+        Color(nsColor: filesRootCardStartNSColor(usesDarkChrome: usesDarkChrome))
+    }
+
+    static func filesRootCardStartNSColor(usesDarkChrome: Bool) -> NSColor {
+        NSColor(
             srgbRed: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             green: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             blue: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             alpha: 1
-        ))
+        )
     }
 
     /// A root shows a disclosure chevron only when it has an expandable child area — i.e. it
@@ -306,7 +310,17 @@ struct OutlineSidebarView: View {
 
     /// VoiceOver label for a Files-tab row. Rows previously exposed only text + selection
     /// trait; folders and de-emphasized hidden items need to say what they are.
-    static func fileRowAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool) -> String {
+    static func fileRowAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool,
+                                          unread: UnreadState? = nil) -> String {
+        let base = fileRowBaseAccessibilityLabel(name: name, isDirectory: isDirectory, isHidden: isHidden)
+        guard !isDirectory, let unread, unread.isUnread else { return base }
+        // The dot is never colour alone: its meaning, and the other editor when one is named.
+        var parts = [base, String(localized: "Changed since you last opened it")]
+        if let editor = unread.editorName { parts.append(String(localized: "Edited by \(editor)")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private static func fileRowBaseAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool) -> String {
         switch (isDirectory, isHidden) {
         case (true, true): return String(localized: "\(name), hidden folder")
         case (true, false): return String(localized: "\(name), folder")
@@ -545,9 +559,16 @@ struct OutlineSidebarView: View {
             // Start live watching after the refresh above so the resolved
             // iCloud container URL is available to watch.
             fileBrowserStore.beginWatchingForExternalChanges()
+            // The amber dots are worked out only while this tab is on screen.
+            fileBrowserStore.setShowsUnreadDots(true)
         }
         .onDisappear {
             fileBrowserStore.endWatchingForExternalChanges()
+            fileBrowserStore.setShowsUnreadDots(false)
+        }
+        .onChange(of: currentFileURL) { _, _ in
+            // A file just opened (no dot now) or the one left was seen.
+            fileBrowserStore.refreshUnread()
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.toggleHiddenFolders.name)) { _ in
             // Live update while the Files tab is visible (its iCloud container is
@@ -1293,6 +1314,92 @@ final class OutlineFileBrowserStore: ObservableObject {
     /// The Workspace Folders switch as this store last applied it.
     @Published private(set) var workspaceFoldersEnabled = false
 
+    // MARK: Amber dots (change marks)
+
+    /// Each listed document's dot, keyed by `FileIdentity.key`, as last worked out. Folders never
+    /// get one; a file open in any tab or window never does.
+    @Published private(set) var unreadStates: [String: UnreadState] = [:]
+    /// True only while a Files tab shows this store's tree: the dots are worked out then and
+    /// never otherwise (the deferred-scan rule; nothing at launch or view construction).
+    private var showsUnreadDots = false
+    private var unreadGeneration: UInt64 = 0
+    private var fingerprintObserver: NSObjectProtocol?
+
+    func unreadState(for url: URL) -> UnreadState? {
+        unreadStates[FileIdentity.key(for: url)]
+    }
+
+    /// The Files tab appeared (true) or went (false).
+    func setShowsUnreadDots(_ shows: Bool) {
+        guard shows != showsUnreadDots else { return }
+        showsUnreadDots = shows
+        if shows {
+            // Another device's fingerprints arrived: a dot shown before them may go.
+            // Delivered on the main queue, where the store runs.
+            nonisolated(unsafe) weak let store = self
+            fingerprintObserver = NotificationCenter.default.addObserver(
+                forName: SaveFingerprintStore.didChangeNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { store?.refreshUnread() }
+            }
+            refreshUnread()
+        } else if let observer = fingerprintObserver {
+            NotificationCenter.default.removeObserver(observer)
+            fingerprintObserver = nil
+        }
+    }
+
+    /// Works out every listed document's dot OFF the main thread (the scanner stats, and hashes
+    /// only a file whose size or date moved, cached), then publishes on the main thread. A newer
+    /// refresh drops an older one's result.
+    func refreshUnread() {
+        guard showsUnreadDots else { return }
+        let roots = [iCloudRoot] + workspaceRoots
+        let urls = roots.flatMap { Self.dotCandidates(in: $0.items) }
+        guard !urls.isEmpty else {
+            if !unreadStates.isEmpty { unreadStates = [:] }
+            return
+        }
+        // The store runs on the main thread (its scans apply there); a file open in any tab or
+        // window never gets a dot.
+        let open = MainActor.assumeIsolated {
+            Set(EditorTabStore.allOpenTabs.compactMap(\.fileURL).map { FileIdentity.key(for: $0) })
+        }
+        unreadGeneration &+= 1
+        let generation = unreadGeneration
+        // The same main-thread convention as `performScan` (the store is not @MainActor).
+        nonisolated(unsafe) weak let store = self
+        DispatchQueue.global(qos: .utility).async {
+            // Made here on first use, off the main thread.
+            let scanner = MacChangeMarks.records.unread
+            var found: [String: UnreadState] = [:]
+            for url in urls {
+                let key = FileIdentity.key(for: url)
+                let state = scanner.state(for: url, isOpen: open.contains(key))
+                if state.isUnread { found[key] = state }
+            }
+            DispatchQueue.main.async {
+                guard let store, store.showsUnreadDots, generation == store.unreadGeneration else { return }
+                if found != store.unreadStates { store.unreadStates = found }
+            }
+        }
+    }
+
+    private static let dotExtensions: Set<String> = ["md", "markdown", "txt"]
+
+    private static func dotCandidates(in items: [OutlineFileTreeItem]) -> [URL] {
+        var result: [URL] = []
+        var stack = items
+        while let item = stack.popLast() {
+            if item.isDirectory {
+                stack.append(contentsOf: item.children)
+            } else if dotExtensions.contains(item.url.pathExtension.lowercased()) {
+                result.append(item.url)
+            }
+        }
+        return result
+    }
+
     /// The first workspace's folder (the save panel's proposal), or nil.
     var workspaceURL: URL? { slots.first?.url }
 
@@ -1947,6 +2054,7 @@ final class OutlineFileBrowserStore: ObservableObject {
         if newRoot != iCloudRoot {
             iCloudRoot = newRoot
         }
+        refreshUnread()
     }
 
     /// The workspace root's display title: the chosen folder's name, or "Workspace" when unassigned.
@@ -2068,6 +2176,7 @@ final class OutlineFileBrowserStore: ObservableObject {
             slot.root = newRoot
             publishWorkspaceRoots()
         }
+        refreshUnread()
     }
 
     /// Test hooks: the generation of the workspace whose root has `rootID`, and a direct apply.
@@ -2329,7 +2438,8 @@ private struct OutlineFileBrowserView: View {
                                 deleteItem: deleteItem,
                                 revealItem: revealItem,
                                 openFileInNewTab: openFileInNewTab,
-                                openFileInNewWindow: openFileInNewWindow
+                                openFileInNewWindow: openFileInNewWindow,
+                                unread: flatRow.item.isDirectory ? nil : store.unreadState(for: flatRow.item.url)
                             )
                         }
                     }
@@ -2655,6 +2765,9 @@ private struct OutlineFileTreeNodeView: View {
     var revealItem: (OutlineFileTreeItem) -> Void = { _ in }
     var openFileInNewTab: (URL) -> Void = { _ in }
     var openFileInNewWindow: (URL) -> Void = { _ in }
+    /// The amber dot: changed since it was last opened here (change marks). Never on the file
+    /// shown, never on a folder.
+    var unread: UnreadState? = nil
     @State private var isHovered = false
 
     private var isCollapsed: Bool {
@@ -2682,8 +2795,18 @@ private struct OutlineFileTreeNodeView: View {
         // column. A folder uses that icon column itself: closed shows a folder until hover reveals
         // a right chevron; expanded shows the open folder.
         HStack(spacing: 0) {
-            Color.clear
-                .frame(width: OutlineSidebarView.filesChevronSlotWidth)
+            // The dot sits in the file's empty disclosure slot, before its icon and name, so the
+            // shared icon column stays where it is.
+            ZStack {
+                if let dot = shownUnread {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                        .help(dot.editorName.map { String(localized: "Edited by \($0)") }
+                              ?? String(localized: "Changed since you last opened it"))
+                }
+            }
+            .frame(width: OutlineSidebarView.filesChevronSlotWidth)
 
             treeItemImage
                 .font(.system(size: treeItemUsesDisclosureGlyph ? 9 : 11, weight: .semibold))
@@ -2737,7 +2860,8 @@ private struct OutlineFileTreeNodeView: View {
                 .labelStyle(.titleAndIcon)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(OutlineSidebarView.fileRowAccessibilityLabel(name: item.name, isDirectory: item.isDirectory, isHidden: item.isHidden))
+        .accessibilityLabel(OutlineSidebarView.fileRowAccessibilityLabel(name: item.name, isDirectory: item.isDirectory,
+                                                                         isHidden: item.isHidden, unread: shownUnread))
         .accessibilityHint(item.isDirectory
             ? (isCollapsed ? String(localized: "Expands the folder") : String(localized: "Collapses the folder"))
             : String(localized: "Opens the file"))
@@ -2822,6 +2946,18 @@ private struct OutlineFileTreeNodeView: View {
     private var treeItemSystemImage: String {
         guard item.isDirectory else { return "doc.text" }
         return isHovered ? "chevron.right" : "folder"
+    }
+
+    private var shownUnread: UnreadState? {
+        guard !item.isDirectory, !isSelected, let unread, unread.isUnread else { return nil }
+        return unread
+    }
+
+    /// The amber at 3:1 on the row's surface (the sidebar card), resolved for the THREADED
+    /// chrome, never the ambient colour scheme.
+    private var dotColor: Color {
+        let surface = OutlineSidebarView.filesRootCardStartNSColor(usesDarkChrome: usesDarkChrome)
+        return Color(nsColor: ChangeMarkPalette.dot(for: Theme.theme(for: .original), on: surface))
     }
 
     private var treeItemUsesDisclosureGlyph: Bool {

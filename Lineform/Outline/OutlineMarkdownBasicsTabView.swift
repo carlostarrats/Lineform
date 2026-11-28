@@ -75,7 +75,16 @@ struct OutlineMarkdownBasicsTabView: View {
         .accessibilityLabel("Markdown basics")
     }
 
+    @ViewBuilder
     private func rowView(_ row: MarkdownReference.Row) -> some View {
+        if row.mark != nil {
+            MarkKeyRow(row: row, usesDarkChrome: usesDarkChrome)
+        } else {
+            syntaxRowView(row)
+        }
+    }
+
+    private func syntaxRowView(_ row: MarkdownReference.Row) -> some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.syntax)
@@ -162,6 +171,93 @@ struct OutlineMarkdownBasicsTabView: View {
     static func writeToPasteboard(_ syntax: String, to pasteboard: NSPasteboard = .general) {
         pasteboard.clearContents()
         pasteboard.setString(syntax, forType: .string)
+    }
+}
+
+/// A row of "What the marks mean" (change marks): its sample drawn with the REAL mark (the
+/// editor's orange and blue strokes, the amber dot, the AI ink and underline, AppKit's red
+/// squiggle), then the explanation. No copy button: there is no Markdown to copy. One element for
+/// VoiceOver, its phrase from `Row.accessibilityLabel()`; the sample is decorative.
+private struct MarkKeyRow: View {
+    let row: MarkdownReference.Row
+    // Threaded from the theme, never the ambient colour scheme.
+    let usesDarkChrome: Bool
+
+    /// The marks are measured against the reading theme of the sidebar's light or dark.
+    private var theme: Theme {
+        Theme.theme(for: usesDarkChrome ? .night : .paper)
+    }
+
+    private var increasedContrast: Bool {
+        HighlighterSelectionDrawing.increasedContrast || theme.increasesContrast
+    }
+
+    private var rowSurface: NSColor {
+        NSColor(calibratedWhite: usesDarkChrome
+                    ? OutlineMarkdownBasicsTabView.rowBackgroundDarkWhiteComponent
+                    : OutlineMarkdownBasicsTabView.rowBackgroundLightWhiteComponent,
+                alpha: 1)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            sample
+                .font(.callout)
+                .foregroundStyle(OutlineSidebarView.primaryTextColor(usesDarkChrome: usesDarkChrome))
+            Text(row.explanation)
+                .font(.footnote)
+                .foregroundStyle(OutlineMarkdownBasicsTabView.explanationColor(usesDarkChrome: usesDarkChrome))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(OutlineMarkdownBasicsTabView.rowBackgroundColor(usesDarkChrome: usesDarkChrome))
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel())
+    }
+
+    @ViewBuilder
+    private var sample: some View {
+        switch row.mark {
+        case .changedText:
+            highlighted(ChangeMarkPalette.orangeFill(for: theme, increasedContrast: increasedContrast))
+        case .unreadDot:
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(Color(nsColor: ChangeMarkPalette.dot(for: theme, on: rowSurface)))
+                    .frame(width: 6, height: 6)
+                Text(verbatim: row.syntax)
+            }
+        case .aiText:
+            Text(verbatim: row.syntax)
+                .foregroundStyle(Color(nsColor: ChangeMarkPalette.aiText(for: theme)))
+        case .aiSuggestion:
+            let parts = MarkdownReference.suggestionSampleParts()
+            Text(verbatim: parts.removed)
+                .strikethrough()
+                .foregroundStyle(Color(nsColor: HistoryPalette.recededInk(for: theme)))
+            + Text(verbatim: " ")
+            + Text(verbatim: parts.inserted)
+                .underline(color: Color(nsColor: ChangeMarkPalette.aiUnderline(for: theme)))
+        case .selection:
+            highlighted(HighlighterSelection.fillColor(for: theme, increasedContrast: increasedContrast))
+        case .misspelling:
+            // AppKit's own spelling squiggle: round dots in the system red.
+            Text(verbatim: row.syntax).underline(pattern: .dot, color: Color(nsColor: .systemRed))
+        case nil:
+            Text(verbatim: row.syntax)
+        }
+    }
+
+    /// The sample on a highlighter fill, as the editor draws the mark behind the text.
+    private func highlighted(_ fill: NSColor) -> some View {
+        Text(verbatim: row.syntax)
+            .padding(.horizontal, 1)
+            .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(nsColor: fill)))
     }
 }
 
