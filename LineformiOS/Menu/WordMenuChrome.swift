@@ -515,25 +515,37 @@ struct WordMenuPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .multilineTextAlignment(.center)
-            }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Capsule().fill(palette.color(palette.blueFill)))
-            .opacity(isEnabled ? 1 : 0.5)
-            .contentShape(Capsule())
+            WordMenuPrimaryButtonLabel(title: title, systemImage: systemImage)
         }
         .buttonStyle(WordMenuPressStyle())
         .padding(.top, 4)
+    }
+}
+
+/// The primary pill's face, shared with the + pop-up (`NewDocumentChoices`).
+struct WordMenuPrimaryButtonLabel: View {
+    var title: String
+    var systemImage: String? = nil
+    @Environment(\.wordMenuPalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .multilineTextAlignment(.center)
+        }
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(Capsule().fill(palette.color(palette.blueFill)))
+        .opacity(isEnabled ? 1 : 0.5)
+        .contentShape(Capsule())
     }
 }
 
@@ -579,16 +591,55 @@ struct WordMenuRoundButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: Self.drawnDiameter, height: Self.drawnDiameter)
-                .background(Circle().fill(palette.color(palette.blueFill)))
-                .frame(width: WordMenuMetrics.minimumTarget, height: WordMenuMetrics.minimumTarget)
-                .contentShape(Rectangle())
+            WordMenuRoundButtonLabel(systemImage: systemImage)
         }
         .buttonStyle(WordMenuPressStyle())
         .accessibilityLabel(label)
+    }
+}
+
+/// The round button's face, shared with the + pop-up (`NewDocumentChoices`).
+struct WordMenuRoundButtonLabel: View {
+    var systemImage: String
+    @Environment(\.wordMenuPalette) private var palette
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: WordMenuRoundButton.drawnDiameter, height: WordMenuRoundButton.drawnDiameter)
+            .background(Circle().fill(palette.color(palette.blueFill)))
+            .frame(width: WordMenuMetrics.minimumTarget, height: WordMenuMetrics.minimumTarget)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Files' + (a root's round + and a folder's New Document pill): where Apple's document camera
+/// works, a tap opens the system pop-up with Document and Scan (scan spec §3.1); elsewhere (the
+/// Simulator) it makes a document at once, as before. The new note saves in `folder` either way.
+struct NewDocumentChoices<Label: View>: View {
+    var folder: URL
+    var accessibilityLabel: String
+    var onDocument: () -> Void
+    @ViewBuilder var label: () -> Label
+    @Environment(\.scanFlow) private var scanFlow
+
+    var body: some View {
+        if let scanFlow, ScanFlow.isAvailable {
+            Menu {
+                Button(ScanFlow.documentChoice, systemImage: "doc", action: onDocument)
+                Button(ScanFlow.scanChoice, systemImage: "doc.viewfinder") { scanFlow.begin(in: folder) }
+            } label: {
+                label()
+            }
+            .menuOrder(.fixed)
+            .buttonStyle(WordMenuPressStyle())
+            .accessibilityLabel(accessibilityLabel)
+        } else {
+            Button(action: onDocument) { label() }
+                .buttonStyle(WordMenuPressStyle())
+                .accessibilityLabel(accessibilityLabel)
+        }
     }
 }
 

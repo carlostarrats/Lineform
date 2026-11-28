@@ -491,6 +491,12 @@ final class OpenDocument: ImageInsertionHost {
         String(localized: "Couldn’t download “\(name)”. Check your connection and try again.")
     }
 
+    /// Shows `message` as the page's short notice (announced, gone after `noticeDuration()`):
+    /// Scan's result.
+    func showNotice(_ message: String) {
+        showOpenNotice(message)
+    }
+
     private func showOpenNotice(_ message: String) {
         openNotice = message
         openNoticeTask?.cancel()
@@ -783,12 +789,18 @@ final class OpenDocument: ImageInsertionHost {
         return false
     }
 
-    /// Writes `text` as a new file in the save folder, named from its first line like any new
-    /// document, without touching the open document. New Lineform Note's fallback when the open
-    /// document could not be replaced (its save failed, or another open took over): the note's
-    /// text still reaches disk. Never overwrites a file; returns nil when nothing could be written.
-    func saveNewNoteBeside(_ text: String) async -> URL? {
-        let folder = await resolveSaveFolder()
+    /// Writes `text` as a new file in `folder` (nil: the save folder), named from its first line
+    /// like any new document, without touching the open document. New Lineform Note's and Scan's
+    /// fallback when the open document could not be replaced (its save failed, or another open
+    /// took over): the note's text still reaches disk, in the folder the writer chose. Never
+    /// overwrites a file; returns nil when nothing could be written.
+    func saveNewNoteBeside(_ text: String, in chosenFolder: URL? = nil) async -> URL? {
+        let folder: URL
+        if let chosenFolder {
+            folder = chosenFolder
+        } else {
+            folder = await resolveSaveFolder()
+        }
         var takenNames: Set<String> = []
         for _ in 0..<5 {
             var planner = AutosavePlanner(existingFileName: nil, isNamedFromFirstLine: true)

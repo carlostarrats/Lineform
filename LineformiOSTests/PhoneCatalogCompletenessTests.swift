@@ -13,6 +13,7 @@ final class PhoneCatalogCompletenessTests: XCTestCase {
     private static let languages = ["en", "es", "fr", "de", "ja", "zh-Hans"]
     private static let catalogs = [
         "LineformiOS/Localizable.xcstrings",
+        "LineformiOS/InfoPlist.xcstrings",
         "Packages/LineformCore/Sources/LineformCore/Resources/Localizable.xcstrings",
     ]
 
@@ -86,7 +87,7 @@ final class PhoneCatalogCompletenessTests: XCTestCase {
     func testEveryKeyIsCompleteAndTranslatedInAllSixLanguages() throws {
         for catalog in Self.catalogs {
             let strings = try strings(at: catalog)
-            XCTAssertGreaterThan(strings.count, 5, "\(catalog) was read")
+            XCTAssertGreaterThan(strings.count, catalog.hasSuffix("InfoPlist.xcstrings") ? 0 : 5, "\(catalog) was read")
             for (key, entry) in strings where isTranslatable(entry) {
                 let localizations = entry["localizations"] as? [String: [String: Any]] ?? [:]
                 for language in Self.languages {

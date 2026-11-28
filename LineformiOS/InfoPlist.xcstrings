@@ -1,0 +1,48 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "comment" : "Camera permission for Files ▸ + ▸ Scan (scan spec §3.6).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineform uses the camera to scan printed pages into notes. The photos stay on your iPhone and aren't kept."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineform usa la cámara para escanear páginas impresas y convertirlas en notas. Las fotos se quedan en tu iPhone y no se guardan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineform utilise l’appareil photo pour numériser des pages imprimées en notes. Les photos restent sur votre iPhone et ne sont pas conservées."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineform verwendet die Kamera, um gedruckte Seiten als Notizen zu scannen. Die Fotos bleiben auf deinem iPhone und werden nicht aufbewahrt."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineformは、印刷されたページをスキャンしてメモにするためにカメラを使用します。写真はiPhoneの中にとどまり、保存されません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineform 使用相机将打印的页面扫描为笔记。照片保留在你的 iPhone 上，且不会被保存。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

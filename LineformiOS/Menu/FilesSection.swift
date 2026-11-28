@@ -648,8 +648,10 @@ struct FilesSection: View {
                 .accessibilityIdentifier("files.root.\(root.id.rawValue)")
                 if let folder = root.folderURL, root.state == .available {
                     // A document made here saves here.
-                    WordMenuRoundButton(systemImage: "plus", label: Self.newDocumentLabel(in: heading.title)) {
-                        newDocument(in: folder)
+                    // Document / Scan where the camera can scan; the note saves here either way.
+                    NewDocumentChoices(folder: folder, accessibilityLabel: Self.newDocumentLabel(in: heading.title),
+                                       onDocument: { newDocument(in: folder) }) {
+                        WordMenuRoundButtonLabel(systemImage: "plus")
                     }
                     .accessibilityIdentifier("files.add.\(root.id.rawValue)")
                 }

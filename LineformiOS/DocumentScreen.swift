@@ -105,6 +105,8 @@ struct DocumentScreen: View {
     @State private var isKeyboardUp = false
     /// The page name's Rename… (`DocumentNameTag`), shown with Files' own alerts.
     @State private var pageFileActions = FilesItemActions()
+    /// Files' + ▸ Scan: the camera, the reading and the new note (iPhone only).
+    @State private var scanFlow: ScanFlow
 
     /// The quiet notice over the bottom of the page, if any: a failed save, else an image that
     /// could not be written beside the document, else a Check for Updates result whose alert
@@ -144,6 +146,7 @@ struct DocumentScreen: View {
         _storedDisplayMode = SceneStorage(wrappedValue: initialMode, "displayMode")
         _firstRun = State(initialValue: FirstRunPresentation(launchWantsFirstRun: showsFirstRun))
         _selection = StateObject(wrappedValue: selection ?? SelectionController())
+        _scanFlow = State(initialValue: ScanFlow(document: document))
         _systemAppearance = StateObject(wrappedValue: systemAppearance ?? SystemAppearance())
     }
 
@@ -245,8 +248,15 @@ struct DocumentScreen: View {
             }
         }
         .overlay(alignment: .bottom) {
-            // A failed save matters more than a failed image, and stays until a save succeeds.
-            if let message = noticeMessage {
+            // While scanned pages are read, the progress line (with Cancel) takes the place.
+            if let reading = scanFlow.readingMessage {
+                QuietNotice(message: reading, profile: profile,
+                            action: (ScanFlow.cancelTitle, { scanFlow.cancelReading() }))
+                    .padding(.bottom, MarkdownEditor.chromeMargin + MoreButton.diameter + 12)
+                    .padding(.horizontal, MarkdownEditor.chromeMargin)
+                    .transition(.opacity)
+            } else if let message = noticeMessage {
+                // A failed save matters more than a failed image, and stays until a save succeeds.
                 QuietNotice(message: message, profile: profile)
                     .padding(.bottom, MarkdownEditor.chromeMargin + MoreButton.diameter + 12)
                     .padding(.horizontal, MarkdownEditor.chromeMargin)
@@ -254,8 +264,12 @@ struct DocumentScreen: View {
             }
         }
         .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.2), reduceMotion: reduceMotion), value: noticeMessage)
+        .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.2), reduceMotion: reduceMotion), value: scanFlow.readingMessage)
         .onChange(of: noticeMessage) { _, message in
             // The notice never takes the focus; VoiceOver hears it as it appears.
+            if let message { ChromeAnnouncer.announce(message) }
+        }
+        .onChange(of: scanFlow.readingMessage) { _, message in
             if let message { ChromeAnnouncer.announce(message) }
         }
         .overlay(alignment: .top) {
@@ -440,6 +454,20 @@ struct DocumentScreen: View {
             guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
             document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
         }
+        .fullScreenCover(isPresented: $scanFlow.isShowingCamera) {
+            DocumentCamera { scanFlow.cameraFinished($0) }
+                .ignoresSafeArea()
+        }
+        .alert(ScanFlow.cameraOffNotice, isPresented: $scanFlow.isShowingCameraOff) {
+            Button(ScanFlow.settingsTitle) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button(ScanFlow.cancelTitle, role: .cancel) {}
+        }
+        .onChange(of: document.saveFailed) { _, failed in
+            // Saving works again: a scanned note that could not be written anywhere goes now.
+            if !failed, scanFlow.heldNote != nil { Task { await scanFlow.retryHeldNote() } }
+        }
         .alert(
             String(localized: "That file couldn't be opened in Lineform."),
             isPresented: Binding(
@@ -455,6 +483,9 @@ struct DocumentScreen: View {
                 hasCheckedFirstRunRestore = true
             }
             makeExportCommandsIfNeeded()
+            // Scan: Save closes the menu to the page (the progress shows there); the note opens in Read.
+            scanFlow.onWillRead = { closeWordMenu() }
+            scanFlow.onShowInRead = { switchMode(to: .read) }
             // In-app notifications off takes the card away at once (the request is gated at the check).
             announcements.follow(settings)
             // A write that reached disk is use, for the review prompt (single subscriber).
@@ -502,6 +533,7 @@ struct DocumentScreen: View {
             // The file may have changed on another device meanwhile: re-read it (off the main
             // thread, never over unsaved edits), and bring iCloud's newer version in.
             if phase == .active { Task { await document.reconcileWithDisk() } }
+            if phase == .active, scanFlow.heldNote != nil { Task { await scanFlow.retryHeldNote() } }
         }
         .task(id: reviewPrompt.activityRevision) {
             // A new write restarts the quiet period; the sheet comes up only with nothing in the way.
@@ -698,6 +730,7 @@ struct DocumentScreen: View {
                 withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
             }
         )
+        .environment(\.scanFlow, scanFlow)
     }
 
     /// Read Aloud: the menu closes and reading starts (the selection in Write and Preview, the
@@ -919,6 +952,8 @@ private struct DownloadingView: View {
 private struct QuietNotice: View {
     var message: String
     var profile: ReadingProfile
+    /// A button at its end (Scan's Cancel while pages are read); nil for a plain notice.
+    var action: (title: String, perform: () -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -935,10 +970,19 @@ private struct QuietNotice: View {
     private func notice<Shape: InsettableShape>(in shape: Shape) -> some View {
         let theme = Theme.theme(for: profile)
         let isDark = theme.usesDarkChrome
-        return Text(message)
+        return HStack(spacing: 12) {
+            Text(message)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isStaticText)
+            if let action {
+                Button(action.title, action: action.perform)
+                    .fontWeight(.semibold)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
             .font(.footnote)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Color(uiColor: theme.textColor))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -951,8 +995,8 @@ private struct QuietNotice: View {
                     lineWidth: LineformDesign.FloatingCard.hairlineWidth
                 )
             )
-            .allowsHitTesting(false)
-            .accessibilityAddTraits(.isStaticText)
+            .allowsHitTesting(action != nil)
+            .accessibilityElement(children: action == nil ? .combine : .contain)
     }
 }
 

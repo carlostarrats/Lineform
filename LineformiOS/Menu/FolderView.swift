@@ -29,11 +29,14 @@ struct FolderView: View {
                 }
                 .padding(.top, 4)
             }
-            // A document made here saves in this folder.
-            WordMenuPrimaryButton(title: FilesSection.newDocumentTitle, systemImage: "plus") {
+            // A document (or a scan, where the camera can scan) made here saves in this folder.
+            NewDocumentChoices(folder: route.url, accessibilityLabel: FilesSection.newDocumentTitle, onDocument: {
                 Task { await document.newDocument(in: route.url) }
                 onDismiss()
+            }) {
+                WordMenuPrimaryButtonLabel(title: FilesSection.newDocumentTitle, systemImage: "plus")
             }
+            .padding(.top, 4)
         }
     }
 }
