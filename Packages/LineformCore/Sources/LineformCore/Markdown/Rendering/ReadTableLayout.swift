@@ -175,6 +175,16 @@ public final class ReadLayoutManager: NSLayoutManager {
         }
     }
 
+    /// Drawn after the block backgrounds (code blocks, callouts, table cells) and before the
+    /// glyphs: the Read views' marks that must sit ON those backgrounds and under the text (the
+    /// orange change marks). Called with the glyph range and origin of this background pass.
+    public var drawsAfterBackgrounds: ((_ glyphRange: NSRange, _ origin: CGPoint) -> Void)?
+
+    override public func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        drawsAfterBackgrounds?(glyphsToShow, origin)
+    }
+
     override public func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         guard !hiddenCharacterRanges.isEmpty, glyphsToShow.length > 0 else {
             super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
