@@ -26,7 +26,7 @@ import UIKit
 /// UIKit can build this class through the `textViewUsingTextLayoutManager:` factory, on which
 /// Swift's property initializers never run (see `LineformTextView`). All state with a starting
 /// value therefore lives in `State`, behind the one optional stored property.
-final class LineformReadView: UITextView {
+final class LineformReadView: UITextView, MeasuredSafeAreaPage {
     /// Bottom page inset, the Mac Read view's 32 pt. The sides come from `EditorReadingLayout`.
     static let verticalInset: CGFloat = 32
     /// Room between a sideways screen's safe-area edge (the Dynamic Island side) and the text.
@@ -55,6 +55,7 @@ final class LineformReadView: UITextView {
     @MainActor
     final class State {
         var profile: ReadingProfile = .original
+        let pageInsets = PageInsets()
         /// What `apply` was last given.
         var desiredText: String?
         var desiredDocumentDirectory: URL?
@@ -256,6 +257,7 @@ final class LineformReadView: UITextView {
         delegate = self
         dataDetectorTypes = []
         alwaysBounceVertical = true
+        measureSafeAreaItself()
         textContainer.lineFragmentPadding = 0
         textContainer.widthTracksTextView = true
         accessibilityLabel = String(localized: "Markdown read view")
@@ -652,7 +654,10 @@ final class LineformReadView: UITextView {
         setNeedsLayout()
     }
 
+    var pageInsets: PageInsets { state.pageInsets }
+
     override func layoutSubviews() {
+        updateMeasuredSafeArea()
         updateTextContainerInset()
         super.layoutSubviews()
         layoutDocumentNameTag(state.nameTag, top: LineformTextView.verticalInset)

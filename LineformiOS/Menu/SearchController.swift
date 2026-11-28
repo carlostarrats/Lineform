@@ -443,11 +443,14 @@ final class SearchController {
     /// "No documents contain “x”." when nothing matched anywhere; for the open document alone,
     /// "No matches in this document." Never the open document's count above the All documents
     /// cards (its count lives in the field). `statusText` stays what VoiceOver announces.
+    /// "Searching…" shows only while nothing is on screen yet: over cards it came and went with
+    /// every keystroke, pushing them down and back up (owner TestFlight review, 2026-11-27: "a
+    /// flicker of stuff and then it goes away and then it shows the results").
     var visibleStatusText: String? {
-        guard !trimmedQuery.isEmpty else { return nil }
+        guard !trimmedQuery.isEmpty, rows.isEmpty else { return nil }
         if searchesFiles {
             if isSearchingFiles, files != nil { return String(localized: "Searching…") }
-            return rows.isEmpty ? String(localized: "No documents contain “\(trimmedQuery)”.") : nil
+            return String(localized: "No documents contain “\(trimmedQuery)”.")
         }
         return searchesDocument && matches.isEmpty ? String(localized: "No matches in this document.") : nil
     }

@@ -205,8 +205,8 @@ extension LineformTextView {
             // reload so the keyboard and the format row come back for typing.
             if !active, isFirstResponder { reloadInputViews() }
             historyTapRecognizer().isEnabled = active
-            contentInset.bottom = active ? Self.historyCardClearance : 0
-            verticalScrollIndicatorInsets.bottom = contentInset.bottom
+            setBottomChromeInset(active ? Self.historyCardClearance : 0)
+            verticalScrollIndicatorInsets.bottom = active ? Self.historyCardClearance : 0
             // Entering is heard as the card's title, which takes VoiceOver's focus (`HistoryCard`);
             // leaving is said, unless typing left it (the typed text is heard instead).
             if !active, window != nil, !state.isLeavingHistoryForTyping {

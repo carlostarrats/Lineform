@@ -14,7 +14,7 @@ import UIKit
 /// - **IME-safe.** Every pass, the typing-delay one included, is skipped while an input method is
 ///   composing (`markedTextRange != nil`), so the composing range is never restyled. A skipped
 ///   full pass is remembered and the first pass after composition ends catches up.
-final class LineformTextView: UITextView {
+final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// Characters tokenized on each side of the visible range (the Mac's `highlightMargin`).
     static let highlightMargin = 3000
     /// The pause after the last edit before the visible window is re-tokenized (the Mac's 0.25 s).
@@ -66,6 +66,7 @@ final class LineformTextView: UITextView {
         var needsFullHighlight = false
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
+        let pageInsets = PageInsets()
         weak var imageInsertionHost: (any ImageInsertionHost)?
         var imagePasteTask: Task<Void, Never>?
         var imageDropInteraction: UIDropInteraction?
@@ -260,6 +261,7 @@ final class LineformTextView: UITextView {
         writingToolsBehavior = .none
         allowedWritingToolsResultOptions = [.plainText, .list]
         alwaysBounceVertical = true
+        measureSafeAreaItself()
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
         accessibilityLabel = String(localized: "Markdown editor")
@@ -320,7 +322,15 @@ final class LineformTextView: UITextView {
         }
     }
 
+    var pageInsets: PageInsets { state.pageInsets }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
+        updateMeasuredSafeArea()
         updateTextContainerInset()
         super.layoutSubviews()
         layoutDocumentNameTag(state.nameTag, top: Self.verticalInset)

@@ -231,7 +231,7 @@ final class LinkedScrollTests: XCTestCase {
             Self.find(LineformReadView.self, in: window).flatMap { $0.renderedSourceText == nil ? nil : $0 }
         }
         XCTAssertEqual(DocumentScreen.bottomChromeClearance, MarkdownEditor.chromeMargin + MoreButton.diameter + 8)
-        XCTAssertEqual(reader.contentInset.bottom, DocumentScreen.bottomChromeClearance, "Preview's lower pane")
+        XCTAssertEqual(reader.pageInsets.chrome.bottom, DocumentScreen.bottomChromeClearance, "Preview's lower pane")
 
         // At the end of the page.
         reader.layoutManager.ensureLayout(for: reader.textContainer)

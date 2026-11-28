@@ -705,7 +705,11 @@ struct DocumentScreen: View {
     /// once it is (nearly) home: Themes, Read Aloud and the rest act on the page that came back.
     /// From a section (already inside the card) it is at once: a card or search result that
     /// opened a document lands straight on the page (the owner's review of 2026-11-24).
-    private func closeWordMenu(then action: (() -> Void)? = nil) {
+    /// `overlapping`: `then` starts with the close rather than once the card has settled —
+    /// for a sheet that rises over the page (Themes). Waiting for the spring's tail left a
+    /// beat where ⋯ came back and nothing moved before the sheet rose (owner TestFlight
+    /// review, 2026-11-27: "going to themes… things need to be better").
+    private func closeWordMenu(overlapping: Bool = false, then action: (() -> Void)? = nil) {
         // A card or search result opened a document: the ← offers the way back.
         if menuSession.openedDocument {
             WordMenuTiming.end(.openCard)
@@ -715,12 +719,21 @@ struct DocumentScreen: View {
         }
         menuMotion += 1
         let motion = menuMotion
+        var actionRan = false
+        let runAction = {
+            guard !actionRan else { return }
+            actionRan = true
+            action?()
+        }
         let finish = {
             guard motion == menuMotion else { return }
             isShowingMenu = false
-            action?()
+            runAction()
         }
         if menuReveal > 0.001, let animation = MenuSlideOverMotion.move(reduceMotion: reduceMotion) {
+            // A sheet takes a few frames to start rising: begun with the close, it rises as the
+            // card lands.
+            if overlapping { runAction() }
             withAnimation(animation, completionCriteria: .logicallyComplete) {
                 menuReveal = 0
             } completion: {
@@ -746,7 +759,7 @@ struct DocumentScreen: View {
             onClose: { closeWordMenu() },
             onThemes: {
                 WordMenuTiming.begin(.themes)
-                closeWordMenu { isShowingStyling = true }
+                closeWordMenu(overlapping: true) { isShowingStyling = true }
             },
             onReadAloud: { readAloudFromMenu() },
             onPresent: { presentFromMenu() },

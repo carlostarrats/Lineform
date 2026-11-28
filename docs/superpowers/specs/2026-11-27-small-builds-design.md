@@ -395,3 +395,20 @@ Made while building (Build 7, 2026-11-27):
     "actionURL":"https://lineform.app/info/","imageURL":"https://lineform.app/assets/x.jpg",
     "imageDescription":"…","platforms":["mac"]}`. `platforms` already picks the app(s).
 32. (Review B) **Check for Updates…** was already in the Lineform menu, under About Lineform.
+33. (TestFlight 46 review) **The page measures its own status-bar clearance.** Write's editor
+    and Read/Preview's view no longer take UIKit's safe area (`contentInsetAdjustmentBehavior
+    = .never`). They work out the status bar's and home indicator's bands from where they sit
+    in the window (`MeasuredSafeAreaPage`, in `ModeSwitch.swift`). While the word menu or the
+    Ask AI split moves the page card, SwiftUI swaps the page between "top of the screen with a
+    62 pt safe area" and "62 pt down with none". The two halves of that swap landed on
+    different frames, so the text and the name jumped 62 pt up beside the pill at ⋯, on the
+    way back, and going to a section. Checked frame by frame in a recording: the name now
+    stays under the pill in every frame.
+34. (TestFlight 46 review) **Themes from the menu: the sheet starts with the close.** Before,
+    it waited for the card to settle: ⋯ came back, nothing moved for a beat, then the sheet
+    rose. Now it rises as the card lands (`closeWordMenu(overlapping:)`). Read Aloud and
+    Present still wait, because they act on the page that came back.
+35. (TestFlight 46 review) **Search: "Searching…" shows only while there are no results on
+    screen.** Over the cards it came and went with every keystroke, pushing them down and
+    back up. VoiceOver still hears the status (`statusText` is unchanged). The Mac's search
+    has no such line, so it has no change.

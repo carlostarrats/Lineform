@@ -262,22 +262,77 @@ private struct SegmentPressBody<Label: View>: View {
     }
 }
 
-extension UIScrollView {
-    /// Keeps the page's last line clear of the floating buttons at the bottom (the Menu button
-    /// and Preview's link button): the extra bottom inset is applied as content inset.
-    func setBottomChromeInset(_ inset: CGFloat) {
-        guard abs(contentInset.bottom - inset) > 0.5 else { return }
-        contentInset.bottom = inset
+/// The insets a page (Write's editor, Read and Preview) keeps beyond its text: the floating chrome's
+/// (`chrome`), and the status bar's and home indicator's bands it overlaps (`safeArea`, measured).
+final class PageInsets {
+    var chrome: UIEdgeInsets = .zero
+    var safeArea: UIEdgeInsets = .zero
+}
+
+/// A page that measures the status bar's and home indicator's bands itself, from where it sits in
+/// the window, instead of taking UIKit's safe area. While the word menu (or the Ask AI split)
+/// moves the page card, SwiftUI swaps the page between "at the top of the screen with the status
+/// bar's 62 pt safe area" and "62 pt down with none" — but the two halves of the swap land on
+/// different frames, so for a frame or two the page had neither and its text (and the name above
+/// it) jumped 62 pt up beside the mode switch: at ⋯, on the way back, and going to a section
+/// (owner TestFlight review, 2026-11-27). Measured from the frame, the inset always matches it.
+@MainActor
+protocol MeasuredSafeAreaPage: UIScrollView {
+    var pageInsets: PageInsets { get }
+}
+
+extension MeasuredSafeAreaPage {
+    /// Call once when the page is made: UIKit's own safe-area adjustment is off.
+    func measureSafeAreaItself() {
+        contentInsetAdjustmentBehavior = .never
     }
 
-    /// Keeps the page's first line clear of the floating mode control: the extra top inset is
-    /// applied as content inset, and a page showing its top stays at the (new) top.
+    /// Re-measures the bands the page overlaps (from layout, and when the safe area or window
+    /// changes). The text stays where it is on screen when the frame and the band move together.
+    func updateMeasuredSafeArea() {
+        guard let window else { return }
+        let frame = convert(bounds, to: nil)
+        let safe = window.safeAreaInsets
+        let measured = UIEdgeInsets(
+            top: max(0, safe.top - frame.minY),
+            left: 0,
+            bottom: max(0, frame.maxY - (window.bounds.height - safe.bottom)),
+            right: 0
+        )
+        let old = pageInsets.safeArea
+        guard abs(measured.top - old.top) > 0.5 || abs(measured.bottom - old.bottom) > 0.5 else { return }
+        pageInsets.safeArea = measured
+        applyPageInsets(keepingTextStillBy: measured.top - old.top)
+    }
+
+    /// Keeps the page's last line clear of the floating buttons at the bottom (the Menu button,
+    /// Preview's link button, History's card).
+    func setBottomChromeInset(_ inset: CGFloat) {
+        guard abs(pageInsets.chrome.bottom - inset) > 0.5 else { return }
+        pageInsets.chrome.bottom = inset
+        applyPageInsets(keepingTextStillBy: 0)
+    }
+
+    /// Keeps the page's first line clear of the floating mode control; a page showing its top
+    /// stays at the (new) top.
     func setTopChromeInset(_ inset: CGFloat) {
-        guard abs(contentInset.top - inset) > 0.5 else { return }
-        let wasAtTop = contentOffset.y <= -adjustedContentInset.top + 1
-        contentInset.top = inset
+        guard abs(pageInsets.chrome.top - inset) > 0.5 else { return }
+        pageInsets.chrome.top = inset
+        applyPageInsets(keepingTextStillBy: 0)
+    }
+
+    /// `shift`: how far the top band just grew because the frame moved up by as much; the offset
+    /// follows so the text does not move. A page at its top stays at its top.
+    private func applyPageInsets(keepingTextStillBy shift: CGFloat) {
+        let wasAtTop = contentOffset.y <= -contentInset.top + 1
+        let top = pageInsets.chrome.top + pageInsets.safeArea.top
+        let bottom = pageInsets.chrome.bottom + pageInsets.safeArea.bottom
+        contentInset.top = top
+        contentInset.bottom = bottom
         if wasAtTop {
-            contentOffset = CGPoint(x: contentOffset.x, y: -adjustedContentInset.top)
+            contentOffset = CGPoint(x: contentOffset.x, y: -top)
+        } else if abs(shift) > 0.5 {
+            contentOffset = CGPoint(x: contentOffset.x, y: contentOffset.y - shift)
         }
     }
 }
