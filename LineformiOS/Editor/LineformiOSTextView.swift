@@ -56,6 +56,8 @@ final class LineformTextView: UITextView {
         var scrollOffsetBeforeTypewriterMode: CGPoint?
         var isKeyboardAnimating = false
         var spellCheck: SpellCheckPass?
+        /// The Headings, Links and Lists rotors' items (`TextNavigationRotors`), made when VoiceOver asks.
+        let navigationItems = NavigationItemsCache()
         /// Settings › Check spelling while typing. Off, no pass is scheduled or run.
         var checksSpellingWhileTyping = true
         var spellingUnderlines: CAShapeLayer?
@@ -663,6 +665,14 @@ extension LineformTextView {
             var rotors: [UIAccessibilityCustomRotor] = [misspellingRotor()]
             if !state.aiMarkRanges.isEmpty { rotors.append(markedSentenceRotor()) }
             if isShowingHistoryMode { rotors.append(historyPassageRotor()) }
+            rotors += TextNavigationRotors.rotors(
+                for: self,
+                items: { view in
+                    (view as? LineformTextView)?.state.navigationItems.items(forSource: view.textStorage.string)
+                        ?? MarkdownNavigationItems()
+                },
+                changed: { view in (view as? LineformTextView)?.shownChangedMarks.ranges ?? [] }
+            )
             return rotors
         }
         set {}

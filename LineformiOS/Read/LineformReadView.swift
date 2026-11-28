@@ -104,6 +104,8 @@ final class LineformReadView: UITextView {
         // rendered orange runs, the AI marks inked into this render, and the orange strokes.
         var changeMarks = ReadChangeMarks()
         var renderedChangedRanges = TextMarks()
+        /// The Headings, Links and Lists rotors' items for this render (`TextNavigationRotors`).
+        let navigationItems = NavigationItemsCache()
         var inkedAIMarks = TextMarks()
         var changeMarksView: HighlighterSelectionView?
         /// Become first responder once in a window (Read was chosen before the view was mounted).
@@ -1015,6 +1017,25 @@ final class LineformReadView: UITextView {
 
     /// The pills and checkboxes as custom actions, named as on the Mac. Each range is captured
     /// now and checked again when invoked, so a stale one is a safe no-op.
+    /// Headings, Links, Lists and Changed text over the render on screen (`TextNavigationRotors`).
+    /// The heading-level attributes stay: they give each heading its level when VoiceOver reads it.
+    override var accessibilityCustomRotors: [UIAccessibilityCustomRotor]? {
+        get {
+            (super.accessibilityCustomRotors ?? []) + TextNavigationRotors.rotors(
+                for: self,
+                items: { view in
+                    guard let read = view as? LineformReadView, let source = read.state.renderedText else {
+                        return MarkdownNavigationItems()
+                    }
+                    return read.state.navigationItems.items(forRendered: read.textStorage, source: source)
+                },
+                changed: { view in (view as? LineformReadView)?.state.renderedChangedRanges.ranges ?? [] },
+                start: { view in TextNavigationRotors.visibleTop(of: view) }
+            )
+        }
+        set { super.accessibilityCustomRotors = newValue }
+    }
+
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             let actions = readAccessibilityActions()

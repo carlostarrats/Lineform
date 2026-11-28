@@ -170,6 +170,66 @@ final class PhoneAIHistoryAccessibilityTests: XCTestCase {
         XCTAssertFalse(editor.accessibilityCustomRotors?.contains { $0.name == name } ?? false)
     }
 
+    // MARK: - Headings, Links, Lists and Changed text (small-builds spec §3.2)
+
+    private let navigationText = "# One\n\nSee [the site](https://a.b).\n\n- a\n- b\n\n```\n# not\n```\n\n## Two\n"
+
+    private func navigationRotor(_ type: UIAccessibilityCustomRotor.SystemRotorType, of view: UITextView) throws -> UIAccessibilityCustomRotor {
+        try XCTUnwrap(view.accessibilityCustomRotors?.first { $0.systemRotorType == type }, "\(type.rawValue)")
+    }
+
+    private func substring(_ range: NSRange?, in view: UITextView) -> String? {
+        range.map { (view.textStorage.string as NSString).substring(with: $0) }
+    }
+
+    func testEditorRotorsStepByHeadingLinkAndList() throws {
+        let editor = makeEditor(navigationText)
+        editor.selectedRange = NSRange(location: 0, length: 0)
+        let headings = try navigationRotor(.heading, of: editor)
+        let first = search(headings, in: editor, from: nil, forward: true)
+        XCTAssertEqual(substring(first, in: editor), "# One")
+        XCTAssertEqual(substring(search(headings, in: editor, from: first, forward: true), in: editor), "## Two",
+                       "a heading inside a code fence is not a heading")
+        XCTAssertEqual(substring(search(try navigationRotor(.link, of: editor), in: editor, from: nil, forward: true), in: editor),
+                       "the site")
+        XCTAssertEqual(substring(search(try navigationRotor(.list, of: editor), in: editor, from: nil, forward: true), in: editor),
+                       "- a\n- b")
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 0, length: 0), "the caret stays")
+        XCTAssertEqual(editor.textStorage.string, navigationText, "a rotor never edits")
+    }
+
+    func testEditorRotorsUseFreshRangesAfterAnEdit() throws {
+        let editor = makeEditor(navigationText)
+        let headings = try navigationRotor(.heading, of: editor)
+        _ = search(headings, in: editor, from: nil, forward: true)
+        editor.setDocumentText("Intro\n\n# Moved\n")
+        editor.selectedRange = NSRange(location: 0, length: 0)
+        let fresh = try navigationRotor(.heading, of: editor)
+        XCTAssertEqual(substring(search(fresh, in: editor, from: nil, forward: true), in: editor), "# Moved")
+    }
+
+    func testReadRotorsStepOverTheRender() throws {
+        let view = LineformReadView.make()
+        view.frame = CGRect(x: 0, y: 0, width: 393, height: 700)
+        if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first {
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIViewController()
+            window.rootViewController?.view.addSubview(view)
+            window.isHidden = false
+            self.window = window
+        }
+        view.apply(text: navigationText, profile: .original, documentDirectory: nil)
+        view.layoutIfNeeded()
+        let headings = try navigationRotor(.heading, of: view)
+        let first = search(headings, in: view, from: nil, forward: true)
+        XCTAssertEqual(substring(first, in: view), "One")
+        XCTAssertEqual(substring(search(headings, in: view, from: first, forward: true), in: view), "Two")
+        XCTAssertEqual(substring(search(try navigationRotor(.link, of: view), in: view, from: nil, forward: true), in: view), "the site")
+        XCTAssertNotNil(search(try navigationRotor(.list, of: view), in: view, from: nil, forward: true))
+        XCTAssertFalse(view.accessibilityCustomRotors?.contains { $0.name == TextNavigationRotors.changedTextRotorName } ?? true,
+                       "no Changed text rotor while nothing is orange")
+    }
+
     // MARK: - History: passages without a tap
 
     func testHistoryPassagesReachableWithoutTapping() async throws {
@@ -339,12 +399,12 @@ final class PhoneAIHistoryAccessibilityTests: XCTestCase {
     }
 
     /// Runs `rotor` once from `current` (nil: from the caret), as VoiceOver would.
-    private func search(_ rotor: UIAccessibilityCustomRotor, in editor: LineformTextView,
+    private func search(_ rotor: UIAccessibilityCustomRotor, in editor: UITextView,
                         from current: NSRange?, forward: Bool) -> NSRange? {
         let predicate = UIAccessibilityCustomRotorSearchPredicate()
         predicate.searchDirection = forward ? .next : .previous
         predicate.currentItem = UIAccessibilityCustomRotorItemResult(
-            targetElement: editor, targetRange: current.flatMap { editor.accessibilityTextRange(for: $0) }
+            targetElement: editor, targetRange: current.flatMap { TextNavigationRotors.textRange(for: $0, in: editor) }
         )
         guard let result = rotor.itemSearchBlock(predicate), let range = result.targetRange else { return nil }
         return NSRange(location: editor.offset(from: editor.beginningOfDocument, to: range.start),

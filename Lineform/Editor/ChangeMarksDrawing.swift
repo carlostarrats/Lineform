@@ -55,6 +55,12 @@ extension LineformTextView: ChangeMarksDisplaying {
         historyDisplay == nil && !isAIReviewActive
     }
 
+    /// The orange runs shown now (the Changed text rotor): none in History mode or an AI review.
+    var shownChangedRanges: [NSRange] {
+        guard changeMarksAreShown, let marks = changeMarksStorage, !marks.changed.isEmpty else { return [] }
+        return marks.marks(forTextLength: (string as NSString).length).changed.ranges
+    }
+
     /// The visible characters, without forcing layout of the whole container.
     private var changeMarksVisibleWindow: NSRange? {
         guard let layoutManager, let textContainer else { return nil }
@@ -163,6 +169,7 @@ extension MarkdownPreviewTextView: ChangeMarksDisplaying {
 
     /// A render replaced the storage: its temporary ink went with the old layout.
     func changeMarksRenderDidReplaceText() {
+        navigationItemsCache.invalidate()
         changeMarksState.inkedAI = TextMarks()
         changeMarksState.needsMapping = true
     }

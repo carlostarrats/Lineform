@@ -351,6 +351,18 @@ final class LineformTextView: NSTextView {
         if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
     }
 
+    /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`), over
+    /// the source text. Worked out when VoiceOver asks, cached until the text changes.
+    private(set) lazy var navigationRotors = TextNavigationRotors(view: self, source: .init(
+        items: { view in (view as? LineformTextView)?.navigationItemsCache.items(forSource: view.string) ?? MarkdownNavigationItems() },
+        changed: { view in (view as? LineformTextView)?.shownChangedRanges ?? [] }
+    ))
+    let navigationItemsCache = NavigationItemsCache()
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        super.accessibilityCustomRotors() + navigationRotors.rotors(for: self, showsChanged: !shownChangedRanges.isEmpty)
+    }
+
     /// History mode's commands for VoiceOver, keyboard-only and Switch Control users — the mirror
     /// of its hit-tested click and arrow-key paths. Present only while History mode is on; the
     /// text view's own AX value and label are never touched.

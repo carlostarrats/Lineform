@@ -996,6 +996,26 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         return value.rangeValue
     }
 
+    // MARK: - Rotors
+
+    /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`) over
+    /// the render on screen. Worked out when VoiceOver asks, cached until the next render.
+    private(set) lazy var navigationRotors = TextNavigationRotors(view: self, source: .init(
+        items: { view in
+            guard let preview = view as? MarkdownPreviewTextView, let source = preview.renderedSourceText,
+                  let rendered = preview.textStorage else { return MarkdownNavigationItems() }
+            return preview.navigationItemsCache.items(forRendered: rendered, source: source)
+        },
+        changed: { view in (view as? MarkdownPreviewTextView)?.changeMarksState.renderedChanged.ranges ?? [] },
+        start: { view in view.window == nil ? 0 : TextNavigationRotors.visibleTop(of: view) }
+    ))
+    let navigationItemsCache = NavigationItemsCache()
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        super.accessibilityCustomRotors()
+            + navigationRotors.rotors(for: self, showsChanged: !changeMarksState.renderedChanged.isEmpty)
+    }
+
     // MARK: - Accessibility for overlay pills + checkboxes
     //
     // The copy pill, Reconnect pill, and rendered task checkboxes are drawn as overlay geometry and

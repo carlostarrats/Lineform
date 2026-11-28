@@ -138,3 +138,36 @@ public struct MarkdownNavigationItems: Equatable, Sendable {
         return forward ? sorted.first { $0.location >= caret } : sorted.last { $0.location < caret }
     }
 }
+
+/// The last items worked out, and the text they came from. A different text (or render) makes
+/// them again; the same one returns them as they are. Used on the main thread only.
+public final class NavigationItemsCache {
+    public init() {}
+
+    private var text: String?
+    private var renderedLength = -1
+    private var items = MarkdownNavigationItems()
+
+    /// Write: the items of the editor's source text.
+    public func items(forSource text: String) -> MarkdownNavigationItems {
+        if let cached = self.text, renderedLength == -1, cached.utf16.elementsEqual(text.utf16) { return items }
+        items = MarkdownNavigationItems(text: text)
+        self.text = text
+        renderedLength = -1
+        return items
+    }
+
+    /// Read: the items of a render of `source`. Invalidate on every new render (`invalidate()`).
+    public func items(forRendered rendered: NSAttributedString, source: String) -> MarkdownNavigationItems {
+        if let cached = text, renderedLength == rendered.length, cached.utf16.elementsEqual(source.utf16) { return items }
+        items = MarkdownNavigationItems(rendered: rendered, source: source)
+        text = source
+        renderedLength = rendered.length
+        return items
+    }
+
+    public func invalidate() {
+        text = nil
+        renderedLength = -1
+    }
+}
