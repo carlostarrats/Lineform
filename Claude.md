@@ -485,6 +485,10 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   Automatic Dark Mode applies the Mac's Quiet mapping from the trait collection's
   `userInterfaceStyle`. Every menu ink is measured (`WordMenuTests.testPaletteContrast`). Details:
   `docs/architecture/iphone-app.md`, "The word menu".
+- **Scan** (iPhone only). Where the document camera works, every Files + is a Document / Scan
+  pop-up; Scan reads the pages on the phone (Vision `RecognizeDocumentsRequest`), never writes a
+  photo, and saves one basic Markdown note in that folder through the New Note path, opened in
+  Read. Details: `docs/architecture/iphone-app.md`, "Scan (the + pop-up)".
 - **Export, print, share, read aloud.** Same content as the Mac (`ExportContent`); `PhonePageLayout`
   paginates, and a line taller than the page never ends pagination or drops content (pictures are
   scaled to the page; any other tall line gets its own scaled page). UIKit calls

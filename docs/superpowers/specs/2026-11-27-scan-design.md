@@ -332,3 +332,40 @@ review of the camera step needs a device.
 5. While pages are read: "Reading 3 pages…" in that same place, with Cancel for long scans.
 6. Joining pages: a paragraph continues across a page break when the page's last line has no
    ending punctuation; otherwise the next page starts a new paragraph.
+7. **API (Build 5, 2026-11-27).** Checked against the SDK in Xcode 27.2 (iOS 27.2 SDK; the API is
+   marked iOS 26.0, the deployment target) and run on a rendered test page:
+   `RecognizeDocumentsRequest` gives the page's title, its paragraphs in reading order (each with
+   its lines and their boxes) and its lists (marker type, marker string, item text). It does NOT
+   mark headings, and list items also appear among the paragraphs. So the recognizer uses it, and
+   `ScanLayout` still does the grouping: Vision's title, headings by letter size, list items by
+   Vision's marker or the line's own glyph or number, paragraphs. `RecognizeTextRequest` is not
+   needed.
+8. **Heading size is measured as width per character, not line height.** On the test page the
+   line box height of body lines ranged 0.012–0.019 (it follows ascenders and descenders) while a
+   40 pt heading's was 0.019–0.021; width per character separated them cleanly (≈0.010 body,
+   ≈0.016 heading, ≈0.023 title). A CJK character counts as two. Thresholds (title 1.35×, heading
+   1.2× the body's char-weighted median) are starting values for tuning on real pages.
+9. **Escapes:** only `\ * _ ` ~` and a `[` that has a `]` after it on the line. Measured through
+   the renderer: `\$` shows its backslash in Read and "$5 and $10" is not math there, so `$` is
+   left alone; `\[a\]` and `\(x\)` read as math, so `]`, `(` and `)` are left alone (an
+   escaped `[` already stops every link and image); a lone `[` is never escaped, because a line
+   `\[` opens a math block. `!` is left alone.
+10. **A first paragraph that starts with `---`** becomes the `# ` title line, so the note never
+    opens front matter.
+11. **Markers that are neither a glyph nor a plain number** ("a.", "(2)", "1.2") make a `- ` item
+    that keeps the marker at the start of its text, so no character is lost. Numbers keep their
+    delimiter (`3.` or `12)`).
+12. **Korean joins with no space**, as the spec says (CJK rule), even though Korean prose spaces
+    its words; revisit if Carlos's device test shows run-together Korean words.
+13. **Camera off is a system alert** (the approved line, Settings and Cancel), not the page's
+    notice: Scan is tapped inside Files, where the page's notice is hidden under the menu.
+14. **If both the open document and the side write fail,** the scanned text is held in memory
+    (`ScanFlow.heldNote`) and written into the chosen folder as soon as a save succeeds again or
+    the app becomes active. It is lost only if iOS ends the app first.
+15. **The camera's error callback** is treated like Cancel: nothing is read, created or shown.
+16. **"Reading N pages…" sits in the notice's place with a Cancel button** (the plain notice with a
+    trailing button, 44 pt target); the plain notices ("Scanned…", "No text found…") are the
+    existing `openNotice` (4 s, 15 s under VoiceOver, announced).
+17. **Debug-only preview:** launching a Debug build with `-LineformScanPreview` shows the pop-up in
+    the Simulator and feeds the mockup's two pages through layout, builder, save, Read and the
+    notice. It is compiled out of Release.

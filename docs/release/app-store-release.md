@@ -380,6 +380,10 @@ The answer stays **Data Not Collected**, for the Mac's reasons in §5, which hol
 - The iPhone build has no announcements request and no Check for Updates today (Settings keeps the
   In-app notifications choice only). If either is added, it must be the Mac's request (no body,
   query identifier or cookie; announcements gated by the switch) and this section updated.
+- Scan (Build 5) does not change it: the camera photos are read on the iPhone with Vision and
+  released; they are never written, uploaded or kept, and only the recognized text is saved, as a
+  Markdown file in the writer's chosen folder. The iPhone Info.plist carries
+  `NSCameraUsageDescription` (six languages, `LineformiOS/InfoPlist.xcstrings`); the Mac has none.
 - The App Privacy answer is per app, not per platform: the one answer covers both.
 
 ### vi. App Store metadata draft (iPhone)
@@ -432,7 +436,12 @@ own AI provider (Menu ▸ Settings ▸ Connect Your AI…) with their own API ke
 Keychain. The Connect button states which company will receive the text. Nothing is sent on
 connect. Afterwards, only the prose of a selection the user chooses an AI action for (or the whole
 document, when the user chooses Ask AI for it) is sent, directly from the iPhone to that provider;
-the developer operates no server and receives nothing."
+the developer operates no server and receives nothing. Files ▸ + ▸ Scan opens Apple's document
+camera (VisionKit). The text is recognized on the device with Vision. The photos are not stored or
+sent anywhere; only the recognized text is saved, as a Markdown file in the folder the user chose.
+Save fingerprints (a short hash of each saved version, never the text) sync through the user's own
+iCloud key-value store so their devices recognise each other's saves; the developer cannot read
+them."
 
 Before submitting, check every claim above against the build being submitted
 (`docs/architecture/iphone-app.md`).

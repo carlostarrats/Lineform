@@ -421,18 +421,18 @@ new `LineformiOS/Scan/DocumentCamera.swift`, `ScanTextRecognizer.swift`, `ScanFl
 `LineformiOS/InfoPlist.xcstrings`; `docs/release/app-store-release.md`, `Privacy.md`.
 
 **Tasks:**
-- [ ] 5.1 **API check first:** confirm `RecognizeDocumentsRequest` on the iOS 26 SDK gives titles,
+- [x] 5.1 **API check first:** confirm `RecognizeDocumentsRequest` on the iOS 26 SDK gives titles,
   paragraphs and lists; otherwise `RecognizeTextRequest` + `ScanLayout` does the grouping.
-- [ ] 5.2 `ScanLayout` and `ScanMarkdownBuilder` (pure): title, `##` headings, lists, joined
+- [x] 5.2 `ScanLayout` and `ScanMarkdownBuilder` (pure): title, `##` headings, lists, joined
   paragraphs (CJK no-space rule, hyphen kept), page continuation rule, escaping, never starts with
   `---`, no metadata.
-- [ ] 5.3 + pop-up: SwiftUI `Menu` with Document (`doc`) and Scan (`doc.viewfinder`) on every
+- [x] 5.3 + pop-up: SwiftUI `Menu` with Document (`doc`) and Scan (`doc.viewfinder`) on every
   root and folder +; plain + when the camera is unsupported.
-- [ ] 5.4 `ScanFlow`: camera authorization check, VisionKit camera, pages read one at a time off
+- [x] 5.4 `ScanFlow`: camera authorization check, VisionKit camera, pages read one at a time off
   main inside a background-task assertion, photos released and never written, "Reading N pages…"
   with Cancel, save through `newDocument(in:)` + `edit` + `flush`, `SaveFingerprint` on the
   write, switch to Read, "Scanned N pages into “Title”" notice; no-text and camera-off notices.
-- [ ] 5.5 `NSCameraUsageDescription` in `Info.plist` with `LineformiOS/InfoPlist.xcstrings` (new,
+- [x] 5.5 `NSCameraUsageDescription` in `Info.plist` with `LineformiOS/InfoPlist.xcstrings` (new,
   six languages; check the target's build settings pick it up); review note and privacy line.
 
 **Tests while building:** `ScanLayoutTests`, `ScanMarkdownBuilderTests` (escapes round-trip

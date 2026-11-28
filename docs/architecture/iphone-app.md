@@ -1255,6 +1255,28 @@ a file, its first save creates it in that folder (named from its first line, nev
 instead of the save folder; a pasted image goes there too. The next New Document or open clears it.
 Scene restoration keeps working: a path outside the save folder is stored absolute.
 
+### Scan (the + pop-up)
+
+Where Apple's document camera works (`VNDocumentCameraViewController.isSupported`), every Files +
+(a root's round +, workspace roots included, and a folder's New Document pill) is a SwiftUI `Menu`
+(`NewDocumentChoices`, system glass, `.menuOrder(.fixed)`): Document (what + did before) and Scan.
+Elsewhere (the Simulator) the + makes a document at once. `ScanFlow` (`LineformiOS/Scan/`, owned by
+`DocumentScreen`, handed to Files through the `scanFlow` environment value) checks camera access
+(denied or restricted: an alert with the approved line and Settings), shows `DocumentCamera`
+(VisionKit) full screen over the menu, and on Save closes the menu to the page, where "Reading N
+pages…" shows with Cancel (`QuietNotice` with an action). Pages are read one at a time off main
+(`VisionScanTextRecognizer`: `RecognizeDocumentsRequest`, language detection plus the preferred
+languages as hints) inside a background-task assertion; each photo exists only inside its page's
+task and nothing is written but the note. The package's `ScanLayout` (title, headings by letter
+size, list items, paragraphs) and `ScanMarkdownBuilder` (joins, page continuation, escapes, never
+`---` first) make the note; it is saved like New Lineform Note (`newDocument(in:)`, `edit`,
+`flush`; the create records its fingerprint in `coordinatedWrite`), the screen switches to Read,
+and "Scanned N pages into “Title”" shows (`OpenDocument.showNotice`). If the open document cannot
+be put away, `saveNewNoteBeside(_:in:)` writes the note into the chosen folder; if that fails too
+the text is held in `ScanFlow.heldNote` and written once a save succeeds or the app becomes active.
+Cancel, a system end and an empty scan create nothing. Debug only: `-LineformScanPreview` shows the
+pop-up in the Simulator and feeds the mockup's two pages through everything after the camera.
+
 ### Editor commands
 
 Pages act on the editor only through `EditorCommands`, implemented over the live editor
