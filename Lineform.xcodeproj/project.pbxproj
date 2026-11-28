@@ -320,6 +320,10 @@
 		1F0000E1000000000000000E /* PhoneStylingSelectionAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E1000000000000000D /* PhoneStylingSelectionAccessibilityTests.swift */; };
 		1F0000E10000000000000010 /* PhoneAIHistoryAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E1000000000000000F /* PhoneAIHistoryAccessibilityTests.swift */; };
 		1F0000E20000000000000004 /* PhoneAccessibilityAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E20000000000000001 /* PhoneAccessibilityAuditUITests.swift */; };
+		5DE600000000000000000011 /* OrientationGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000001 /* OrientationGate.swift */; };
+		5DE600000000000000000012 /* SlidesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000002 /* SlidesView.swift */; };
+		5DE600000000000000000013 /* OrientationGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000003 /* OrientationGateTests.swift */; };
+		5DE600000000000000000014 /* SlidesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000004 /* SlidesTests.swift */; };
 /* End PBXBuildFile section */
 
  /* Begin PBXContainerItemProxy section */
@@ -664,6 +668,10 @@
 		1F0000E1000000000000000B /* PhoneMenuAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneMenuAccessibilityTests.swift; sourceTree = "<group>"; };
 		1F0000E1000000000000000D /* PhoneStylingSelectionAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneStylingSelectionAccessibilityTests.swift; sourceTree = "<group>"; };
 		1F0000E1000000000000000F /* PhoneAIHistoryAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAIHistoryAccessibilityTests.swift; sourceTree = "<group>"; };
+		5DE600000000000000000001 /* OrientationGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationGate.swift; sourceTree = "<group>"; };
+		5DE600000000000000000002 /* SlidesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidesView.swift; sourceTree = "<group>"; };
+		5DE600000000000000000003 /* OrientationGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationGateTests.swift; sourceTree = "<group>"; };
+		5DE600000000000000000004 /* SlidesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 		1F0000400000000000000092 /* PhonePDFExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePDFExportTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000093 /* PhoneRasterInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRasterInk.swift; sourceTree = "<group>"; };
@@ -734,6 +742,14 @@
  /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5DE600000000000000000009 /* Slides */ = {
+			isa = PBXGroup;
+			children = (
+				5DE600000000000000000002 /* SlidesView.swift */,
+			);
+			path = Slides;
+			sourceTree = "<group>";
+		};
 		5CA000000000000000000006 /* Scan */ = {
 			isa = PBXGroup;
 			children = (
@@ -1059,6 +1075,7 @@
 				1F0000C20000000000000002 /* Selection */,
 				1F0001C20000000000000001 /* Integration */,
 				5CA000000000000000000006 /* Scan */,
+				5DE600000000000000000009 /* Slides */,
 				5CA000000000000000000004 /* InfoPlist.xcstrings */,
 			);
 			path = LineformiOS;
@@ -1092,6 +1109,8 @@
 				1F0000400000000000000012 /* OpenDocumentTests.swift */,
 				B4C466A84FAE6BCD55A6AA78 /* PhoneChangeMarksTests.swift */,
 				5CA000000000000000000005 /* ScanFlowTests.swift */,
+				5DE600000000000000000004 /* SlidesTests.swift */,
+				5DE600000000000000000003 /* OrientationGateTests.swift */,
 				1F0000C00000000000000003 /* HistoryControllerTests.swift */,
 				1F0000C00000000000000004 /* HistoryEditReportingTests.swift */,
 				1F0000C00000000000000007 /* HistoryModeTests.swift */,
@@ -1199,6 +1218,7 @@
 				2B5D00000000000000000004 /* HeadingFlash.swift */,
 				1F0000400000000000000029 /* ModePositionKeeper.swift */,
 				1F0000E10000000000000001 /* PhoneInk.swift */,
+				5DE600000000000000000001 /* OrientationGate.swift */,
 			);
 			path = Chrome;
 			sourceTree = "<group>";
@@ -1789,6 +1809,7 @@
 				1F0000410000000000000029 /* ModePositionKeeper.swift in Sources */,
 				1F0000410000000000000070 /* AboutSection.swift in Sources */,
 				1F0000E10000000000000002 /* PhoneInk.swift in Sources */,
+				5DE600000000000000000011 /* OrientationGate.swift in Sources */,
 				1F0000410000000000000071 /* StylingSheet.swift in Sources */,
 				1F0000410000000000000073 /* StylingPresetCard.swift in Sources */,
 				1F0000410000000000000074 /* StylingRows.swift in Sources */,
@@ -1799,6 +1820,7 @@
 				5CA000000000000000000101 /* DocumentCamera.swift in Sources */,
 				5CA000000000000000000102 /* ScanTextRecognizer.swift in Sources */,
 				5CA000000000000000000103 /* ScanFlow.swift in Sources */,
+				5DE600000000000000000012 /* SlidesView.swift in Sources */,
 				B4C54B5B2B1276AA96A41475 /* PhoneChangeMarks.swift in Sources */,
 				1F0000C10000000000000001 /* PhoneHistoryController.swift in Sources */,
 				1F0000C10000000000000002 /* LineformiOSTextView+History.swift in Sources */,
@@ -1885,6 +1907,8 @@
 				1F000041000000000000000C /* DocumentLaunchTests.swift in Sources */,
 				1F0000410000000000000012 /* OpenDocumentTests.swift in Sources */,
 				5CA000000000000000000105 /* ScanFlowTests.swift in Sources */,
+				5DE600000000000000000014 /* SlidesTests.swift in Sources */,
+				5DE600000000000000000013 /* OrientationGateTests.swift in Sources */,
 				B4C566A84FAE6BCD55A6AA78 /* PhoneChangeMarksTests.swift in Sources */,
 				1F0000C10000000000000003 /* HistoryControllerTests.swift in Sources */,
 				1F0000C10000000000000004 /* HistoryEditReportingTests.swift in Sources */,

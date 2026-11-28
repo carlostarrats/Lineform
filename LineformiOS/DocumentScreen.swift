@@ -107,6 +107,10 @@ struct DocumentScreen: View {
     @State private var pageFileActions = FilesItemActions()
     /// Files' + ▸ Scan: the camera, the reading and the new note (iPhone only).
     @State private var scanFlow: ScanFlow
+    /// ⋯ ▸ Present: the slides over the whole screen, while they show.
+    @State private var slides: SlidesPresentation?
+    /// The background check of whether the text has slides, after it settles (`SlidesAvailability`).
+    @State private var slidesCheck: Task<Void, Never>?
 
     /// The quiet notice over the bottom of the page, if any: a failed save, else an image that
     /// could not be written beside the document, else a Check for Updates result whose alert
@@ -213,8 +217,11 @@ struct DocumentScreen: View {
         commands.removeExports()
         SaveAsStaging.removeAll()
         let selection = self.selection
+        let endSlides = { slides = nil }
         document.onDocumentSwap = { [weak commands, weak selection] in
             commands?.documentWillChange()
+            // The note closes: so does its presentation.
+            endSlides()
             // The AI conversation belongs to the document being replaced.
             selection?.documentWillSwap()
         }
@@ -453,6 +460,21 @@ struct DocumentScreen: View {
             }
             guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
             document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
+        }
+        .fullScreenCover(isPresented: Binding(get: { slides != nil }, set: { if !$0 { slides = nil } })) {
+            if let slides {
+                SlidesView(presentation: slides, profile: profile, documentDirectory: document.documentDirectory) {
+                    self.slides = nil
+                }
+            }
+        }
+        .onChange(of: document.text, initial: true) { _, text in
+            // A reload while presenting (becoming active): split again, same slide, clamped.
+            slides?.update(text: text)
+            scheduleSlidesCheck()
+        }
+        .onChange(of: orientationContext, initial: true) { _, context in
+            OrientationGate.shared.update(context)
         }
         .fullScreenCover(isPresented: $scanFlow.isShowingCamera) {
             DocumentCamera { scanFlow.cameraFinished($0) }
@@ -714,6 +736,7 @@ struct DocumentScreen: View {
                 closeWordMenu { isShowingStyling = true }
             },
             onReadAloud: { readAloudFromMenu() },
+            onPresent: { presentFromMenu() },
             onShowHistoryPassage: { id in showHistoryFromMenu(passage: id) },
             onAskAI: {
                 closeWordMenu()
@@ -741,6 +764,43 @@ struct DocumentScreen: View {
             guard let exportCommands, exportCommands.speechState == .idle else { return }
             ExportRows.perform(.start, commands: exportCommands, selection: positionKeeper.editor?.selectedRange, mode: displayMode)
         }
+    }
+
+    /// Present: the menu closes, then the slides cover the screen from the slide the writer is
+    /// reading (the top of Read; the top visible line of the editor in Write and Preview).
+    private func presentFromMenu() {
+        closeWordMenu {
+            let location = positionKeeper.topSourceLocation(in: displayMode) ?? 0
+            let presentation = SlidesPresentation(text: document.text, startingAt: location)
+            guard presentation.count >= 2 else { return }
+            positionKeeper.editor?.resignFirstResponder()
+            slides = presentation
+        }
+    }
+
+    /// Whether the settled text has slides, worked out in the background so the menu's open path
+    /// only reads the answer.
+    private func scheduleSlidesCheck() {
+        slidesCheck?.cancel()
+        let text = document.text
+        slidesCheck = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await SlidesAvailability.check(text)
+        }
+    }
+
+    /// What the orientation gate needs to know (`OrientationGate.mask(for:)`).
+    private var orientationContext: OrientationGate.Context {
+        OrientationGate.Context(
+            displayMode: displayMode,
+            isShowingSlides: slides != nil,
+            isShowingMenu: isShowingMenu,
+            isShowingStyling: isShowingStyling,
+            isShowingFirstRun: presentsFirstRun,
+            isShowingOtherSheet: presentedAnnouncement != nil || isPickingReconnectImage
+                || scanFlow.isShowingCamera || document.failedOpenURL != nil
+        )
     }
 
     /// The word menu's History (D10): the menu closes, Write comes up, and History mode opens on

@@ -29,21 +29,24 @@ final class WordMenuTests: XCTestCase {
 
     func testWordsInSpecOrder() throws {
         XCTAssertEqual(WordMenuItem.allCases, [
-            .files, .outline, .basics, .themes, .settings, .exportPrint, .readAloud, .history, .connectAI, .about,
+            .files, .outline, .basics, .themes, .settings, .exportPrint, .readAloud, .present, .history, .connectAI, .about,
         ])
         XCTAssertEqual(WordMenuItem.allCases.map(\.style), [
-            .large, .large, .large, .largeGrey, .largeGrey, .small, .small, .small, .small, .small,
+            .large, .large, .large, .largeGrey, .largeGrey, .small, .small, .small, .small, .small, .small,
         ])
         // pinned-en: the Mac's strings where they match, under the test plan's English.
         if interfaceLanguage == "en" {
             XCTAssertEqual(WordMenuItem.allCases.map(\.title), [
                 "Files", "Outline", "Markdown Basics", "Themes", "Settings",
-                "Export & Print", "Read Aloud", "History", "Connect Your AI", "About Lineform",
+                "Export & Print", "Read Aloud", "Present", "History", "Connect Your AI", "About Lineform",
             ])
         }
         // History is listed only while the document has history.
         XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.history))
         XCTAssertTrue(WordMenuItem.visible(hasHistory: true).contains(.history))
+        // Present is listed only for a note with two or more slides.
+        XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.present))
+        XCTAssertTrue(WordMenuItem.visible(hasHistory: false, hasSlides: true).contains(.present))
         // Themes and Read Aloud leave the menu; every other word opens a page.
         XCTAssertEqual(WordMenuItem.themes.destination, .themesSheet)
         XCTAssertEqual(WordMenuItem.readAloud.destination, .readAloud)

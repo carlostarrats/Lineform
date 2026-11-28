@@ -38,6 +38,8 @@ struct WordMenu: View {
     var onThemes: () -> Void
     /// Read Aloud: the screen closes the menu and starts reading.
     var onReadAloud: () -> Void
+    /// Present: the screen closes the menu and shows the slides.
+    var onPresent: () -> Void = {}
     /// History: the screen closes the menu and enters History mode on the passage.
     var onShowHistoryPassage: (UUID) -> Void
     /// Connect Your AI ▸ Ask AI… for the whole document (after the menu closes).
@@ -69,6 +71,8 @@ struct WordMenu: View {
     @State private var fileActions = FilesItemActions()
     /// Bumped when a background count lands, so the status line shows it.
     @State private var countsGeneration = 0
+    /// Bumped when a background slide check lands, so Present shows.
+    @State private var slidesGeneration = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var palette: WordMenuPalette { WordMenuPalette.forTheme(Theme.theme(for: profile)) }
@@ -369,7 +373,10 @@ struct WordMenu: View {
     }
 
     private var words: some View {
-        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true)
+        _ = slidesGeneration
+        let text = document.text
+        let hasSlides = SlidesAvailability.cached(for: text)
+        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: hasSlides == true)
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(items.filter { $0.style != .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
@@ -379,6 +386,12 @@ struct WordMenu: View {
                 WordMenuWordButton(item: item) { choose(item) }
             }
         }
+        // Not known yet (the screen's check had not run for this text): off the open path.
+        .task(id: hasSlides == nil) {
+            guard hasSlides == nil else { return }
+            await SlidesAvailability.check(text)
+            slidesGeneration += 1
+        }
     }
 
     private func choose(_ item: WordMenuItem) {
@@ -386,6 +399,7 @@ struct WordMenu: View {
         case .page(let page): open(page)
         case .themesSheet: onThemes()
         case .readAloud: onReadAloud()
+        case .present: onPresent()
         }
     }
 

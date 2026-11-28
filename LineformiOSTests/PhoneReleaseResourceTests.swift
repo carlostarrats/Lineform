@@ -52,6 +52,17 @@ final class PhoneReleaseResourceTests: XCTestCase {
     /// only. If ATS ever needs loosening for that, the ONLY permitted key is
     /// `NSAllowsLocalNetworking`; arbitrary loads (in any form) would let every remote http
     /// address through and are a review flag.
+    /// The largest set the app ever uses: Read and slides turn sideways (`OrientationGate`
+    /// decides the live set). Never upside down.
+    func testInfoPlistListsPortraitAndBothLandscapes() throws {
+        let orientations = try XCTUnwrap(try info["UISupportedInterfaceOrientations"] as? [String])
+        XCTAssertEqual(Set(orientations), [
+            "UIInterfaceOrientationPortrait",
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight",
+        ])
+    }
+
     func testATSAllowsAtMostLocalNetworking() throws {
         let info = try info
         guard let ats = info["NSAppTransportSecurity"] else { return }

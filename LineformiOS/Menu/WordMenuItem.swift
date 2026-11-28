@@ -12,6 +12,8 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
     case settings
     case exportPrint
     case readAloud
+    /// Only for a note with two or more slides (`visible(hasHistory:hasSlides:)`).
+    case present
     /// Only while the document has history (`visible(hasHistory:)`).
     case history
     case connectAI
@@ -31,19 +33,22 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case themesSheet
         /// The menu closes and reading aloud starts (its pill shows on the page).
         case readAloud
+        /// The menu closes and the slides cover the screen.
+        case present
     }
 
     var id: Self { self }
 
-    static func visible(hasHistory: Bool) -> [WordMenuItem] {
-        allCases.filter { $0 != .history || hasHistory }
+    /// `hasSlides` is the cached answer (`SlidesAvailability`), never worked out on the open path.
+    static func visible(hasHistory: Bool, hasSlides: Bool = false) -> [WordMenuItem] {
+        allCases.filter { ($0 != .history || hasHistory) && ($0 != .present || hasSlides) }
     }
 
     var style: Style {
         switch self {
         case .files, .outline, .basics: .large
         case .themes, .settings: .largeGrey
-        case .exportPrint, .readAloud, .history, .connectAI, .about: .small
+        case .exportPrint, .readAloud, .present, .history, .connectAI, .about: .small
         }
     }
 
@@ -56,6 +61,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .settings: .page(.settings)
         case .exportPrint: .page(.exportPrint)
         case .readAloud: .readAloud
+        case .present: .present
         case .history: .page(.history)
         case .connectAI: .page(.connectAI)
         case .about: .page(.about)
@@ -72,6 +78,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .settings: String(localized: "Settings")
         case .exportPrint: String(localized: "Export & Print")
         case .readAloud: String(localized: "Read Aloud")
+        case .present: String(localized: "Present")
         case .history: String(localized: "History")
         case .connectAI: String(localized: "Connect Your AI")
         case .about: String(localized: "About Lineform")
@@ -84,6 +91,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .page: nil
         case .themesSheet: String(localized: "Closes the menu and opens the reading themes.")
         case .readAloud: String(localized: "Closes the menu and reads the document aloud.")
+        case .present: String(localized: "Closes the menu and shows the note as slides.")
         }
     }
 }

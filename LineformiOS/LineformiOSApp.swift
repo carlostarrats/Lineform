@@ -4,6 +4,9 @@ import SwiftUI
 /// Lineform on iPhone: one window holding one full-screen document.
 @main
 struct LineformiOSApp: App {
+    /// Only for the orientation question: iOS asks the delegate, which answers with
+    /// `OrientationGate`'s mask (Read and slides may turn; everything else stays upright).
+    @UIApplicationDelegateAdaptor(LineformiOSAppDelegate.self) private var appDelegate
     /// The app has a single scene, so the open document lives here, where "Open in Lineform"
     /// from the Files app (`onOpenURL`) can reach it.
     @State private var document = OpenDocument.live()
