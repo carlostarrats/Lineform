@@ -324,6 +324,10 @@
 		5DE600000000000000000012 /* SlidesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000002 /* SlidesView.swift */; };
 		5DE600000000000000000013 /* OrientationGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000003 /* OrientationGateTests.swift */; };
 		5DE600000000000000000014 /* SlidesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000004 /* SlidesTests.swift */; };
+		5DE600000000000000000111 /* PresentationWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000101 /* PresentationWindowController.swift */; };
+		5DE600000000000000000112 /* PresentationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000102 /* PresentationView.swift */; };
+		5DE600000000000000000113 /* SlideOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000103 /* SlideOverviewView.swift */; };
+		5DE600000000000000000114 /* PresentationHostedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000104 /* PresentationHostedTests.swift */; };
 /* End PBXBuildFile section */
 
  /* Begin PBXContainerItemProxy section */
@@ -672,6 +676,10 @@
 		5DE600000000000000000002 /* SlidesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidesView.swift; sourceTree = "<group>"; };
 		5DE600000000000000000003 /* OrientationGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrientationGateTests.swift; sourceTree = "<group>"; };
 		5DE600000000000000000004 /* SlidesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlidesTests.swift; sourceTree = "<group>"; };
+		5DE600000000000000000101 /* PresentationWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationWindowController.swift; sourceTree = "<group>"; };
+		5DE600000000000000000102 /* PresentationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationView.swift; sourceTree = "<group>"; };
+		5DE600000000000000000103 /* SlideOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideOverviewView.swift; sourceTree = "<group>"; };
+		5DE600000000000000000104 /* PresentationHostedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresentationHostedTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 		1F0000400000000000000092 /* PhonePDFExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePDFExportTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000093 /* PhoneRasterInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRasterInk.swift; sourceTree = "<group>"; };
@@ -742,6 +750,16 @@
  /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5DE600000000000000000109 /* Presentation */ = {
+			isa = PBXGroup;
+			children = (
+				5DE600000000000000000101 /* PresentationWindowController.swift */,
+				5DE600000000000000000102 /* PresentationView.swift */,
+				5DE600000000000000000103 /* SlideOverviewView.swift */,
+			);
+			path = Presentation;
+			sourceTree = "<group>";
+		};
 		5DE600000000000000000009 /* Slides */ = {
 			isa = PBXGroup;
 			children = (
@@ -807,6 +825,7 @@
 				1F0000070000000000000013 /* Editor */,
 				1F0000070000000000000014 /* ReadingExperience */,
 				1F0000070000000000000015 /* Preview */,
+				5DE600000000000000000109 /* Presentation */,
 				1F0000070000000000000016 /* Outline */,
 				1F0000070000000000000018 /* Resources */,
 				1F0000020000000000000003 /* Info.plist */,
@@ -1007,6 +1026,7 @@
 				1F0000020000000000000213 /* DocumentReloadControllerTests.swift */,
 				B4C440E9402E1DCA86734A42 /* ChangeMarksTests.swift */,
 				1F0000020000000000000214 /* LiveReloadScrollTests.swift */,
+				5DE600000000000000000104 /* PresentationHostedTests.swift */,
 				1F0000020000000000000232 /* MermaidRenderingTests.swift */,
 				1F00000200000000000002B2 /* MathRenderingTests.swift */,
 				1F00000200000000000002B3 /* DiagramCardAndCacheTests.swift */,
@@ -1641,6 +1661,9 @@
 				1F00003A0000000000000007 /* MarkdownSyntaxTokens.swift in Sources */,
 				1F0000010000000000000036 /* AppCommands.swift in Sources */,
 				1F00000100000000000004B1 /* MainMenuIconDecorator.swift in Sources */,
+				5DE600000000000000000113 /* SlideOverviewView.swift in Sources */,
+				5DE600000000000000000112 /* PresentationView.swift in Sources */,
+				5DE600000000000000000111 /* PresentationWindowController.swift in Sources */,
 				1F0000320000000000000001 /* SystemMenuItemTitles.swift in Sources */,
 				1F00000100000000000007A6 /* AppUpdateCommand.swift in Sources */,
 				1F00000100000000000004C7 /* AnnouncementStore.swift in Sources */,
@@ -1749,6 +1772,7 @@
 				1F0000010000000000000213 /* DocumentReloadControllerTests.swift in Sources */,
 				B4C540E9402E1DCA86734A42 /* ChangeMarksTests.swift in Sources */,
 				1F0000010000000000000214 /* LiveReloadScrollTests.swift in Sources */,
+				5DE600000000000000000114 /* PresentationHostedTests.swift in Sources */,
 				1F0000010000000000000232 /* MermaidRenderingTests.swift in Sources */,
 				1F00000100000000000002B2 /* MathRenderingTests.swift in Sources */,
 				1F00000100000000000002B3 /* DiagramCardAndCacheTests.swift in Sources */,

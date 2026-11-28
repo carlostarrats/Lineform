@@ -499,6 +499,7 @@ enum MainMenuIconDecorator {
         "reading experience": "slider.horizontal.3",
         // The sidebar History tab's own glyph.
         "history": "clock.arrow.circlepath",
+        "present": "play.rectangle",
         "show toolbar": "menubar.rectangle",
         "hide toolbar": "menubar.rectangle",
         "customize toolbar": "wrench.adjustable",

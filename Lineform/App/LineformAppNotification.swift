@@ -30,6 +30,7 @@ enum LineformAppNotification {
     case pauseResumeSpeech
     case stopSpeech
     case showHistory
+    case present
     case askAI
 
     var name: Notification.Name {
@@ -90,6 +91,8 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.stopSpeech")
         case .showHistory:
             return Notification.Name("Lineform.showHistory")
+        case .present:
+            return Notification.Name("Lineform.present")
         case .askAI:
             return Notification.Name("Lineform.askAI")
         }

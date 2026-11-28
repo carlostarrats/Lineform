@@ -19,7 +19,8 @@
         "DocumentExportPDFHostedTests",
         "EditorDrawerMotionHostedTests",
         "ExportParityRecordHostedTests",
-        "LiveReloadScrollTests"
+        "LiveReloadScrollTests",
+        "PresentationHostedTests"
       ],
       "target" : {
         "containerPath" : "container:Lineform.xcodeproj",

@@ -63,6 +63,8 @@ struct EditorContainerView: View {
     @State private var requestedReplacement: MarkdownEdit?
     @FocusState private var isReplaceFocused: Bool
     @State private var documentStatistics = DocumentStatistics(text: "")
+    /// The note has two or more slides (View ▸ Present), worked out with the other derived state.
+    @State private var noteHasSlides = false
     @State private var windowNumber: Int?
     @State private var currentFileURL: URL?
     @StateObject private var reloadController = DocumentReloadController()
@@ -531,6 +533,13 @@ struct EditorContainerView: View {
             toggleHistory: toggleHistoryFromMenu,
             showHistory: { id in showHistory(focusing: id) }
         ))
+        .modifier(PresentMenuHandlers(
+            windowNumber: windowNumber,
+            noteHasSlides: noteHasSlides,
+            isKeyWindow: { activeWindow?.isKeyWindow == true },
+            present: presentSlides,
+            endPresentation: endPresentationOfThisWindow
+        ))
         .modifier(AIActionModeHandlers(aiController: aiController, displayMode: $displayMode))
         .modifier(AskAIMenuHandlers(
             windowNumber: windowNumber,
@@ -718,6 +727,7 @@ struct EditorContainerView: View {
             LineformDisplayModeMenuState.shared.setDisplayMode(displayMode)
             documentStatistics = DocumentStatistics(text: document.text)
             outlineItems = MarkdownOutlineParser().items(in: document.text)
+            noteHasSlides = MarkdownSlides.isPresentable(document.text)
             // Registration fallback: covers a view recreated with windowNumber already set
             // (no nil→value transition) — e.g. the detail hierarchy rebuild that fires when
             // tabStore.shouldShowTabBar toggles (see the onChange below) tears down and
@@ -2498,6 +2508,12 @@ struct EditorContainerView: View {
     private func recomputeDerived(from text: String) {
         documentStatistics = DocumentStatistics(text: text)
         outlineItems = MarkdownOutlineParser().items(in: text)
+        noteHasSlides = MarkdownSlides.isPresentable(text)
+        // A presentation of this note follows the change (same slide, clamped).
+        if let presentation = PresentationWindowController.current,
+           windowNumber != nil, presentation.documentWindowNumber == windowNumber {
+            presentation.documentTextChanged(text)
+        }
         // A nil `activeSearchIndex` left by a replacement is a DECISION, not an absence: the
         // resolver declined to select a match because the only ones left are inside text Replace
         // just wrote. Auto-selecting "the first match" here re-armed exactly that match one
@@ -2795,10 +2811,32 @@ struct EditorContainerView: View {
         historyController.deleteVersion(index, text: historyEditorText)
     }
 
+    /// Ends a presentation started from this window, if one is showing.
+    private func endPresentationOfThisWindow() {
+        guard let presentation = PresentationWindowController.current, windowNumber != nil,
+              presentation.documentWindowNumber == windowNumber else { return }
+        presentation.end()
+    }
+
+    /// View ▸ Present: full screen on this window's screen, from the slide holding the top
+    /// visible line (Read, the Split preview, or Write's editor).
+    private func presentSlides() {
+        flushDerivedRefresh()
+        PresentationWindowController.present(
+            text: document.text,
+            startingAt: activeOutlineSourceRange?.location ?? 0,
+            profile: displayProfile,
+            documentDirectory: currentFileURL?.deletingLastPathComponent(),
+            from: activeWindow
+        )
+    }
+
     private func resetTransientDocumentState() {
         // The outgoing document is still on screen here. A review ends FIRST, so its accepted
         // changes are recorded in the outgoing History before that History closes.
         endAIForDocumentChange()
+        // The note on screen is going: so does its presentation.
+        endPresentationOfThisWindow()
         // History mode leaves (its collapse lands on the outgoing text and undo stack) and the
         // outgoing history is stored.
         historyController.close(text: document.text)
@@ -3465,6 +3503,39 @@ private struct HistoryMenuHandlers: ViewModifier {
                 guard let window = notification.object as? NSWindow, let number = windowNumber,
                       window.windowNumber == number, window.isKeyWindow else { return }
                 LineformHistoryMenuState.shared.setHasHistory(false)
+            }
+    }
+}
+
+/// View ▸ Present for this window: the command, and the menu's enabled state while this window is
+/// key. Closing the window ends its presentation. Bundled as a modifier for the same
+/// type-checker-budget reason as `HistoryMenuHandlers`.
+private struct PresentMenuHandlers: ViewModifier {
+    let windowNumber: Int?
+    let noteHasSlides: Bool
+    let isKeyWindow: () -> Bool
+    let present: () -> Void
+    let endPresentation: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.present.name)) { notification in
+                guard let payload = notification.object as? LineformAppNotification.Payload,
+                      payload.matches(windowNumber: windowNumber), noteHasSlides else { return }
+                present()
+            }
+            .onChange(of: noteHasSlides, initial: true) { _, hasSlides in
+                if isKeyWindow() { LineformPresentMenuState.shared.setCanPresent(hasSlides) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+                guard let number = windowNumber, (notification.object as? NSWindow)?.windowNumber == number else { return }
+                LineformPresentMenuState.shared.setCanPresent(noteHasSlides)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+                guard let window = notification.object as? NSWindow, let number = windowNumber,
+                      window.windowNumber == number else { return }
+                endPresentation()
+                if window.isKeyWindow { LineformPresentMenuState.shared.setCanPresent(false) }
             }
     }
 }
