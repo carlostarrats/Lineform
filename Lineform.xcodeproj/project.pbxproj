@@ -240,6 +240,7 @@
 		1F0000410000000000000001 /* LineformiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000001 /* LineformiOSApp.swift */; };
 		1F0000410000000000000002 /* DocumentScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000002 /* DocumentScreen.swift */; };
 		1F0000410000000000000014 /* LineformiOSTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000014 /* LineformiOSTextView.swift */; };
+		5DE700000000000000000011 /* PhoneReadingLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE700000000000000000001 /* PhoneReadingLayout.swift */; };
 		1F0000410000000000000015 /* MarkdownEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000015 /* MarkdownEditor.swift */; };
 		1F0000410000000000000016 /* LineformiOSTextView+Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */; };
 		1F000041000000000000001A /* EditingRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001A /* EditingRulesTests.swift */; };
@@ -613,6 +614,7 @@
 		1F0000B10000000000000006 /* FirstRunFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFlow.swift; sourceTree = "<group>"; };
 		1F0000400000000000000002 /* DocumentScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScreen.swift; sourceTree = "<group>"; };
 		1F0000400000000000000014 /* LineformiOSTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformiOSTextView.swift; sourceTree = "<group>"; };
+		5DE700000000000000000001 /* PhoneReadingLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReadingLayout.swift; sourceTree = "<group>"; };
 		1F0000400000000000000015 /* MarkdownEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditor.swift; sourceTree = "<group>"; };
 		1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+Editing.swift"; sourceTree = "<group>"; };
 		1F000040000000000000001A /* EditingRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingRulesTests.swift; sourceTree = "<group>"; };
@@ -1220,6 +1222,7 @@
 			isa = PBXGroup;
 			children = (
 				1F0000400000000000000014 /* LineformiOSTextView.swift */,
+				5DE700000000000000000001 /* PhoneReadingLayout.swift */,
 				1F0000400000000000000015 /* MarkdownEditor.swift */,
 				1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */,
 				1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */,
@@ -1829,6 +1832,7 @@
 				1F0000410000000000000001 /* LineformiOSApp.swift in Sources */,
 				1F0000410000000000000002 /* DocumentScreen.swift in Sources */,
 				1F0000410000000000000014 /* LineformiOSTextView.swift in Sources */,
+				5DE700000000000000000011 /* PhoneReadingLayout.swift in Sources */,
 				1F0000410000000000000015 /* MarkdownEditor.swift in Sources */,
 				1F0000410000000000000016 /* LineformiOSTextView+Editing.swift in Sources */,
 				1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */,

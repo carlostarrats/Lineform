@@ -28,8 +28,8 @@ struct ReadingExperienceInspector: View {
         "Letter Spacing",
         "Column Width",
         "Line Focus",
-        "Word Highlight When Reading Aloud",
         "Increase Contrast",
+        "Darkens grey text, lines and highlights. The page color stays the same.",
         "Reading Ruler",
         "Highlights the current line while you write.",
         "Typewriter Mode",
@@ -55,6 +55,7 @@ struct ReadingExperienceInspector: View {
     static let sectionLabelFontSize: CGFloat = 13
     static let readingRulerDescription = String(localized: "Highlights the current line while you write.")
     static let typewriterModeDescription = String(localized: "Keeps the current line centered as you write.")
+    static let increaseContrastDescription = String(localized: "Darkens grey text, lines and highlights. The page color stays the same.")
     static let aidToggleCheckboxesAlignTrailing = true
     static let usesNativeUIFontOutsideThemePreviews = true
     static let usesMonospacedInspectorValueFont = false
@@ -148,13 +149,12 @@ struct ReadingExperienceInspector: View {
                     .pickerStyle(.menu)
                 }
 
-                InspectorToggleRow(
-                    title: String(localized: "Word Highlight When Reading Aloud"),
-                    isOn: wordHighlightBinding
-                )
+                // The word highlight is Edit ▸ Speech ▸ Highlight Spoken Word now (owner review B,
+                // 2026-11-27), beside the rest of reading aloud.
 
                 InspectorToggleRow(
                     title: String(localized: "Increase Contrast"),
+                    subtitle: Self.increaseContrastDescription,
                     isOn: increaseContrastBinding,
                     isLocked: systemAppearance.increasesContrast,
                     lockedHint: ReadingExperienceControls.increaseContrastForcedHint
@@ -330,13 +330,6 @@ struct ReadingExperienceInspector: View {
         Binding(
             get: { store.activeProfile.lineFocus },
             set: { value in store.update { $0.lineFocus = value } }
-        )
-    }
-
-    private var wordHighlightBinding: Binding<Bool> {
-        Binding(
-            get: { store.activeProfile.wordHighlightEnabled },
-            set: { value in store.update { $0.wordHighlightEnabled = value } }
         )
     }
 

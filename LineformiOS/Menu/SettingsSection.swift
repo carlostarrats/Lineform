@@ -20,6 +20,7 @@ struct SettingsSection: View {
     /// The store Clear History empties: the app's one History store.
     var historyStore: PassageHistoryPersisting
     @State private var isConfirmingClearHistory = false
+    @Environment(\.wordMenuPalette) private var palette
 
     init(
         settings: AppSettings,
@@ -122,6 +123,16 @@ struct SettingsSection: View {
                     )
                 )
                 sortMenu(files)
+                // Workspace Folders: a group of its own, with one line saying what it is for
+                // (owner review B, 2026-11-27).
+                WordMenuGroupLabel(title: WorkspaceFoldersRows.groupTitle)
+                    .padding(.top, 12)
+                Text(WorkspaceFoldersRows.caption)
+                    .font(.footnote)
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 4)
                 WorkspaceFoldersRows(files: files)
             }
             // Clear Version History deletes: its own group, last, with space above it.

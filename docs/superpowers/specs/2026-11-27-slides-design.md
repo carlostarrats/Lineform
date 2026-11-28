@@ -386,3 +386,8 @@ Repo gates: `LocalizationSourceSweepTests` and `LocalizationCatalogTests` in eve
     side inset is the larger of the normal margin and the safe area plus 16 pt.
 22. (Build 6 review) On slides the empty line between blocks is half a body line tall, which matches
     the mockup's heading-to-text gap. Read itself keeps its full blank lines.
+23. (Review B) A wide table on an iPhone slide (and iPhone paper) shrinks until each row fits on
+    one line, down to half size, before its cells wrap. iPhone rows place cells with tab stops,
+    and a cell that overflowed its stop pushed the rest of the row out of line under the header.
+    The shrink also leaves the gaps between columns at full width, so a fitted row is never a few
+    points too wide. The Mac keeps its 70 % floor (its paper table wraps cells properly).

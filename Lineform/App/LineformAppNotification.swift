@@ -29,6 +29,7 @@ enum LineformAppNotification {
     case startSpeaking
     case pauseResumeSpeech
     case stopSpeech
+    case toggleWordHighlight
     case showHistory
     case present
     case askAI
@@ -89,6 +90,8 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.pauseResumeSpeech")
         case .stopSpeech:
             return Notification.Name("Lineform.stopSpeech")
+        case .toggleWordHighlight:
+            return Notification.Name("Lineform.toggleWordHighlight")
         case .showHistory:
             return Notification.Name("Lineform.showHistory")
         case .present:

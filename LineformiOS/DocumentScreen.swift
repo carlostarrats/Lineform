@@ -330,7 +330,13 @@ struct DocumentScreen: View {
                             arePanesLinked = linkedScroll.isLinked
                         }
                     }
-                    MoreButton(profile: profile) { openWordMenu() }
+                    if let exportCommands, exportCommands.readAloudPill != .hidden {
+                        WordHighlightButton(profile: profile, isOn: profileStore.activeProfile.wordHighlightEnabled) {
+                            profileStore.update { $0.wordHighlightEnabled.toggle() }
+                        }
+                    } else {
+                        MoreButton(profile: profile) { openWordMenu() }
+                    }
                 }
                 }
                 .padding(MarkdownEditor.chromeMargin)
@@ -636,7 +642,14 @@ struct DocumentScreen: View {
         menuMotion += 1
         isShowingMenu = true
         MenuSlideOverMotion.bump()
-        withAnimation(MenuSlideOverMotion.open(reduceMotion: reduceMotion)) { menuReveal = 1 }
+        // The words are built in this pass with the card still full screen; the slide starts on
+        // the next run-loop turn, so building them never stalls the card mid-move (owner review
+        // B, 2026-11-27: the open "jumped").
+        let animation = MenuSlideOverMotion.open(reduceMotion: reduceMotion)
+        DispatchQueue.main.async {
+            guard isShowingMenu, menuReveal == 0 else { return }
+            withAnimation(animation) { menuReveal = 1 }
+        }
     }
 
     /// The ←: the menu opens again on the session the writer left it in (page, search, scroll).
@@ -901,7 +914,7 @@ extension DocumentScreen {
             checksSpelling: settings.checksSpellingWhileTyping,
             history: document.history,
             selectionController: selection,
-            documentName: WordMenu.documentTitle(for: document.url),
+            documentName: FilesSearchScope.fileName(for: document.url),
             canRename: document.url != nil,
             onRename: { renameOpenDocument() }
         )
@@ -957,7 +970,7 @@ extension DocumentScreen {
             linkedScroll: displayMode == .split ? linkedScroll : nil,
             textDelay: displayMode == .split ? LineformReadView.previewTextDelay : 0,
             // Read shows the name as Write does; Preview's lower pane does not repeat it.
-            documentName: displayMode == .split ? nil : WordMenu.documentTitle(for: document.url),
+            documentName: displayMode == .split ? nil : FilesSearchScope.fileName(for: document.url),
             canRename: document.url != nil,
             onRename: { renameOpenDocument() },
             speechController: displayMode == .split ? nil : exportCommands?.speechForReading,

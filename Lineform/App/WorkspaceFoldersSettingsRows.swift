@@ -61,7 +61,7 @@ struct WorkspaceFoldersSettingsRows: View {
     var usesDarkChrome: Bool
 
     static let title = String(localized: "Workspace Folders")
-    static let note = String(localized: "Show folders from Dropbox, Google Drive, OneDrive, Nextcloud, a server, or any folder on your Mac.")
+    static let note = String(localized: "Add Dropbox or any other folder, on this Mac or shared with others. Its notes show in the sidebar beside your own.")
     static let addTitle = String(localized: "Add Folder…")
     static let unavailableTitle = String(localized: "Unavailable")
 

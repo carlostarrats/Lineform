@@ -338,7 +338,7 @@ final class ReadViewTests: XCTestCase {
         let profile = ReadingProfile.original
 
         func expectedWidth(_ width: CGFloat) -> CGFloat {
-            min(natural.width, EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: width, profile: profile))
+            min(natural.width, EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: width, profile: profile.onPhone))
         }
         XCTAssertEqual(attachment.bounds.width, expectedWidth(393), accuracy: 0.5)
 

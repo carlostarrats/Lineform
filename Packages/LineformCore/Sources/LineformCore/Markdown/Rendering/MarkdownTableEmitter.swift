@@ -35,7 +35,14 @@ enum MarkdownTableEmitter {
     /// neighbours).
     static let rowPadding: CGFloat = 6
     /// The smallest scale paper shrinks a wide table to before its cells wrap instead.
+    /// iPhone's tab-stop rows can't wrap a cell inside its own column (an overflowing cell
+    /// pushes the rest of the row to later stops), so iPhone paper and slides keep shrinking a
+    /// wide table to this floor before falling back to wrapping.
+    #if os(macOS)
     static let paperScaleFloor: CGFloat = 0.7
+    #else
+    static let paperScaleFloor: CGFloat = 0.5
+    #endif
 
     @MainActor
     static func append(
@@ -65,8 +72,15 @@ enum MarkdownTableEmitter {
             let natural = measure(rows: rows, columns: columns, numberColumns: numberColumns,
                                   cellFont: cellFont, headerFont: headerFont, baseAttributes: baseAttributes).naturalWidth
             if natural > columnWidth, natural > 0 {
-                scale = max(paperScaleFloor, columnWidth / natural)
-                wraps = columnWidth / natural < paperScaleFloor
+                // The gaps between columns don't shrink with the font, so only the text part is
+                // scaled. Scaling the whole width left a fitted row a little too wide, and its
+                // last cell wrapped onto its own line, out of step with the header.
+                let gaps = columnGap * CGFloat(columns - 1)
+                let text = natural - gaps
+                let room = columnWidth - gaps - 2
+                let ratio = text > 0 && room > 0 ? room / text : 0
+                scale = max(paperScaleFloor, min(1, ratio))
+                wraps = ratio < paperScaleFloor
             }
         }
         let scaledCell = scale < 1 ? resize(cellFont, cellFont.pointSize * scale) : cellFont

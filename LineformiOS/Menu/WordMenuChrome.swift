@@ -699,6 +699,8 @@ struct WordMenuCardGrid<Item: Identifiable, Card: View>: View {
 struct WordMenuCornerButton: View {
     enum Glyph {
         case more, close, back, document
+        /// Read aloud's word highlight, on and off (it takes ⋯'s place while reading aloud).
+        case wordHighlightOn, wordHighlightOff
 
         var systemImage: String {
             switch self {
@@ -706,6 +708,8 @@ struct WordMenuCornerButton: View {
             case .close: "xmark"
             case .back: "arrow.left"
             case .document: "doc.text"
+            case .wordHighlightOn: "eye"
+            case .wordHighlightOff: "eye.slash"
             }
         }
 
@@ -715,6 +719,8 @@ struct WordMenuCornerButton: View {
             case .close: String(localized: "Close menu")
             case .back: String(localized: "Back")
             case .document: String(localized: "Back to the document")
+            case .wordHighlightOn: String(localized: "Hide word highlight")
+            case .wordHighlightOff: String(localized: "Show word highlight")
             }
         }
     }
@@ -765,6 +771,26 @@ struct MoreButton: View {
             action: action
         )
         .accessibilityIdentifier("document.more")
+    }
+}
+
+/// While reading aloud the ⋯ button's place holds the word highlight's switch: an eye while
+/// the spoken word is highlighted, the eye crossed out while it is not (owner review B,
+/// 2026-11-27). The pill's ✕ ends reading and ⋯ comes back.
+struct WordHighlightButton: View {
+    var profile: ReadingProfile
+    var isOn: Bool
+    var action: () -> Void
+
+    var body: some View {
+        let theme = Theme.theme(for: profile)
+        WordMenuCornerButton(
+            glyph: isOn ? .wordHighlightOn : .wordHighlightOff,
+            ink: theme.textColor,
+            isDark: theme.usesDarkChrome,
+            action: action
+        )
+        .accessibilityIdentifier("readAloud.wordHighlight")
     }
 }
 

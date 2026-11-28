@@ -524,7 +524,9 @@ struct EditorContainerView: View {
             windowNumber: windowNumber,
             speechController: speechController,
             isKeyWindow: { activeWindow?.isKeyWindow == true },
-            startSpeaking: startSpeakingCurrentDocument
+            startSpeaking: startSpeakingCurrentDocument,
+            highlightsSpokenWord: readingProfileStore.activeProfile.wordHighlightEnabled,
+            toggleWordHighlight: { readingProfileStore.update { $0.wordHighlightEnabled.toggle() } }
         ))
         .modifier(HistoryMenuHandlers(
             windowNumber: windowNumber,
@@ -3590,6 +3592,8 @@ private struct SpeechNotificationHandlers: ViewModifier {
     @ObservedObject var speechController: SpeechController
     let isKeyWindow: () -> Bool
     let startSpeaking: (Notification) -> Void
+    let highlightsSpokenWord: Bool
+    let toggleWordHighlight: () -> Void
 
     private func matchesActiveWindow(_ notification: Notification) -> Bool {
         guard let payload = notification.object as? LineformAppNotification.Payload else {
@@ -3611,6 +3615,16 @@ private struct SpeechNotificationHandlers: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.stopSpeech.name)) { notification in
                 guard matchesActiveWindow(notification) else { return }
                 speechController.stop()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.toggleWordHighlight.name)) { notification in
+                guard matchesActiveWindow(notification) else { return }
+                toggleWordHighlight()
+            }
+            .onChange(of: highlightsSpokenWord, initial: true) { _, isOn in
+                if isKeyWindow() { LineformSpeechMenuState.shared.setHighlightsSpokenWord(isOn) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                if isKeyWindow() { LineformSpeechMenuState.shared.setHighlightsSpokenWord(highlightsSpokenWord) }
             }
             .onChange(of: speechController.state) { _, newState in
                 if isKeyWindow() {

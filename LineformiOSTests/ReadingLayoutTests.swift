@@ -44,8 +44,9 @@ final class ReadingLayoutTests: XCTestCase {
         let textView = LineformTextView.make(profile: profile)
         textView.frame = CGRect(x: 0, y: 0, width: 402, height: 800)
         textView.layoutIfNeeded()
-        let side = EditorReadingLayout.horizontalInset(forContainerWidth: 402, profile: profile)
-        XCTAssertEqual(side, CGFloat(profile.marginWidth), "on an iPhone the margin is what limits the column")
+        // iPhone Read and Write use half the theme's margin (owner review B, 2026-11-27).
+        let side = EditorReadingLayout.horizontalInset(forContainerWidth: 402, profile: profile.onPhone)
+        XCTAssertEqual(side, CGFloat(profile.marginWidth) / 2, "on an iPhone the (halved) margin is what limits the column")
         XCTAssertEqual(textView.textContainerInset.left, side)
         XCTAssertEqual(textView.textContainerInset.right, side)
         XCTAssertEqual(textView.textContainer.lineFragmentPadding, 0)
@@ -72,7 +73,8 @@ final class ReadingLayoutTests: XCTestCase {
         let expected = MarkdownTextStyle.baseAttributes(for: profile)
         let expectedFont = try XCTUnwrap(expected[.font] as? UIFont)
         XCTAssertEqual(expectedFont.familyName, "OpenDyslexic", "the bundled font is registered at launch")
-        XCTAssertEqual(expectedFont.pointSize, 20)
+        XCTAssertEqual(expectedFont.pointSize, 20 * FontOption.drawnSizeScale(for: .openDyslexic), accuracy: 0.01,
+                       "OpenDyslexic draws at its optical share of the nominal size")
         let body = 10
         XCTAssertEqual(textView.textStorage.attribute(.font, at: body, effectiveRange: nil) as? UIFont, expectedFont)
         XCTAssertEqual(textView.textStorage.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle,

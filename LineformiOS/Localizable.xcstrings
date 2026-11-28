@@ -12205,6 +12205,142 @@
           }
         }
       }
+    },
+    "Darkens grey text, lines and highlights. The page color stays the same." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkelt graue Schrift, Linien und Markierungen ab. Die Seitenfarbe bleibt gleich."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscurece el texto gris, las líneas y los resaltados. El color de la página no cambia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assombrit le texte gris, les lignes et les surlignages. La couleur de la page ne change pas."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "グレーの文字、線、ハイライトを濃くします。ページの色は変わりません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加深灰色文字、线条和高亮。页面颜色保持不变。"
+          }
+        }
+      }
+    },
+    "Hide word highlight" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wortmarkierung ausblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar el resaltado de palabras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer le surlignage des mots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単語のハイライトを隠す"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏字词高亮"
+          }
+        }
+      }
+    },
+    "Show word highlight" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wortmarkierung einblenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el resaltado de palabras"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le surlignage des mots"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単語のハイライトを表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示字词高亮"
+          }
+        }
+      }
+    },
+    "Add Dropbox or any other folder, on this iPhone or shared with others. Its notes show in Files beside your own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge Dropbox oder einen anderen Ordner hinzu, auf diesem iPhone oder mit anderen geteilt. Seine Notizen erscheinen in „Dateien“ neben deinen eigenen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade Dropbox o cualquier otra carpeta, en este iPhone o compartida con otras personas. Sus notas aparecen en Archivos junto a las tuyas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez Dropbox ou tout autre dossier, sur cet iPhone ou partagé avec d’autres. Ses notes apparaissent dans Fichiers à côté des vôtres."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dropbox やほかのフォルダを追加できます（この iPhone 上のもの、ほかの人と共有しているもの）。そのメモは「ファイル」で自分のメモと並んで表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 Dropbox 或任何其他文件夹，无论在这台 iPhone 上还是与他人共享。其中的笔记会显示在“文件”中，与你自己的笔记并列。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

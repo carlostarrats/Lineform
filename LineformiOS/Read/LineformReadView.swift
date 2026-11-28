@@ -467,7 +467,7 @@ final class LineformReadView: UITextView {
     }
 
     private func updateTextContainerInset() {
-        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: layoutProfile)
+        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: layoutProfile.onPhone)
         // Read fills the screen under the safe area; sideways, the Dynamic Island and the rounded
         // corners sit on the left and right, so the text keeps clear of them. Upright the side
         // insets are zero and nothing changes.
@@ -486,7 +486,7 @@ final class LineformReadView: UITextView {
     /// image's height is also capped to the visible page (`ImageFit.maxHeight`).
     private func refitBlockAttachments() {
         guard textStorage.length > 0, bounds.width > 1 else { return }
-        let fitWidth = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: bounds.width, profile: layoutProfile)
+        let fitWidth = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: bounds.width, profile: layoutProfile.onPhone)
         let viewportHeight = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let imageMaxHeight = ImageFit.maxHeight(visibleViewportHeight: viewportHeight > 1 ? viewportHeight : bounds.height)
         textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in

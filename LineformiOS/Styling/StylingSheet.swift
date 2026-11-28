@@ -57,8 +57,10 @@ struct StylingSheet: View {
     static var accessibilityTitle: String { String(localized: "Accessibility") }
     static var pageTintTitle: String { String(localized: "Page tint") }
     static var lineFocusTitle: String { String(localized: "Line Focus") }
-    static var wordHighlightTitle: String { String(localized: "Word Highlight When Reading Aloud") }
     static var increaseContrastTitle: String { String(localized: "Increase Contrast") }
+    static var increaseContrastDescription: String {
+        String(localized: "Darkens grey text, lines and highlights. The page color stays the same.")
+    }
     static var fontTitle: String { String(localized: "Font") }
     static var fontSizeTitle: String { String(localized: "Font Size") }
     static var lineHeightTitle: String { String(localized: "Line Height") }
@@ -99,8 +101,8 @@ struct StylingSheet: View {
             letterSpacingTitle,
             columnWidthTitle,
             lineFocusTitle,
-            wordHighlightTitle,
             increaseContrastTitle,
+            increaseContrastDescription,
             readingRulerTitle,
             readingRulerDescription,
             typewriterModeTitle,
@@ -210,14 +212,11 @@ struct StylingSheet: View {
                         .pickerStyle(.menu)
                         .tint(Color(uiColor: inks.pickerInk))
                     }
-                    StylingToggleRow(
-                        title: Self.wordHighlightTitle,
-                        isOn: bindings.wordHighlight,
-                        secondaryInk: secondaryInk,
-                        switchFill: Color(uiColor: inks.switchFill)
-                    )
+                    // The word highlight is read aloud's own switch now: the eye that takes ⋯'s
+                    // place while reading (owner review B, 2026-11-27).
                     StylingToggleRow(
                         title: Self.increaseContrastTitle,
+                        subtitle: Self.increaseContrastDescription,
                         isOn: increaseContrast,
                         secondaryInk: secondaryInk,
                         switchFill: Color(uiColor: inks.switchFill),
@@ -487,14 +486,6 @@ extension StylingSheet {
             return Binding(
                 get: { store.activeProfile.lineFocus },
                 set: { value in store.update { $0.lineFocus = value } }
-            )
-        }
-
-        var wordHighlight: Binding<Bool> {
-            let store = store
-            return Binding(
-                get: { store.activeProfile.wordHighlightEnabled },
-                set: { value in store.update { $0.wordHighlightEnabled = value } }
             )
         }
 

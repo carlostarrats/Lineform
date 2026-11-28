@@ -361,3 +361,21 @@ Made while building (Build 7, 2026-11-27):
 21. (Review) The Privacy.md line on Shortcuts, Siri and Spotlight stays: it is accurate (Spotlight is
     given only each note's name and folder, checked in both apps' note entity) and it covers a new
     way the notes can be reached.
+22. (Review B) **Files search:** the "This note / All documents" picker shows only once you type
+    (or while searching inside the open note); an empty search field shows just the list.
+23. (Review B) **⋯ menu:** the words stay still while the menu card slides open, and the slide
+    starts one run-loop turn after the menu is built, so the card doesn't stall halfway.
+24. (Review B) **The note's name shows its extension** ("Review B tour.md") at the top and in the
+    menu header, from the file's real name.
+25. (Review B) **iPhone Read margins are half the theme's margin** (`ReadingProfile.onPhone`);
+    the Mac keeps the full margin.
+26. (Review B) **Increase Contrast was not stuck:** the white page came from the Low vision preset.
+    Both apps now say under the switch what it does: "Darkens grey text, lines and highlights.
+    The page color stays the same."
+27. (Review B) **Word highlight moved out of Themes.** iPhone: while Read Aloud runs, ⋯ becomes an
+    eye button (eye = on, eye.slash = off); ✕ ends reading and ⋯ comes back. Mac: Edit ▸ Speech ▸
+    Highlight Spoken Word. Same setting on both.
+28. (Review B) **Add Folder keeps Apple's own folder picker** (it has its own Cancel).
+29. (Review B) **Workspace gets its own group in Settings** with one line under it: "Add Dropbox or
+    any other folder, on this iPhone or shared with others. Its notes show in Files beside your
+    own." The Mac's Workspace Folders note says the same for the Mac.

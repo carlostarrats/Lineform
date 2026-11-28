@@ -13,6 +13,11 @@ struct WorkspaceFoldersRows: View {
     @Environment(\.wordMenuPalette) private var palette
 
     static var title: String { String(localized: "Workspace Folders") }
+    /// The group's heading and its one drawn line (owner review B, 2026-11-27).
+    static var groupTitle: String { String(localized: "Workspace") }
+    static var caption: String {
+        String(localized: "Add Dropbox or any other folder, on this iPhone or shared with others. Its notes show in Files beside your own.")
+    }
     /// The switch's VoiceOver hint (no visible caption on iPhone).
     static var hint: String {
         String(localized: "Show folders from Dropbox, Working Copy, Nextcloud or a server connected in Files. Google Drive and OneDrive give single files only.")

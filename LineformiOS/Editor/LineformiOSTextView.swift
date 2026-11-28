@@ -313,7 +313,7 @@ final class LineformTextView: UITextView {
     }
 
     private func updateTextContainerInset() {
-        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: profile)
+        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: profile.onPhone)
         let inset = UIEdgeInsets(top: Self.pageTopInset, left: side, bottom: Self.verticalInset, right: side)
         if textContainerInset != inset {
             textContainerInset = inset

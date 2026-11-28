@@ -203,6 +203,7 @@ enum AppMenuConfiguration {
         "Check Document Now",
         "Speech",
         "Start Speaking",
+        "Highlight Spoken Word",
         "Pause",
         "Resume",
         "Stop",
@@ -441,6 +442,14 @@ final class LineformSpeechMenuState: ObservableObject {
     static let shared = LineformSpeechMenuState()
 
     @Published private(set) var state: SpeechState = .idle
+    /// The key window's word highlight (Edit ▸ Speech ▸ Highlight Spoken Word's checkmark).
+    @Published private(set) var highlightsSpokenWord = false
+
+    func setHighlightsSpokenWord(_ isOn: Bool) {
+        guard isOn != highlightsSpokenWord else { return }
+        highlightsSpokenWord = isOn
+        NSApp.mainMenu?.update()
+    }
 
     func setState(_ state: SpeechState) {
         guard state != self.state else {
@@ -851,6 +860,17 @@ struct AppCommands: Commands {
                     LineformAppNotification.stopSpeech.post(object: LineformAppNotification.activeWindowPayload())
                 }
                 .disabled(speechMenuState.state == .idle)
+
+                Divider()
+
+                // The word highlight lives with reading aloud, not in Themes (owner review B,
+                // 2026-11-27; the iPhone's eye button beside the read-aloud pill).
+                Toggle(String(localized: "Highlight Spoken Word"), isOn: Binding(
+                    get: { speechMenuState.highlightsSpokenWord },
+                    set: { _ in
+                        LineformAppNotification.toggleWordHighlight.post(object: LineformAppNotification.activeWindowPayload())
+                    }
+                ))
             }
         }
 

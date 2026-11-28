@@ -631,8 +631,9 @@ enum MenuSlideOverMotion {
     static let scale: CGFloat = 0.9
     /// The card's corner radius while the words are out (as drawn, after the scale).
     static let cornerRadius: CGFloat = 40
-    /// How far the words slide in from as the card moves.
-    static let wordsTravel: CGFloat = 36
+    /// How far the words slide in from as the card moves: none. They fade in where they sit
+    /// (owner review B, 2026-11-27: the words must not move when ⋯ opens).
+    static let wordsTravel: CGFloat = 0
 
     /// The ⋯ open (the mockup's stiffness 320 × 3: about 0.2 s).
     static func open(reduceMotion: Bool) -> Animation? {

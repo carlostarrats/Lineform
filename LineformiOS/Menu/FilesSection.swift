@@ -295,8 +295,13 @@ struct FilesSection: View {
             // Option C's page: the box, the scope pill and the results 10 pt apart.
             searchBox
                 .padding(.bottom, 2)
-            scopeButton
-                .padding(.bottom, 2)
+            // The scope belongs to the search, so it shows only once there is one: something
+            // typed, or this document already chosen (owner review B, 2026-11-27).
+            if showsScope {
+                scopeButton
+                    .padding(.bottom, 2)
+                    .transition(.opacity)
+            }
             if hasQuery, let search {
                 FilesSearchResults(controller: search, scope: scope, document: document, store: store, onDismiss: onDismiss)
             } else if !searchesOpenDocument {
@@ -319,6 +324,9 @@ struct FilesSection: View {
     }
 
     private var hasQuery: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// The scope pill shows while a search is under way, or while this document is the scope.
+    private var showsScope: Bool { hasQuery || searchesOpenDocument }
 
     private var searchesOpenDocument: Bool { scope == .openDocument }
 
