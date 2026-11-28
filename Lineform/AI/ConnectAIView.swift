@@ -52,6 +52,8 @@ struct ConnectAIView: View {
     @State private var checkFailure: AIConnectionCheck.Failure?
     /// The check is running: Connect says "Checking…" and can't be clicked again.
     @State private var isChecking = false
+    /// What Other's server listed during the last Connect tap (`AIServerModels`).
+    @State private var listedModels: [String] = []
 
     init(
         store: AIConnectionStore,
@@ -281,6 +283,38 @@ struct ConnectAIView: View {
         }
     }
 
+    /// Other's model while connected (iPhone parity): a menu of what the server listed at
+    /// Connect, or just the name when it listed nothing.
+    @ViewBuilder
+    private var otherModelRow: some View {
+        let current = store.otherModel ?? ConnectAIPresentation.serverDefaultModel
+        labeledField(ConnectAIPresentation.modelLabel) {
+            if store.otherModels.isEmpty {
+                Text(verbatim: current)
+                    .font(.callout)
+                    .foregroundStyle(secondaryText)
+                    .textSelection(.enabled)
+                    .accessibilityLabel(ConnectAIPresentation.modelLabel)
+                    .accessibilityValue(Text(verbatim: current))
+                    .accessibilityIdentifier("connectAI.otherModel")
+            } else {
+                Picker(ConnectAIPresentation.modelLabel, selection: Binding(
+                    get: { store.otherModel ?? "" },
+                    set: { store.setOtherModel($0) }
+                )) {
+                    ForEach(store.otherModels, id: \.self) { name in
+                        Text(verbatim: name).tag(name)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .background(CursorRectView(cursor: .arrow))
+                .accessibilityIdentifier("connectAI.otherModel")
+            }
+        }
+    }
+
     private func labeledField<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
@@ -299,6 +333,7 @@ struct ConnectAIView: View {
             .font(.callout.weight(.semibold))
             .foregroundStyle(.green)
         modelPicker
+        if selection == .other { otherModelRow }
         if selection == .other, let endpoint = store.otherEndpoint {
             Text(verbatim: endpoint.absoluteString)
                 .font(.callout)
@@ -332,7 +367,13 @@ struct ConnectAIView: View {
             error = refusal
         case .success(let connection):
             isChecking = true
-            let failure = await AIConnectionCheck.verify(connection)
+            var checked = connection
+            listedModels = []
+            if selection == .other {
+                listedModels = await AIServerModels.list(for: connection)
+                checked = AIServerModels.connection(connection, typedModel: model, listed: listedModels)
+            }
+            let failure = await AIConnectionCheck.verify(checked)
             isChecking = false
             if let failure {
                 checkFailure = .request(failure)
@@ -346,7 +387,7 @@ struct ConnectAIView: View {
     private func connect() {
         let result: AIConnectError?
         if selection == .other {
-            result = store.connectOther(address: address, key: key, model: model)
+            result = store.connectOther(address: address, key: key, model: model, listedModels: listedModels)
         } else {
             result = store.connect(selection, key: key)
         }

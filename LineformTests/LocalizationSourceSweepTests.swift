@@ -118,6 +118,10 @@ final class LocalizationSourceSweepTests: XCTestCase {
             "Debug description, never displayed; deliberately redacts the key.",
         "OpenAICompatibleClient.swift|Authorization": "HTTP header name.",
         "OpenAICompatibleClient.swift|Bearer %@": "HTTP header value.",
+        "AIServerModels.swift|Accept": "HTTP header name.",
+        "AIServerModels.swift|Authorization": "HTTP header name.",
+        "AIServerModels.swift|Bearer %@": "HTTP header value.",
+        "AIConnectionCheck.swift|Reply with the single word OK.": "Fixed prompt sent to the AI by Connect's check, never displayed.",
 
         // Typeface names. Never translated (plan Global Constraints); only the descriptive
         // "Monospaced" label is, and it is String(localized:) in the same array.

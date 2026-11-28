@@ -511,7 +511,9 @@ struct WordMenuNote: View {
             .padding(.bottom, WordMenuNote.gapBelow)
     }
 
-    static let gapBelow: CGFloat = 12
+    /// Always clearly more than the title-to-note gap above it (owner, 2026-11-28 evening: equal gaps
+    /// read as "no space").
+    static let gapBelow: CGFloat = 24
 }
 
 /// The one primary button style: a full-width Lineform-blue pill (Connect, New Document).

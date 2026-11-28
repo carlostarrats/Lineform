@@ -106,6 +106,11 @@ struct WordMenu: View {
         return url.deletingPathExtension().lastPathComponent
     }
 
+    /// The status line's name: the file name WITH its extension, as on the page, or Untitled.
+    static func fileName(for url: URL?) -> String {
+        url?.lastPathComponent ?? documentTitle(for: nil)
+    }
+
     /// "1,240 words", or characters for predominantly CJK text (whose word count would be a
     /// sentence count), as the Mac's counts are.
     static func countText(_ statistics: DocumentStatistics) -> String {
@@ -382,7 +387,8 @@ struct WordMenu: View {
 
     private var fullStatusLine: some View {
         _ = countsGeneration
-        let title = Self.documentTitle(for: document.url)
+        // The full file name, ".md" included, the same as the page's name tag (owner, 2026-11-28).
+        let title = Self.fileName(for: document.url)
         let saveState = Self.saveStateText(for: document)
         let text = document.text
         let statistics = WordMenuStatusCounts.cached(for: text)

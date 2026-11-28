@@ -264,3 +264,22 @@ file. Fixed and checked in the simulator:
   (cheapest by default). Other takes the model name the provider documents, typed at Connect, and
   Connect checks it really answers. Fetching the server's `/v1/models` list to offer a picker is a
   possible later step (owner decision).
+
+## Evening review 2, 2026-11-28
+
+- **Grey text → content gap.** `WordMenuNote.gapBelow` is 24 pt (was 12), so the space under any
+  grey note is clearly larger than the title-to-note space above it. Checked: History, Connect
+  Your AI.
+- **Other provider: Model row.** On the Connect tap (the writer's tap, no document text) Lineform
+  also asks the server for its models (`GET …/models`, `AIServerModels`; OpenAI-style `data[].id`
+  or Ollama `models[].name`, hostile names dropped, at most 200). With no model typed, the check
+  uses the first listed one. Connected, Other shows "Model ⌃⌄" like the big three, a menu of the
+  listed models (`AIConnectionStore.setOtherModel`, only names from the list); a server with no
+  list shows the name, or "Server default". Mac parity in `ConnectAIView`.
+- **The menu's status line shows the full file name** ("Birds of the Estuary.md"), the same as the
+  page's name tag.
+- **Liquid drag, visible.** Bend reach 30 pt at drag speed / 1300 (was 14 pt / 2200, too small to
+  see). The page's bottom edge bends opposite at 70 %, so the grey seam itself flexes: pull down and
+  the page sags while the card's top dips; push up and the card bulges while the page gives way.
+  The card's bend is drawn over the card (a dip under it was hidden). Low-damped spring back on
+  release; none under Reduce Motion.

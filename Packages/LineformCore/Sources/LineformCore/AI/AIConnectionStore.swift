@@ -76,6 +76,8 @@ public final class AIConnectionStore: ObservableObject {
     static let providerKey = "Lineform.ai.provider"
     static let otherEndpointKey = "Lineform.ai.otherEndpoint"
     static let otherModelKey = "Lineform.ai.otherModel"
+    /// Other's server-listed model names, from the Connect tap (`AIServerModels`).
+    static let otherModelsKey = "Lineform.ai.otherModels"
     /// Per provider: `Lineform.ai.model.<provider.rawValue>`, holding a model ID from
     /// `AIProvider.models`.
     static let modelKeyPrefix = "Lineform.ai.model"
@@ -86,7 +88,10 @@ public final class AIConnectionStore: ObservableObject {
 
     @Published public private(set) var connectedProvider: AIProvider?
     public private(set) var otherEndpoint: URL?
-    private(set) var otherModel: String?
+    /// Other's model; nil means the server's default.
+    public private(set) var otherModel: String?
+    /// The models Other's server listed at Connect, for the Model row; empty when it listed none.
+    public private(set) var otherModels: [String] = []
 
     private let defaults: UserDefaults
     private let keychain: AIKeychain
@@ -106,6 +111,7 @@ public final class AIConnectionStore: ObservableObject {
         }
         otherEndpoint = endpoint
         otherModel = defaults.string(forKey: Self.otherModelKey)
+        otherModels = defaults.stringArray(forKey: Self.otherModelsKey) ?? []
         Self.migrateLegacyTiers(in: defaults)
     }
 
@@ -151,7 +157,15 @@ public final class AIConnectionStore: ObservableObject {
         return nil
     }
 
-    public func connectOther(address: String, key: String?, model: String?) -> AIConnectError? {
+    /// Other's model, picked from the server's list; takes effect at the next action.
+    public func setOtherModel(_ name: String) {
+        guard connectedProvider == .other, otherModels.contains(name), otherModel != name else { return }
+        objectWillChange.send()
+        otherModel = name
+        defaults.set(name, forKey: Self.otherModelKey)
+    }
+
+    public func connectOther(address: String, key: String?, model: String?, listedModels: [String] = []) -> AIConnectError? {
         let endpoint: URL
         switch AIEndpointValidation.chatCompletionsURL(from: address) {
         case .failure(let error): return error
@@ -164,9 +178,13 @@ public final class AIConnectionStore: ObservableObject {
             return .keychainFailed
         }
         deleteKeys(except: .other)
-        let trimmedModel = model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var trimmedModel = model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // Nothing typed: the first listed model, the one the check just used.
+        if trimmedModel.isEmpty, let first = listedModels.first { trimmedModel = first }
         otherEndpoint = endpoint
         otherModel = trimmedModel.isEmpty ? nil : trimmedModel
+        otherModels = listedModels
+        defaults.set(listedModels, forKey: Self.otherModelsKey)
         defaults.set(endpoint.absoluteString, forKey: Self.otherEndpointKey)
         if let otherModel {
             defaults.set(otherModel, forKey: Self.otherModelKey)
@@ -216,7 +234,9 @@ public final class AIConnectionStore: ObservableObject {
     private func clearOther() {
         otherEndpoint = nil
         otherModel = nil
+        otherModels = []
         defaults.removeObject(forKey: Self.otherEndpointKey)
         defaults.removeObject(forKey: Self.otherModelKey)
+        defaults.removeObject(forKey: Self.otherModelsKey)
     }
 }

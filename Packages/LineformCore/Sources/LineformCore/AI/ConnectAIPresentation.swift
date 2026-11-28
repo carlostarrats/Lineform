@@ -79,6 +79,8 @@ public enum ConnectAIPresentation {
     }
 
     public static var modelLabel: String { String(localized: "Model", bundle: .module) }
+    /// Other with no model typed and none listed: the server picks.
+    public static var serverDefaultModel: String { String(localized: "Server default", bundle: .module) }
 
     /// The consent step's button: just "Connect". What is sent and to whom is the small text
     /// under it (`consentNote`).

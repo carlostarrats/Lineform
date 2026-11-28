@@ -26,6 +26,10 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
     @Published private(set) var keyMissing = false
     /// The check, injectable for tests (a fake transport, no network).
     var verify: (AIConnection) async -> AIClientError? = { await AIConnectionCheck.verify($0) }
+    /// Other's model list, asked on the same Connect tap; injectable for tests.
+    var listModels: (AIConnection) async -> [String] = { await AIServerModels.list(for: $0) }
+    /// What Other's server listed during the last Connect tap.
+    private var listedModels: [String] = []
 
     init(store: AIConnectionStore) {
         self.store = store
@@ -99,7 +103,13 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
             connection = made
         }
         isChecking = true
-        let failure = await verify(connection)
+        var checked = connection
+        listedModels = []
+        if selection == .other {
+            listedModels = await listModels(connection)
+            checked = AIServerModels.connection(connection, typedModel: model, listed: listedModels)
+        }
+        let failure = await verify(checked)
         isChecking = false
         if let failure {
             checkFailure = .request(failure)
@@ -114,7 +124,7 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
     func connect() -> Bool {
         let result: AIConnectError?
         if selection == .other {
-            result = store.connectOther(address: address, key: key, model: model)
+            result = store.connectOther(address: address, key: key, model: model, listedModels: listedModels)
         } else {
             result = store.connect(selection, key: key)
         }
@@ -287,6 +297,7 @@ struct ConnectAISection: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("connectAI.connected")
         if form.showsModelPicker { modelPicker }
+        if form.selection == .other { otherModelRow }
         if form.selection == .other, let endpoint = store.otherEndpoint {
             Text(verbatim: endpoint.absoluteString)
                 .font(.footnote)
@@ -399,6 +410,57 @@ struct ConnectAISection: View {
         .accessibilityLabel(ConnectAIPresentation.modelLabel)
         .accessibilityValue(Text(verbatim: current))
         .accessibilityIdentifier("connectAI.modelPicker")
+    }
+
+    /// Other's model while connected, shown like the big three's (owner, 2026-11-28 evening):
+    /// a menu of what the server listed at Connect, or just the name when it listed nothing.
+    @ViewBuilder
+    private var otherModelRow: some View {
+        let current = store.otherModel ?? ConnectAIPresentation.serverDefaultModel
+        let label = HStack(spacing: 8) {
+            Text(ConnectAIPresentation.modelLabel)
+                .foregroundStyle(palette.color(palette.ink))
+            Spacer(minLength: 8)
+            Text(verbatim: current)
+                .foregroundStyle(palette.color(palette.secondary))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !store.otherModels.isEmpty {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget)
+        .background(
+            RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
+                .fill(palette.color(palette.soft))
+        )
+        .contentShape(Rectangle())
+        if store.otherModels.isEmpty {
+            label
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("connectAI.otherModel")
+        } else {
+            Menu {
+                Picker(ConnectAIPresentation.modelLabel, selection: Binding(
+                    get: { store.otherModel ?? "" },
+                    set: { store.setOtherModel($0) }
+                )) {
+                    ForEach(store.otherModels, id: \.self) { name in
+                        Text(verbatim: name).tag(name)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: { label }
+            .buttonStyle(WordMenuPressStyle())
+            .accessibilityLabel(ConnectAIPresentation.modelLabel)
+            .accessibilityValue(Text(verbatim: current))
+            .accessibilityIdentifier("connectAI.otherModel")
+        }
     }
 
     /// The consent step, checked, with what happened said aloud: "Connected", or the refusal.

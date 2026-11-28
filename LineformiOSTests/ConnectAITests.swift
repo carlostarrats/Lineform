@@ -252,6 +252,22 @@ final class ConnectAITests: XCTestCase {
         XCTAssertEqual(checked, [.chatGPT])
     }
 
+    /// Other: the Connect tap asks the server which models it has, checks with the first when no
+    /// model was typed, and keeps the list for the Model picker.
+    func testOtherConnectUsesTheServersListedModels() async throws {
+        let (form, store, _) = makeForm()
+        form.select(.other)
+        form.address = "http://127.0.0.1:8765/v1"
+        var checkedModel: String?
+        form.listModels = { _ in ["llama3.2", "qwen3:8b"] }
+        form.verify = { connection in checkedModel = connection.description; return nil }
+        let connected = await form.connectChecked()
+        XCTAssertTrue(connected)
+        XCTAssertTrue(checkedModel?.contains("model: llama3.2") ?? false)
+        XCTAssertEqual(store.otherModel, "llama3.2")
+        XCTAssertEqual(store.otherModels, ["llama3.2", "qwen3:8b"])
+    }
+
     /// An empty key is refused before any request.
     func testConnectWithoutAKeySendsNothing() async throws {
         let (form, _, _) = makeForm()
