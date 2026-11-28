@@ -105,8 +105,8 @@ The rules:
 - **Lists.** Only where the page has bullets or numbers. Bullets become `- `. Numbers keep the
   page's number (`3. `). The page's own bullet glyph (•, ◦, ▪, –) is removed.
 - **Paragraphs.** Everything else. The wrapped lines of one paragraph are joined into one line:
-  with a space between Latin-script lines, with no space where either side is CJK (Chinese,
-  Japanese, Korean). A line that ends in a hyphen keeps the hyphen and is joined with no space,
+  with a space between Latin-script lines, with no space where either side is Chinese or Japanese
+  (Korean spaces its words, so it joins with a space). A line that ends in a hyphen keeps the hyphen and is joined with no space,
   so no character from the page is ever dropped **[Claude's call]**.
 - **Tables and columns** on the page come out as plain paragraphs in Vision's reading order
   **[Claude's call]**.
@@ -286,7 +286,7 @@ sizes, colours or animation values).
 Package (`ScanMarkdownBuilderTests`, `ScanLayoutTests`):
 - Title, headings, bullets and numbers come out as `#`, `##`, `- ` and `N. `; the page's bullet
   glyphs are gone; the page's numbers are kept.
-- Wrapped lines join with a space in Latin text and with none in Chinese, Japanese and Korean;
+- Wrapped lines join with a space in Latin text and with none in Chinese and Japanese (Korean, which spaces its words, joins with a space);
   a mixed page joins each seam correctly.
 - A line-end hyphen is kept; no character of the input is lost (every non-whitespace character
   of the input appears in the output, in order, apart from removed bullet glyphs).
@@ -355,8 +355,8 @@ review of the camera step needs a device.
 11. **Markers that are neither a glyph nor a plain number** ("a.", "(2)", "1.2") make a `- ` item
     that keeps the marker at the start of its text, so no character is lost. Numbers keep their
     delimiter (`3.` or `12)`).
-12. **Korean joins with no space**, as the spec says (CJK rule), even though Korean prose spaces
-    its words; revisit if Carlos's device test shows run-together Korean words.
+12. **Korean joins with a space** (changed at review, 2026-11-27): Korean spaces its words, so a
+    wrapped Korean line joins the next like Latin text. Only Chinese and Japanese join with none.
 13. **Camera off is a system alert** (the approved line, Settings and Cancel), not the page's
     notice: Scan is tapped inside Files, where the page's notice is hidden under the menu.
 14. **If both the open document and the side write fail,** the scanned text is held in memory

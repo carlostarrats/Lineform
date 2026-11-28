@@ -49,7 +49,7 @@ final class ScanMarkdownBuilderTests: XCTestCase {
         XCTAssertEqual(ScanMarkdownBuilder.join(["The light came", "in low"]), "The light came in low")
         XCTAssertEqual(ScanMarkdownBuilder.join(["普通燕鸥在四月", "下旬抵达"]), "普通燕鸥在四月下旬抵达")
         XCTAssertEqual(ScanMarkdownBuilder.join(["日本語の文章は", "続きます。"]), "日本語の文章は続きます。")
-        XCTAssertEqual(ScanMarkdownBuilder.join(["한국어", "문장"]), "한국어문장")
+        XCTAssertEqual(ScanMarkdownBuilder.join(["한국어", "문장"]), "한국어 문장")
         // A mixed page joins each seam by the characters on either side of it.
         XCTAssertEqual(ScanMarkdownBuilder.join(["Read the 说明", "carefully and", "然后开始"]), "Read the 说明carefully and然后开始")
     }

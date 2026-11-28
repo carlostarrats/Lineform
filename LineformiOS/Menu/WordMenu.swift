@@ -298,6 +298,9 @@ struct WordMenu: View {
                     Spacer(minLength: 24)
                     words
                         .padding(.bottom, WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 24)
+                        // The words stop short of the page strip on the right, so a long one
+                        // (German "Markdown-Grundlagen") shrinks to fit instead of going under it.
+                        .padding(.trailing, MenuSlideOverMotion.strip)
                 }
                 .padding(.horizontal, WordMenuMetrics.wordInset)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
@@ -451,6 +454,7 @@ struct WordMenuWordButton: View {
     var action: () -> Void
 
     @Environment(\.wordMenuPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var largeSize = WordMenuMetrics.largeWordSize
     @ScaledMetric(relativeTo: .title3) private var smallSize = WordMenuMetrics.smallWordSize
 
@@ -465,6 +469,9 @@ struct WordMenuWordButton: View {
                 .tracking(isSmall ? 0 : -0.68)
                 .foregroundStyle(palette.color(ink))
                 .multilineTextAlignment(.leading)
+                // One line that shrinks to fit (accessibility sizes wrap instead).
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.7)
                 .padding(.vertical, isSmall ? 8 : 3)
                 // A small word's row is drawn 40 pt (§19); its target still reaches 44 pt, the
                 // extra 2 pt above and below taken back so the rows keep the mockup's pitch.

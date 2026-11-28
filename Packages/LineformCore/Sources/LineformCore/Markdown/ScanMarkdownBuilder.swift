@@ -81,7 +81,7 @@ public enum ScanMarkdownBuilder {
     // MARK: - Joining lines
 
     /// The wrapped lines of one block as one line: a space between Latin-script lines, none where
-    /// either side is Chinese, Japanese or Korean, and none after a line-end hyphen (which is
+    /// either side is Chinese or Japanese, and none after a line-end hyphen (which is
     /// kept, so no character of the page is dropped).
     public static func join(_ lines: [String]) -> String {
         var result = ""
@@ -92,7 +92,7 @@ public enum ScanMarkdownBuilder {
                 result = line
                 continue
             }
-            if last == "-" || ScanText.isCJK(last) || ScanText.isCJK(first) {
+            if last == "-" || ScanText.joinsWithoutSpace(last) || ScanText.joinsWithoutSpace(first) {
                 result += line
             } else {
                 result += " " + line

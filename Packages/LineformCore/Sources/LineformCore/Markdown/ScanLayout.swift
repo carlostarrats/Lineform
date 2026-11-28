@@ -262,8 +262,8 @@ public enum ScanLayout {
 
 /// The character rules the layout and the builder share.
 enum ScanText {
-    /// Chinese, Japanese and Korean characters (and their punctuation): wrapped lines join with no
-    /// space beside one (scan spec §3.4).
+    /// Chinese, Japanese and Korean characters (and their punctuation). Wrapped lines join with no
+    /// space beside a Chinese or Japanese one (`joinsWithoutSpace`, scan spec §3.4).
     static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
         switch scalar.value {
         case 0x1100...0x11FF,   // Hangul Jamo
@@ -286,6 +286,23 @@ enum ScanText {
         default:
             false
         }
+    }
+
+    /// Hangul: Korean is wide like Chinese and Japanese but puts spaces between words.
+    static func isHangul(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x1100...0x11FF, 0x3130...0x318F, 0xA960...0xA97F, 0xAC00...0xD7AF, 0xD7B0...0xD7FF,
+             0xFFA0...0xFFDC:
+            true
+        default:
+            false
+        }
+    }
+
+    /// Chinese and Japanese (not Korean, which spaces its words): a wrapped line joins the next
+    /// with no space beside one of these.
+    static func joinsWithoutSpace(_ scalar: Unicode.Scalar) -> Bool {
+        isCJK(scalar) && !isHangul(scalar)
     }
 
     /// A character set wide (two Latin characters' room).
