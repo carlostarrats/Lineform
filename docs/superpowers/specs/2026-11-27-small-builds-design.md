@@ -358,3 +358,6 @@ Made while building (Build 7, 2026-11-27):
     a sidebar row, not the notes (2.3).
 20. **Privacy.md** gains one line on Shortcuts, Siri and Spotlight: names and folders only, never
     text, local index only (5).
+21. (Review) The Privacy.md line on Shortcuts, Siri and Spotlight stays: it is accurate (Spotlight is
+    given only each note's name and folder, checked in both apps' note entity) and it covers a new
+    way the notes can be reached.
