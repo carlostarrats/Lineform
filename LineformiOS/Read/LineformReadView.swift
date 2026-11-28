@@ -29,6 +29,8 @@ import UIKit
 final class LineformReadView: UITextView {
     /// Bottom page inset, the Mac Read view's 32 pt. The sides come from `EditorReadingLayout`.
     static let verticalInset: CGFloat = 32
+    /// Room between a sideways screen's safe-area edge (the Dynamic Island side) and the text.
+    static let safeAreaSidePadding: CGFloat = 16
     /// Top page inset: the editor's (`LineformTextView.pageTopInset`), so the first line stays put
     /// when the page switches between Write and Read (owner review 4: it dropped 12 pt in Read).
     static var topInset: CGFloat { LineformTextView.pageTopInset }
@@ -464,8 +466,14 @@ final class LineformReadView: UITextView {
 
     private func updateTextContainerInset() {
         let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: layoutProfile)
+        // Read fills the screen under the safe area; sideways, the Dynamic Island and the rounded
+        // corners sit on the left and right, so the text keeps clear of them. Upright the side
+        // insets are zero and nothing changes.
+        let safe = window?.safeAreaInsets ?? .zero
+        let left = max(side, safe.left + Self.safeAreaSidePadding)
+        let right = max(side, safe.right + Self.safeAreaSidePadding)
         // Line focus adds room below the text so the last line can reach the band.
-        let inset = UIEdgeInsets(top: Self.topInset, left: side, bottom: Self.verticalInset + lineFocusBottomRoom, right: side)
+        let inset = UIEdgeInsets(top: Self.topInset, left: left, bottom: Self.verticalInset + lineFocusBottomRoom, right: right)
         if textContainerInset != inset {
             textContainerInset = inset
         }
@@ -636,6 +644,11 @@ final class LineformReadView: UITextView {
     }
 
     // MARK: - Layout
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
 
     override func layoutSubviews() {
         updateTextContainerInset()

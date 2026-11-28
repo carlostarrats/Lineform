@@ -73,8 +73,31 @@ final class OrientationGateTests: XCTestCase {
         gate.isLandscape = { false }
         gate.invalidate = {}
         gate.requestPortrait = { portraitRequests += 1 }
+        gate.heldLandscape = { nil }
+        gate.requestLandscape = { _ in XCTFail("an upright phone is never turned sideways") }
         gate.update(Context(displayMode: .read))
         gate.update(Context(displayMode: .write))
         XCTAssertEqual(portraitRequests, 0)
+    }
+
+    func testReadOpenedWhileHeldSidewaysTurnsToMatch() {
+        let gate = OrientationGate()
+        var sideways = false
+        var landscapeRequests: [UIInterfaceOrientationMask] = []
+        gate.isLandscape = { sideways }
+        gate.invalidate = {}
+        gate.requestPortrait = { sideways = false }
+        gate.heldLandscape = { .landscapeRight }
+        gate.requestLandscape = { landscapeRequests.append($0); sideways = true }
+
+        // Write is upright although the phone is held sideways; switching to Read turns it.
+        gate.update(Context(displayMode: .write))
+        XCTAssertTrue(landscapeRequests.isEmpty)
+        gate.update(Context(displayMode: .read))
+        XCTAssertEqual(landscapeRequests, [.landscapeRight])
+
+        // Already sideways: opening slides from Read asks nothing more.
+        gate.update(Context(displayMode: .read, isShowingSlides: true))
+        XCTAssertEqual(landscapeRequests.count, 1)
     }
 }

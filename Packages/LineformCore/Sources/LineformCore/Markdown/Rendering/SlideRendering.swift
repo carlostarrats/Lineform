@@ -1,4 +1,9 @@
 import Foundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// How a slide is drawn, on both apps: Read's renderer and providers, the writer's theme and font,
 /// bigger. Each slide renders on its own (plus its neighbours, kept by `SlideRenderCache`), so a
@@ -37,7 +42,7 @@ public enum SlideRendering {
         displayMetrics: RenderDisplayMetrics
     ) -> NSAttributedString {
         let scale = scale(forWidth: areaWidth)
-        return MarkdownPreviewRenderer().render(
+        let rendered = MarkdownPreviewRenderer().render(
             slide.renderText(in: text),
             profile: slideProfile(profile, width: areaWidth),
             columnWidth: columnWidth,
@@ -51,6 +56,31 @@ public enum SlideRendering {
             headingScale: scale,
             displayMetrics: displayMetrics
         )
+        return tighteningBlockGaps(rendered, bodySize: CGFloat(slideProfile(profile, width: areaWidth).fontSize))
+    }
+
+    /// The fraction of the slide's body size an empty line between blocks is allowed to take.
+    static let blockGapFraction: CGFloat = 0.5
+
+    /// Read separates blocks with an empty line at the body size (plus the line height); at a
+    /// slide's size that is two lines of air under every heading. The mockup keeps about one, so
+    /// on a slide the empty separator lines are capped at half the body size. Read is unchanged.
+    static func tighteningBlockGaps(_ rendered: NSAttributedString, bodySize: CGFloat) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: rendered)
+        let string = result.string as NSString
+        let cap = max(1, bodySize * blockGapFraction)
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byParagraphs, .substringNotRequired]) { _, range, enclosing, _ in
+            guard range.length == 0, enclosing.length > 0 else { return }
+            let current = result.attribute(.paragraphStyle, at: enclosing.location, effectiveRange: nil) as? NSParagraphStyle
+            let style = (current?.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+            style.lineHeightMultiple = 1
+            style.minimumLineHeight = 0
+            style.maximumLineHeight = cap
+            style.paragraphSpacingBefore = 0
+            style.paragraphSpacing = 0
+            result.addAttribute(.paragraphStyle, value: style, range: enclosing)
+        }
+        return result
     }
 }
 
