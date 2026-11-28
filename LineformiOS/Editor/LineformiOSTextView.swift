@@ -684,14 +684,7 @@ extension LineformTextView {
     /// The range a rotor lands on from `current` (nil: the rotor starts at `caret`): the first of
     /// `ranges` after it going forward, the last before it going back. Nil at either end.
     static func rotorTarget(in ranges: [NSRange], from current: NSRange?, caret: Int, forward: Bool) -> NSRange? {
-        let sorted = ranges.filter { $0.location != NSNotFound && $0.length > 0 }
-            .sorted { ($0.location, $1.length) < ($1.location, $0.length) }
-        if let current {
-            return forward
-                ? sorted.first { $0.location > current.location || ($0.location == current.location && $0.length < current.length) }
-                : sorted.last { $0.location < current.location || ($0.location == current.location && $0.length > current.length) }
-        }
-        return forward ? sorted.first { $0.location >= caret } : sorted.last { $0.location < caret }
+        MarkdownNavigationItems.rotorTarget(in: ranges, from: current, caret: caret, forward: forward)
     }
 
     /// The text range of `range`, clamped to the text; nil when it falls outside.
