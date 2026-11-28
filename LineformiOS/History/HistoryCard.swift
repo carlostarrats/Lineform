@@ -142,6 +142,8 @@ struct HistoryCard: View {
     static let horizontalPadding: CGFloat = 14
     static let verticalPadding: CGFloat = 12
     static let itemSpacing: CGFloat = 10
+    /// The extra room between › and Done.
+    static let arrowsToDoneGap: CGFloat = 18
     static let buttonDiameter: CGFloat = 36
     static let shadowOpacity: CGFloat = 0.15
     static let shadowRadius: CGFloat = 10
@@ -193,8 +195,12 @@ struct HistoryCard: View {
                 versionLine(inks)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.hasSelection {
-                    stepButton(-1, inks)
-                    stepButton(1, inks)
+                    HStack(spacing: Self.itemSpacing) {
+                        stepButton(-1, inks)
+                        stepButton(1, inks)
+                    }
+                    // Clear of Done, so a thumb on › never lands on it (owner, 2026-11-28).
+                    .padding(.trailing, Self.arrowsToDoneGap)
                 }
                 doneButton(inks)
             }

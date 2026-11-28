@@ -3114,7 +3114,12 @@ struct EditorContainerView: View {
         guard let payload = notification.object as? LineformAppNotification.Payload else { return }
         // The mapped extractor speaks the same words as before and records where each run came
         // from (with the start's base offset), so Read can highlight the spoken word.
-        let map = SpeechTextExtractor.mapped(from: document.text, range: speechSourceRange(for: payload))
+        var map = SpeechTextExtractor.mapped(from: document.text, range: speechSourceRange(for: payload))
+        // A caret with nothing to read after it (at the end): the whole document, as on iPhone.
+        if payload.selectedRange?.length == 0,
+           map.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            map = SpeechTextExtractor.mapped(from: document.text)
+        }
         speechController.startSpeaking(map, documentText: document.text)
     }
 

@@ -223,6 +223,8 @@ enum WordMenuMetrics {
     static let minimumTarget: CGFloat = 44
     /// The round bottom-right button (⋯, ✕, ←).
     static let cornerButtonDiameter: CGFloat = 48
+    /// The extra room between a title and rows that follow it directly.
+    static let titleToRowsExtra: CGFloat = 12
     /// Room below a page's last row for the corner button.
     static let bottomClearance: CGFloat = 110
 }
@@ -232,6 +234,9 @@ enum WordMenuMetrics {
 /// A section page: the title, then the rows in a scroll view, on the wash (drawn by the menu).
 struct WordMenuPageScaffold<Content: View>: View {
     var title: String
+    /// A page whose rows start right under the title (no grey note between) gets a little more
+    /// room there (owner, 2026-11-28: Settings, About). Files keeps its own spacing.
+    var startsWithRows = false
     @ViewBuilder var content: () -> Content
     @Environment(\.wordMenuPalette) private var palette
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize = WordMenuMetrics.sectionTitleSize
@@ -252,7 +257,7 @@ struct WordMenuPageScaffold<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, WordMenuMetrics.titleInset - WordMenuMetrics.pageInset)
                     .padding(.top, WordMenuMetrics.headerTop)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, startsWithRows ? 8 + WordMenuMetrics.titleToRowsExtra : 8)
                 content()
             }
             .padding(.horizontal, WordMenuMetrics.pageInset)
@@ -501,8 +506,12 @@ struct WordMenuNote: View {
             .foregroundStyle(palette.color(palette.secondary))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
-            .padding(.bottom, 4)
+            // Clear room before the choices under it, on every page (owner, 2026-11-28: the grey
+            // text sat tight against them).
+            .padding(.bottom, WordMenuNote.gapBelow)
     }
+
+    static let gapBelow: CGFloat = 12
 }
 
 /// The one primary button style: a full-width Lineform-blue pill (Connect, New Document).

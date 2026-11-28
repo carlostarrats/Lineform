@@ -227,3 +227,40 @@ file. Fixed and checked in the simulator:
 - **File switch:** Files card → another document, and selection → ⋯ → Files → another document,
   both show the new file. The old-file report didn't reproduce; it may have been the slow open
   of a big file, now covered.
+
+## Evening review, 2026-11-28 (iPhone; every item mirrored on the Mac where it exists)
+
+- **Purple vertical line after Accept: removed.** The AI change bar in the left margin is gone on
+  both apps (iPhone `QuoteBars`, Mac `ChangeMarksDrawing`, `QuoteBarLayout.aiWidth`). Accepted
+  words still show in lighter ink; the review still underlines insertions. Quote bars stay.
+- **Find highlights hug the words.** The system find decoration ran ~10 pt above and ~3 pt below
+  the text, so stacked lines touched. The editor now draws its own (`+FindHighlights`): one
+  rounded rect per line, 1.5 pt above and below the glyphs; the current match yellow, others a
+  faint ink wash. The find bar itself is the system's `UIFindInteraction` bar (the ✓ on the left,
+  "2 of 10" and ↑/↓ are Apple's layout, not ours); it sits on the keyboard. It was at the screen's
+  bottom edge only because the simulator was in hardware-keyboard mode (no software keyboard).
+- **History card:** more space between the grey line and the results; ‹ › moved 18 pt further
+  from Done.
+- **Spacing:** every grey caption (`WordMenuNote.gapBelow`, 12 pt) has room before the choices
+  under it (Connect Your AI, Settings' Workspace note, …). Pages that go straight from title to
+  rows (Settings, About, Export & Print, Outline) get 12 pt more under the title
+  (`startsWithRows`). Files, search, Themes and Markdown Basics are unchanged, as asked.
+- **Liquid drag:** dragging the AI card bends its top edge with the drag's speed (up to 14 pt) and
+  it springs back with a low-damped wobble on release. None under Reduce Motion.
+- **Heading leading is optical** (both apps, Read, Preview and export): a heading's line-height
+  multiple shrinks with its size, `1 + (m − 1) × body / size`, never below 1.08, so a large title's
+  wrapped lines no longer look looser than the body.
+- **Read Aloud start (kept):** a selection reads the selection; a caret in Write reads from the
+  caret to the end (like Books and Kindle reading from where you are); Read mode, or a caret at
+  the end, reads the whole document. The Mac now also falls back to the whole document when the
+  caret is at the end (iPhone parity).
+- **Keyboard missing after Accept in the simulator:** Simulator ▸ I/O ▸ Keyboard ▸ Connect
+  Hardware Keyboard hides the software keyboard once the Mac keyboard is used (⌘K toggles it). A
+  phone has no such mode; the app's own path brings the keyboard back.
+- **"kkkk" / "ssss" text:** no document on disk had repeated-letter runs and the code has no path
+  that writes repeated characters; consistent with a held simulator key repeating. Watch for it on
+  a real phone.
+- **Connect Your AI ▸ Other, model choice:** Claude, ChatGPT and Google pick from a curated list
+  (cheapest by default). Other takes the model name the provider documents, typed at Connect, and
+  Connect checks it really answers. Fetching the server's `/v1/models` list to offer a picker is a
+  possible later step (owner decision).

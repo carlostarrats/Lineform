@@ -68,6 +68,32 @@ public enum MarkdownTextStyle {
         return paragraphStyle
     }
 
+    /// A heading's line spacing in Read: the body's extra leading in POINTS, not the same multiple
+    /// (owner, 2026-11-28: one multiple read loose on large headings and tight on body text). A
+    /// heading `k` times the body's size gets `1 + (m - 1) / k`, never below
+    /// `minimumHeadingLineHeightMultiple`; a multiple under 1 is the body's own rule.
+    public static func headingLineHeightMultiple(for profile: ReadingProfile, headingSize: CGFloat) -> CGFloat {
+        let body = max(1, CGFloat(profile.fontSize))
+        let multiple = CGFloat(profile.lineHeightMultiple)
+        guard multiple > 1, headingSize > body else { return multiple }
+        return max(minimumHeadingLineHeightMultiple, 1 + (multiple - 1) * body / headingSize)
+    }
+
+    public static let minimumHeadingLineHeightMultiple: CGFloat = 1.08
+
+    /// `paragraphStyle` for a heading: its line height from `headingLineHeightMultiple`.
+    public static func headingParagraphStyle(
+        for profile: ReadingProfile,
+        font: PlatformFont,
+        blockSpacing: CGFloat = 0
+    ) -> PlatformMutableParagraphStyle {
+        let style = paragraphStyle(for: profile, font: font, blockSpacing: blockSpacing)
+        if CGFloat(profile.lineHeightMultiple) > 1 {
+            style.lineHeightMultiple = headingLineHeightMultiple(for: profile, headingSize: font.pointSize)
+        }
+        return style
+    }
+
     public static func blockSpacingParagraphStyle(
         for profile: ReadingProfile,
         font: PlatformFont,

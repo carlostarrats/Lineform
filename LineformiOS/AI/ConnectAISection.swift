@@ -293,6 +293,7 @@ struct ConnectAISection: View {
                 .foregroundStyle(palette.color(palette.secondary))
                 .textSelection(.enabled)
                 .padding(.horizontal, 4)
+                .padding(.bottom, WordMenuNote.gapBelow)
         }
         WordMenuRow(title: ConnectAIPresentation.disconnectTitle, accessory: .none, isDestructive: true) {
             form.disconnect()

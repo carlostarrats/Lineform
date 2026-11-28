@@ -101,7 +101,7 @@ struct OutlineSection: View {
     }
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.outline.title) {
+        WordMenuPageScaffold(title: WordMenuItem.outline.title, startsWithRows: true) {
             if let model {
                 list(model)
             }

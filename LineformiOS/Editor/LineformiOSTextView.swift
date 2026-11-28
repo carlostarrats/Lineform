@@ -122,6 +122,11 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var spokenWordStore: ReadSpokenWordState?
         /// The quote bars (`LineformiOSTextView+QuoteBars.swift`).
         var quoteBarsView: QuoteBarsView?
+        /// Find: the matches the system find bar asked us to draw, by style.
+        var foundTextStyles: [NSRange: UITextSearchFoundTextStyle] = [:]
+        var findHighlightsView: FindHighlightsView?
+        var needsFindHighlightsRedraw = false
+        var findHighlightsDrawnOrigin: CGPoint = .zero
         var needsQuoteBarsRedraw = false
         var quoteBarsDrawnOrigin: CGPoint = .zero
         var replacesSystemSelectionHighlight = false
@@ -390,6 +395,31 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         redrawHighlighterSelectionIfNeeded()
         refreshSpokenWordIfScrolled()
         redrawQuoteBarsIfNeeded()
+        redrawFindHighlightsIfNeeded()
+    }
+
+    // MARK: Find highlights
+    // The system's find marks are drawn from the line fragment, so with Lineform's line height
+    // they reach far above the words and run into the line above (owner, 2026-11-28). We draw
+    // our own, fitted to the glyphs (`LineformTextView+FindHighlights`).
+
+    // UIKit's Swift overlay wraps this one as non-open, so it is replaced by its selector: the
+    // find session calls the Objective-C method.
+    @objc(decorateFoundTextRange:inDocument:usingStyle:)
+    func lineformDecorate(foundTextRange range: UITextRange, inDocument document: Any?,
+                          usingStyle style: UITextSearchFoundTextStyle) {
+        let location = offset(from: beginningOfDocument, to: range.start)
+        let length = offset(from: range.start, to: range.end)
+        guard location >= 0, length > 0 else { return }
+        let key = NSRange(location: location, length: length)
+        if style == .normal { state.foundTextStyles[key] = nil } else { state.foundTextStyles[key] = style }
+        setNeedsFindHighlightsRedraw()
+    }
+
+    override func clearAllDecoratedFoundText() {
+        guard !state.foundTextStyles.isEmpty else { return }
+        state.foundTextStyles = [:]
+        setNeedsFindHighlightsRedraw()
     }
 
     // The highlighter follows the focus, as UIKit's own selection does.

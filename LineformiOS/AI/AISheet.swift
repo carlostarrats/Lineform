@@ -131,6 +131,14 @@ struct AIChangeNavigator: View {
 
 /// The split's numbers: the mockup's, at its defaults.
 enum AISplitMetrics {
+    /// How far the card's top edge bends at full wobble.
+    static let wobbleReach: CGFloat = 14
+    /// The bend for a drag's speed (pt/s, down positive): it leads the finger, so moving up bulges
+    /// the edge up; capped at ±1.
+    static func wobble(forVelocity velocity: CGFloat) -> CGFloat {
+        max(-1, min(1, -velocity / 2200))
+    }
+
     /// The card's inset from the screen's sides and bottom (the seam around it).
     static let inset: CGFloat = 6
     /// The seam between the page and the card once they have pulled apart.
@@ -238,6 +246,10 @@ struct AISplit: ViewModifier {
     @State private var height: CGFloat = 0
     /// See `AISplitLayout.separation`.
     @State private var separation: CGFloat = 1
+    /// The card's top edge bending with the drag, -1…1 (up is positive): it leads the finger and
+    /// wobbles back when let go, so the card moves like liquid, not a rigid slab (owner,
+    /// 2026-11-28). See `AISplitLayout.wobble`.
+    @State private var wobble: CGFloat = 0
     /// Where it rests when the writer is not typing: the split or the sheet.
     @State private var rest: CGFloat = 0
     @State private var screen = CGSize(width: 402, height: 874)
@@ -264,6 +276,7 @@ struct AISplit: ViewModifier {
             .modifier(AISplitLayout(
                 height: height,
                 separation: separation,
+                wobble: wobble,
                 screen: screen,
                 outsets: outsets,
                 keyboard: isTyping ? keyboard : 0,
@@ -349,6 +362,10 @@ struct AISplit: ViewModifier {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { height = next }
+                    if !reduceMotion {
+                        let bend = AISplitMetrics.wobble(forVelocity: value.velocity.height)
+                        withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.75)) { wobble = bend }
+                    }
                     lastDragChange = Date()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { settleIfDropped() }
                 }
@@ -378,6 +395,10 @@ struct AISplit: ViewModifier {
 
     private func settleDrag(velocity: CGFloat) {
         dragStart = nil
+        // Let go: the edge springs back past flat and settles, a small jelly wobble.
+        if wobble != 0 || velocity != 0 {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.32)) { wobble = 0 }
+        }
         let target = AISplitMetrics.snap(height - velocity * 0.2, screenHeight: screen.height)
         if target <= AISplitMetrics.pill {
             if AISheetView.locksDismissal(conversation) {
@@ -501,6 +522,8 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
     /// decides); Ask's open runs it slower than the height, so the two cards open stuck together
     /// and the melt's neck stretches and snaps as on a drag (owner, 2026-11-28).
     var separation: CGFloat
+    /// The card's top edge bend, -1…1: up bulges it above the card, down dips into it.
+    var wobble: CGFloat
     let screen: CGSize
     let outsets: EdgeInsets
     let keyboard: CGFloat
@@ -511,9 +534,9 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
     let card: AnyView
     let head: AnyView
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(height, separation) }
-        set { height = newValue.first; separation = newValue.second }
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(height, AnimatablePair(separation, wobble)) }
+        set { height = newValue.first; separation = newValue.second.first; wobble = newValue.second.second }
     }
 
     func body(content: Content) -> some View {
@@ -561,6 +584,12 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                                       pageRadius: bottomRadius, cardRadius: cardRadius)
                                 .mask { OutsidePage(screen: screenRect, page: pageShape).fill(style: FillStyle(eoFill: true)) }
                         }
+                        if abs(wobble) > 0.005 {
+                            // Above the card: a lens of card colour (bulge) or of seam (dip).
+                            CardEdgeBend(cardRect: CGRect(x: inset, y: cardTop, width: w - 2 * inset, height: cardHeight),
+                                         cornerRadius: cardRadius, amount: wobble * AISplitMetrics.wobbleReach)
+                                .fill(wobble > 0 ? cardColor : seamColor)
+                        }
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -593,6 +622,26 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                     .ignoresSafeArea()
                 }
             }
+    }
+}
+
+/// The card's top edge bent by `amount` points (positive bulges up out of the card, negative dips
+/// into it), between its corners: drawn as the lens between the straight edge and the curve.
+private struct CardEdgeBend: Shape {
+    var cardRect: CGRect
+    var cornerRadius: CGFloat
+    var amount: CGFloat
+
+    func path(in _: CGRect) -> Path {
+        let top = cardRect.minY
+        let left = cardRect.minX + cornerRadius * 0.6
+        let right = cardRect.maxX - cornerRadius * 0.6
+        var path = Path()
+        path.move(to: CGPoint(x: left, y: top))
+        // A quadratic's peak is half its control's offset.
+        path.addQuadCurve(to: CGPoint(x: right, y: top), control: CGPoint(x: cardRect.midX, y: top - amount * 2))
+        path.closeSubpath()
+        return path
     }
 }
 

@@ -1260,9 +1260,10 @@ public struct MarkdownPreviewRenderer {
            let lighter = AtkinsonNextFace.font(size: resolvedHeadingFont.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
             resolvedHeadingFont = lighter
         }
-        let paragraphStyle = usesBlockSpacing
-            ? MarkdownTextStyle.blockSpacingParagraphStyle(for: profile, font: resolvedHeadingFont, additionalSpacing: 4)
-            : MarkdownTextStyle.paragraphStyle(for: profile, font: resolvedHeadingFont)
+        let paragraphStyle = MarkdownTextStyle.headingParagraphStyle(
+            for: profile, font: resolvedHeadingFont,
+            blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) + 4 : 0
+        )
 
         return [
             NSAttributedString.Key.font: resolvedHeadingFont,

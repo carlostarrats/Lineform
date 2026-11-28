@@ -109,7 +109,7 @@ struct SettingsSection: View {
     }
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.settings.title) {
+        WordMenuPageScaffold(title: WordMenuItem.settings.title, startsWithRows: true) {
             ForEach(Self.rows) { row in toggle(row) }
             if let files {
                 WordMenuGroupLabel(title: Self.filesGroupTitle)
@@ -132,7 +132,7 @@ struct SettingsSection: View {
                     .foregroundStyle(palette.color(palette.secondary))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
-                    .padding(.bottom, 4)
+                    .padding(.bottom, WordMenuNote.gapBelow)
                 WorkspaceFoldersRows(files: files)
             }
             // Clear Version History deletes: its own group, last, with space above it.

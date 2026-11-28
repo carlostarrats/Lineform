@@ -26,9 +26,6 @@ public enum QuoteBarLayout {
 
     /// The bar's width and its ink: the quote's own ink, faint.
     public static let width: CGFloat = 2.5
-    /// The AI change bar beside accepted AI text: thinner than a quote's, a quiet marker
-    /// (owner, 2026-11-28: the first one read as a thick line in the margin).
-    public static let aiWidth: CGFloat = 1.5
     public static let inkAlpha: CGFloat = 0.28
     /// Read: where depth `level` (0-based) draws its bar, from the line's leading edge. Quotes are
     /// indented 22 pt a level (`MarkdownPreviewRenderer`), so the bar sits in that indent.
