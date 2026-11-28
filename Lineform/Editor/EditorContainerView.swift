@@ -972,6 +972,21 @@ struct EditorContainerView: View {
                 }
             }
 
+            // An announcement: the same Muse modal, only while nothing else holds the window
+            // (owner review B, 2026-11-27; the iPhone's announcement sheet is the model).
+            if let announcement = announcementStore.visible,
+               presentedAppModal == nil, !isShowingQuickOpen, !defaultMarkdownApp.isPromptVisible {
+                museModalLayer(scrimZIndex: 3, modalZIndex: 4, onDismiss: { announcementStore.dismiss(announcement) }) { geometry in
+                    AnnouncementModal(
+                        announcement: announcement,
+                        usesDarkChrome: theme.usesDarkChrome,
+                        availableWidth: geometry.size.width,
+                        onAction: { announcementStore.performAction(for: announcement) },
+                        onDismiss: { announcementStore.dismiss(announcement) }
+                    )
+                }
+            }
+
             // Quick open (⌘K) uses the same shared Muse modal language as Settings:
             // scrim + centered card + Esc/outside-click dismissal.
             if isShowingQuickOpen {
@@ -1095,10 +1110,11 @@ struct EditorContainerView: View {
             VStack(spacing: 0) {
                 editorContent
                     .frame(minWidth: EditorLayout.minimumContentWidth, minHeight: EditorLayout.minimumContentHeight)
-                    // The announcement card hangs off the CONTENT, not the outer ZStack, so
+                    // The default-app card hangs off the CONTENT, not the outer ZStack, so
                     // it can never overlap the status bar below it. Still an overlay rather
                     // than a laid-out row, so the top edge of the shell — what the
                     // translucent toolbar samples — is unchanged whether it is up or not.
+                    // (Announcements are a centred modal now: see `AnnouncementModal`.)
                     .overlay(alignment: .bottomTrailing) {
                         if defaultMarkdownApp.isPromptVisible {
                             DefaultMarkdownAppCard(
@@ -1110,21 +1126,6 @@ struct EditorContainerView: View {
                                 onNotNow: { defaultMarkdownApp.dismissPrompt() }
                             )
                             .padding(DefaultMarkdownAppCard.edgeInset)
-                            .transition(
-                                reduceMotion
-                                    ? .opacity
-                                    : .opacity.combined(with: .offset(y: 8))
-                            )
-                        } else if let announcement = announcementStore.visible {
-                            AnnouncementCard(
-                                announcement: announcement,
-                                usesDarkChrome: currentTheme.usesDarkChrome,
-                                onAction: { announcementStore.performAction(for: announcement) },
-                                onDismiss: { announcementStore.dismiss(announcement) }
-                            )
-                            .padding(AnnouncementCard.edgeInset)
-                            // Reduce Motion is honoured by the `.animation` modifier on the
-                            // shell, which returns nil and drops the transition to a cut.
                             .transition(
                                 reduceMotion
                                     ? .opacity

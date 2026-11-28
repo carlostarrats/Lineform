@@ -1,155 +1,109 @@
 import SwiftUI
 import LineformCore
 
-/// The announcement card: a small floating card at the bottom-trailing corner of the
-/// EDITOR CONTENT (not the shell — hanging it off the content is what keeps it from
-/// overlapping the status bar beneath).
+/// An announcement on the Mac: a one-time Muse-style modal (the Settings modal's card over its
+/// scrim), centred in the window, matching the iPhone's announcement sheet. An optional picture
+/// sits above the title; then the body, the action as a full-width prominent button, and
+/// "Not now" under it. Not now, Escape, a click on the scrim and the action all dismiss the
+/// announcement for good (`AnnouncementStore`'s rules).
 ///
-/// It is an overlay rather than a laid-out row for the same reason Find & Replace is:
-/// the top edge of the shell is what the translucent toolbar samples, so nothing may be
-/// added there. Top-trailing is already Find & Replace's corner, so this takes the
-/// opposite end.
+/// Owner review B (2026-11-27): the bottom-corner card was easy to miss and had no room for a
+/// picture; the modal is the iPhone's model.
 ///
-/// `usesDarkChrome` is THREADED from the theme, never read from
-/// `@Environment(\.colorScheme)` — a nested control that reads the environment renders
-/// invisible text after a tab or inspector transition.
-struct AnnouncementCard: View {
+/// Title and body are remote input and render as plain `Text` (verbatim), never Markdown.
+/// `usesDarkChrome` is THREADED from the theme, never read from `@Environment(\.colorScheme)`.
+struct AnnouncementModal: View {
     let announcement: Announcement
     let usesDarkChrome: Bool
+    let availableWidth: CGFloat
     var onAction: () -> Void
     var onDismiss: () -> Void
 
-    @State private var isHoveringClose = false
-    @State private var isHoveringAction = false
+    static let idealWidth: CGFloat = 420
+    static var notNowTitle: String { String(localized: "Not now") }
 
-    static let cornerRadius: CGFloat = LineformDesign.FloatingCard.radius
-    /// Ideal width. A CAP, not a fixed size — see the `.frame` comment below.
-    static let maximumWidth: CGFloat = 326
-    /// Inset from the content area's bottom-trailing corner.
-    static let edgeInset: CGFloat = 16
+    static func cardWidth(availableWidth: CGFloat) -> CGFloat {
+        min(idealWidth, max(260, availableWidth - 48))
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            icon
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(announcement.title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(primaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(announcement.body)
-                    .font(.system(size: 11.5))
-                    .lineSpacing(2)
-                    .foregroundStyle(secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
-
+        VStack(alignment: .leading, spacing: 10) {
+            if let imageURL = announcement.imageURL {
+                AnnouncementPicture(url: imageURL, description: announcement.imageDescription,
+                                    placeholder: usesDarkChrome ? Color.white.opacity(0.06) : Color.black.opacity(0.05))
+                    .padding(.bottom, 6)
+            }
+            Text(verbatim: announcement.title)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(MuseModalChrome.primaryTextColor(usesDarkChrome: usesDarkChrome))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: announcement.body)
+                .font(.system(size: 13))
+                .lineSpacing(2)
+                .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 8) {
                 if let label = announcement.actionLabel {
                     Button(action: onAction) {
-                        HStack(spacing: 3) {
-                            Text(label)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9, weight: .semibold))
-                        }
-                        .font(.system(size: 11.5, weight: .medium))
-                        // The tint is drawn as a background on a padded label rather than
-                        // by growing the button: the negative outer padding puts the text
-                        // back on the same baseline and left edge it sits at unhovered, so
-                        // hovering tints the row without nudging the card's layout.
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(accentInk.opacity(actionTintOpacity))
-                        )
-                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .padding(.horizontal, -6)
-                        .padding(.vertical, -3)
+                        Text(verbatim: label).frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(accentInk)
-                    .onHover { isHoveringAction = $0 }
-                    .padding(.top, 3)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityAddTraits(.isLink)
+                    .accessibilityIdentifier("announcement.action")
                 }
+                Button(action: onDismiss) {
+                    Text(Self.notNowTitle).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("announcement.notNow")
             }
-
-            Spacer(minLength: 0)
-
-            closeButton
+            .padding(.top, 8)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 12)
-        .padding(.vertical, 13)
-        // maxWidth, never a fixed width: the editor's minimum content width is 220pt
-        // (`EditorLayout.minimumContentWidth`), so a fixed 326 plus insets overflows a
-        // narrow window and clips off-screen. The inner `Spacer(minLength: 0)` makes the
-        // row take the offered width up to this cap, so the card is its ideal size when
-        // there is room and compresses when there isn't — the same concession
-        // `findReplaceBar` makes.
-        .frame(maxWidth: Self.maximumWidth, alignment: .leading)
-        .modifier(FloatingCardChrome(usesDarkChrome: usesDarkChrome))
+        .environment(\.colorScheme, usesDarkChrome ? .dark : .light)
+        .museModalCard(
+            width: Self.cardWidth(availableWidth: availableWidth),
+            accessibilityLabel: String(localized: "Announcement: \(announcement.title)"),
+            padding: 28,
+            usesDarkChrome: usesDarkChrome
+        )
         .onExitCommand(perform: onDismiss)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Announcement: \(announcement.title)")
+        .accessibilityIdentifier("announcement.modal")
     }
+}
 
-    /// A soft tinted glyph rather than a loud badge — the app's whole posture is quiet,
-    /// and this is the one piece of chrome that arrives uninvited.
-    private var icon: some View {
-        Image(systemName: "sparkles")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(accentInk)
-            .frame(width: 24, height: 24)
-            .background(
-                Circle().fill(accentInk.opacity(usesDarkChrome ? 0.16 : 0.10))
-            )
-            .padding(.top, 1)
-    }
+/// The announcement's optional picture: fitted to the card's width, at most 240 pt tall, with
+/// rounded corners. While it loads, a soft 16:9 placeholder holds its place; if it can't load,
+/// it takes no space and the announcement reads as text alone.
+struct AnnouncementPicture: View {
+    let url: URL
+    let description: String?
+    let placeholder: Color
 
-    /// A real `Button`, not a hit-tested shape: an affordance drawn as geometry exists
-    /// for assistive tech only if it also carries an explicit AX identity, and the
-    /// simplest way to never get that wrong is a control that already has one.
-    private var closeButton: some View {
-        Button(action: onDismiss) {
-            Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(isHoveringClose ? primaryInk : secondaryInk)
-                .frame(width: 18, height: 18)
-                .background(
-                    Circle().fill(
-                        isHoveringClose
-                            ? (usesDarkChrome ? Color.white.opacity(0.12) : Color.black.opacity(0.07))
-                            : Color.clear
-                    )
-                )
-                .contentShape(Circle())
+    static let maximumHeight: CGFloat = 240
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: Self.maximumHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(description == nil)
+                    .accessibilityLabel(Text(verbatim: description ?? ""))
+            case .empty:
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(placeholder)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+            default:
+                EmptyView()
+            }
         }
-        .buttonStyle(.plain)
-        .onHover { isHoveringClose = $0 }
-        .accessibilityLabel("Dismiss announcement")
-        .padding(.top, -2)
-        .padding(.trailing, -2)
-    }
-
-    private var primaryInk: Color {
-        MuseModalChrome.primaryTextColor(usesDarkChrome: usesDarkChrome)
-    }
-
-    private var secondaryInk: Color {
-        MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome)
-    }
-
-    /// Hover wash behind the action label. Heavier on dark chrome for the same reason the
-    /// close button's is: the same alpha reads weaker against a dark card.
-    private var actionTintOpacity: Double {
-        guard isHoveringAction else { return 0 }
-        return usesDarkChrome ? 0.22 : 0.12
-    }
-
-    /// The one tinted element. Kept to the system accent so it matches whatever the
-    /// user has chosen system-wide rather than inventing a brand colour.
-    private var accentInk: Color {
-        Color.accentColor
     }
 }
 
@@ -169,7 +123,7 @@ struct DefaultMarkdownAppCard: View {
     static let makeDefaultTitle = String(localized: "Make Default")
     static let notNowTitle = String(localized: "Not Now")
     static let maximumWidth: CGFloat = 344
-    static let edgeInset = AnnouncementCard.edgeInset
+    static let edgeInset: CGFloat = 16
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -259,7 +213,7 @@ private struct FloatingCardSurface: ViewModifier {
     let usesDarkChrome: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: AnnouncementCard.cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: LineformDesign.FloatingCard.radius, style: .continuous)
         if #available(macOS 26, *) {
             content.glassEffect(.regular, in: shape)
         } else {

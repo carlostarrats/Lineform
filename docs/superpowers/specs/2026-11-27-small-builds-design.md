@@ -379,3 +379,19 @@ Made while building (Build 7, 2026-11-27):
 29. (Review B) **Workspace gets its own group in Settings** with one line under it: "Add Dropbox or
     any other folder, on this iPhone or shared with others. Its notes show in Files beside your
     own." The Mac's Workspace Folders note says the same for the Mac.
+30. (Review B) **Mac announcements are a modal now**, like the iPhone's sheet: the Settings
+    modal's card over its scrim, centred, with the title, the body, the action as a full-width
+    prominent button and "Not now" under it. Not now, Escape, a click outside and the action all
+    dismiss it for good. It waits while Settings, Connect Your AI, ⌘K or the default-app card is
+    up. The bottom-corner card is gone (the default-app card keeps that corner).
+31. (Review B) **Announcements may carry a picture.** Optional `imageURL` and `imageDescription`
+    in `announcements.json` (older builds ignore both keys). Most entries have none and look as
+    before. The picture sits above the title, fitted to the width, at most 240 pt tall; a soft
+    16:9 placeholder holds its place while it loads, and a picture that fails takes no space.
+    Only https on lineform.app (or a subdomain) is accepted, so an announcement never contacts
+    another server; a bad address skips the entry. The description is VoiceOver's; without it the
+    picture is decorative. Same on both apps.
+    Feed example: `{"id":"slides-2026-12","title":"…","body":"…","actionLabel":"See how",
+    "actionURL":"https://lineform.app/info/","imageURL":"https://lineform.app/assets/x.jpg",
+    "imageDescription":"…","platforms":["mac"]}`. `platforms` already picks the app(s).
+32. (Review B) **Check for Updates…** was already in the Lineform menu, under About Lineform.
