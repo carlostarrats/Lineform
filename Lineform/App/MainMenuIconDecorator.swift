@@ -423,6 +423,7 @@ enum MainMenuIconDecorator {
         "pdf": "doc.plaintext",
         "styled pdf": "doc.richtext",
         "rich text (.rtf)": "textformat",
+        "plain text": "text.alignleft",
         "rename": "pencil",
         "delete": "trash",
         "select next tab": "arrow.right",

@@ -472,23 +472,18 @@ final class EditorDisplayModeTests: XCTestCase {
         XCTAssertEqual(paperRedOverBlue, calmGreenOverBlue, accuracy: 0.020)
     }
 
-    func testHighContrastKeepsTheModalFieldNeutral() {
-        // High contrast strips theme color from the page, so it must strip it from the field.
-        // `Theme.theme(for:)` keeps the user's themeID under high contrast (the theme picker
-        // still shows their pick), which is why the field keys off `chromeTintID`, not `id`.
+    func testHighContrastKeepsTheThemesModalField() {
+        // High contrast changes only the ink: the page keeps its colour (`Theme.theme(for:)`,
+        // 2026-11-27), so the modal field keeps the theme's hue too, as without it.
         var profile = ReadingProfile.original
         profile.themeID = .paper
         profile.highContrastEnabled = true
 
         let theme = Theme.theme(for: profile)
         XCTAssertEqual(theme.id, .paper)
-        XCTAssertEqual(theme.chromeTintID, .system)
-        XCTAssertEqual(
-            MuseModalScrim.fieldGradientColors(for: theme.chromeTintID, usesDarkChrome: false),
-            [MuseModalScrim.fieldGradientTop, MuseModalScrim.fieldGradientBottom]
-        )
+        XCTAssertEqual(theme.backgroundColor, Theme.theme(for: .paper).backgroundColor)
+        XCTAssertEqual(theme.chromeTintID, .paper)
 
-        // Without high contrast the same profile does carry Paper's hue.
         profile.highContrastEnabled = false
         XCTAssertEqual(Theme.theme(for: profile).chromeTintID, .paper)
     }

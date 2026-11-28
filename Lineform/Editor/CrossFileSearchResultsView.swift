@@ -87,12 +87,27 @@ struct CrossFileSearchResultsView: View {
         .accessibilityLabel("All files search results")
     }
 
+    static var closeTitle: String { String(localized: "Close Search") }
+
+    /// The count line, with a visible way out on the right (owner, 2026-11-28: there was no
+    /// clear way to leave search; Esc was the only exit).
     private var header: some View {
-        Text(headerText)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(secondaryColor)
-            .padding(.bottom, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .firstTextBaseline) {
+            Text(headerText)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(secondaryColor)
+            Spacer(minLength: 12)
+            Button(action: onDismiss) {
+                Label(Self.closeTitle, systemImage: "xmark")
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help(Self.closeTitle + " (Esc)")
+            .accessibilityIdentifier("crossFileSearch.close")
+        }
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var headerText: String {

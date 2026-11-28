@@ -81,3 +81,62 @@ calls made on the way. Mac parity work follows in its own pass.
   the full preview). The file sheet from the File name field has a grabber and drags down.
 - **Read Aloud:** frame-by-frame recordings show the word highlight stepping word by word in Read
   (from the first word) and in Write (from the caret). The eye hides it while reading goes on.
+
+## Desktop (Mac parity pass, 2026-11-28)
+
+### Decided (Claude's calls, for Carlos to review)
+- **Ask icon:** the toolbar and the selection row use `sparkles.2`, falling back to `sparkles`
+  on macOS 14–15 (the symbol is macOS 26).
+- **Ask while the chat is open:** the selection row's Ask is greyed out (35% opacity) and its
+  help says "Ask in the open chat". The open chat already takes the request.
+- **No cancel with the chat closed:** a running request or a waiting suggestion now shows a small
+  capsule at the bottom of the page. It has Stop while running, and Reject / Accept (Accept is the
+  prominent button) when the suggestion waits, plus "Show Chat".
+- **A selection sent by itself:** not reproduced, and no code path sends without Send or a
+  quick action. Greying out Ask while the chat is open removes the one route found.
+- **Export Plain Text:** File ▸ Export As ▸ Plain Text… writes the words without Markdown marks
+  (the same converter as iPhone). It has its own failure alert.
+- **Settings:** grouped in iPhone's order. First the general switches (Automatic Dark Mode,
+  Announcements, Show sidebar on launch, Default Markdown app), then FILES (Show iCloud, root
+  folders collapse), WORKSPACE (its own group), and HISTORY (Clear Version History, last).
+- **Leaving search:** the All Files page has a "Close Search" button (Esc still works). Closing,
+  or an empty search losing focus, now really ends search: the This File / All Files bar goes
+  away. Before, it stayed even after a click in the text.
+- **Write ↔ Read flash:** the switch is instant. The mode animation used to cross-fade the two
+  layouts, so for a moment both texts showed, offset. Chrome animations are unchanged.
+- **Page tint:** the same fixed row as iPhone (shared code). Choosing a theme moves the
+  selection. Under Automatic Dark Mode with a light theme, the row shows iPhone's note.
+- **Themes panel:** switches instead of checkboxes. Reset to Default is bordered with blue text.
+  Font and Line Focus are Liquid Glass buttons on macOS 26 (the pop-up on older systems). The
+  cards' "Aa" is 24 pt (iPhone's is 30 pt on wider cards), so it reads the same against the card.
+  The button keeps its "Reset to Default" title, which Help.md and the docs use.
+- **Quote bars in Write:** the grey bar beside `>` lines, 10 pt left of the text, and the purple
+  bar beside accepted AI text, as on iPhone. A text repaint is widened to the whole row, so a bar
+  draws as soon as it is typed.
+- **Read Aloud in Write:** the spoken word is on the highlighter in the source
+  (`ReadWordLocator(sourceText:)`). The page follows the voice until the writer scrolls. An edit
+  hides the highlight for the rest of that reading.
+- **Connect check:** the same one-request check as iPhone. "Checking…" shows while it runs. A
+  refusal is shown and nothing is stored; editing a field clears it.
+- **AI change navigator:** the AI drawer shows "1 AI change" / "Change i of N" with ↑ ↓ above
+  the input. A step scrolls the change to the top, flashes it (the system find indicator) and
+  announces it. The Mac's change marks are now observable, as iPhone's are.
+
+### Verified on the Mac (Debug app)
+- Export As lists Plain Text, and the exported file is the text without marks.
+- Settings shows the four groups. Close Search ends search and the scope bar goes.
+- Write ↔ Read: a frame captured mid-switch shows no doubled text, in both directions.
+- Tint row: Paper, then Quiet, moves the selection to the matching swatch; the order is fixed.
+  Themes panel checked in light (Paper) and dark (Quiet).
+- Quote bar in Write, including a quote typed just now; Read keeps its bar.
+- Read Aloud in Write: the highlight steps word by word ("quiet" → "held").
+- Connect: an unreachable Other address is refused with "Couldn't reach the AI…". The existing
+  connection is kept, and editing a field clears the error.
+
+### Not verified live (needs full-screen control or a real request)
+- The pending-change capsule and the AI change navigator. Both build, but the AI drawer's Send
+  can't be pressed in the background, and the connected ChatGPT key wasn't used for a test.
+- The tint note under Dark Mode. The Mac stayed in light appearance; the rule is the same as
+  iPhone's.
+- Choosing an item in the glass Font / Line Focus menus. Opening a menu in the background is
+  refused.

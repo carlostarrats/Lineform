@@ -230,3 +230,56 @@ extension MarkdownPreviewTextView: ChangeMarksDisplaying {
         )
     }
 }
+
+/// Margin bars in Write, behind the glyphs (owner, 2026-11-28; iPhone's
+/// `LineformiOSTextView+QuoteBars`): the thin grey bar beside a blockquote's lines (the token pass
+/// marks the `>` markers with `.quoteDepth`), and the purple bar beside accepted AI text. Measured
+/// over the dirty rect only; nothing is written to the text.
+extension LineformTextView {
+    /// The quote bar's distance left of the line's leading edge.
+    static let quoteBarGap: CGFloat = 10
+    /// The AI change bar's distance left of the text (outside a quote's bar).
+    static let aiChangeBarGap: CGFloat = 12
+
+    func drawMarginBars(in rect: NSRect) {
+        guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return }
+        let origin = textContainerOrigin
+        let visible = rect.insetBy(dx: 0, dy: -40).offsetBy(dx: -origin.x, dy: -origin.y)
+        let glyphs = layoutManager.glyphRange(forBoundingRect: visible, in: textContainer)
+        let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let theme = Theme.theme(for: appliedReadingProfile)
+
+        let lines = QuoteBarLayout.lines(in: characters, layoutManager: layoutManager)
+        if !lines.isEmpty {
+            theme.textColor.withAlphaComponent(QuoteBarLayout.inkAlpha).setFill()
+            for line in lines {
+                NSRect(x: origin.x + line.rect.minX - Self.quoteBarGap, y: origin.y + line.rect.minY,
+                       width: QuoteBarLayout.width, height: line.rect.height).fill()
+            }
+        }
+
+        guard historyDisplay == nil, !isAIReviewActive, let marks = changeMarksStorage else { return }
+        let ai = marks.marks(forTextLength: storage.length).ai
+        guard !ai.isEmpty else { return }
+        var bars: [NSRect] = []
+        for range in AIChangeList.changes(ai, in: storage.string as NSString) {
+            let shown = NSIntersectionRange(range, characters)
+            guard shown.length > 0 else { continue }
+            let changeGlyphs = layoutManager.glyphRange(forCharacterRange: shown, actualCharacterRange: nil)
+            layoutManager.enumerateLineFragments(forGlyphRange: changeGlyphs) { _, used, _, _, _ in
+                if let last = bars.last, abs(last.maxY - used.minY) < 30 {
+                    bars[bars.count - 1] = last.union(NSRect(x: 0, y: used.minY, width: 1, height: used.height))
+                } else {
+                    bars.append(NSRect(x: 0, y: used.minY, width: 1, height: used.height))
+                }
+            }
+        }
+        guard !bars.isEmpty else { return }
+        ChangeMarkPalette.aiUnderline(for: theme).setFill()
+        for bar in bars {
+            NSBezierPath(roundedRect: NSRect(x: origin.x - Self.aiChangeBarGap, y: origin.y + bar.minY,
+                                             width: QuoteBarLayout.width, height: bar.height),
+                         xRadius: 1, yRadius: 1).fill()
+        }
+    }
+}

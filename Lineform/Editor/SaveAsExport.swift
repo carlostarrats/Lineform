@@ -6,7 +6,7 @@ import LineformCore
 /// Save As, exporting a copy in another format is Export As, and keeping a Markdown entry here
 /// would put two routes on the same file.
 enum ExportFormat: Int, CaseIterable {
-    case html, pdf, styledPDF, rtf
+    case html, pdf, styledPDF, rtf, plainText
 
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum ExportFormat: Int, CaseIterable {
         case .pdf: return String(localized: "PDF")
         case .styledPDF: return String(localized: "Styled PDF")
         case .rtf: return String(localized: "Rich Text (.rtf)")
+        case .plainText: return String(localized: "Plain Text")
         }
     }
 
@@ -24,6 +25,7 @@ enum ExportFormat: Int, CaseIterable {
         case .pdf: return String(localized: "Plain markdown source — shows #, ** as typed.")
         case .styledPDF: return String(localized: "Rendered like Read mode — with images, tables, math & diagrams.")
         case .rtf: return String(localized: "Styled text for Word, Pages & Google Docs.")
+        case .plainText: return String(localized: "The words without Markdown marks — your document is not changed.")
         }
     }
 
@@ -32,6 +34,7 @@ enum ExportFormat: Int, CaseIterable {
         case .html: return "html"
         case .pdf, .styledPDF: return "pdf"
         case .rtf: return "rtf"
+        case .plainText: return "txt"
         }
     }
 
@@ -40,6 +43,7 @@ enum ExportFormat: Int, CaseIterable {
         case .html: return .html
         case .pdf, .styledPDF: return .pdf
         case .rtf: return .rtf
+        case .plainText: return .plainText
         }
     }
 

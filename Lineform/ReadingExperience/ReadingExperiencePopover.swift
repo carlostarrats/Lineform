@@ -42,8 +42,14 @@ struct ReadingExperienceInspector: View {
     static let themeTitle = String(localized: "Themes")
     static let accessibilityTitle = String(localized: "Accessibility")
     static let pageTintTitle = String(localized: "Page tint")
+    /// Under the tint row while Automatic Dark Mode draws a light theme or tint dark (iPhone's
+    /// note; owner TestFlight review: a light colour seemed to do nothing in Dark Mode).
+    static let darkModeTintNote = String(localized: "Dark Mode shows the page dark. Choose Quiet or Black, or turn off Automatic Dark Mode in Settings to see a light page.")
     /// A tint circle's drawn diameter, smaller than the mockup's, with more space between.
     static let tintCircleDiameter: CGFloat = 24
+    /// The preset card's "Aa": smaller than the iPhone's 30 pt, because the Mac's cards are
+    /// narrower — so it reads at the same size against its card (owner, 2026-11-28).
+    static let presetSpecimenFontSize: CGFloat = 24
     static let themeTitleFontSize: CGFloat = 13
     static let controlLabelFontSize: CGFloat = 13
     static let controlQualifierFontSize: CGFloat = 11
@@ -90,7 +96,11 @@ struct ReadingExperienceInspector: View {
                     .padding(.bottom, Self.themeToFontSpacing)
 
                 PickerRow(title: String(localized: "Font")) {
-                    Picker(String(localized: "Font"), selection: fontSelection) {
+                    InspectorMenuPicker(
+                        title: String(localized: "Font"),
+                        valueTitle: FontOption.option(for: fontSelection.wrappedValue)?.name ?? "",
+                        selection: fontSelection
+                    ) {
                         ForEach(FontOption.availableGroupedOptions) { group in
                             Section(group.name) {
                                 ForEach(group.options) { option in
@@ -99,8 +109,6 @@ struct ReadingExperienceInspector: View {
                             }
                         }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
                 }
 
                 InspectorSliderRow(
@@ -140,13 +148,15 @@ struct ReadingExperienceInspector: View {
                 )
 
                 PickerRow(title: String(localized: "Line Focus")) {
-                    Picker(String(localized: "Line Focus"), selection: lineFocusSelection) {
+                    InspectorMenuPicker(
+                        title: String(localized: "Line Focus"),
+                        valueTitle: lineFocusSelection.wrappedValue.title,
+                        selection: lineFocusSelection
+                    ) {
                         ForEach(ReadingExperienceControls.lineFocusOptions, id: \.self) { option in
                             Text(option.title).tag(option)
                         }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
                 }
 
                 // The word highlight is Edit ▸ Speech ▸ Highlight Spoken Word now (owner review B,
@@ -323,7 +333,24 @@ struct ReadingExperienceInspector: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            if darkModeHidesTint {
+                Text(Self.darkModeTintNote)
+                    .font(Self.inspectorUIFont(size: Self.controlQualifierFontSize))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+    }
+
+    /// Automatic Dark Mode draws the page dark over a light theme or tint (iPhone's rule).
+    private var darkModeHidesTint: Bool {
+        let stored = store.activeProfile
+        let shown = stored.displayProfile(
+            automaticDarkMode: settings.automaticDarkMode,
+            systemIsDark: systemAppearance.isDark,
+            increaseContrast: false
+        )
+        return !Theme.theme(for: stored).usesDarkChrome && Theme.theme(for: shown).usesDarkChrome
     }
 
     private var lineFocusSelection: Binding<LineFocus> {
@@ -446,7 +473,7 @@ struct ReadingPresetCard: View {
         Button(action: apply) {
             VStack(spacing: 2) {
                 Text("Aa")
-                    .font(previewFont(size: 30 * scale))
+                    .font(previewFont(size: ReadingExperienceInspector.presetSpecimenFontSize * scale))
                     .foregroundStyle(Color(nsColor: theme.textColor))
                     .lineLimit(1)
 
@@ -658,14 +685,54 @@ private struct InspectorToggleRow: View {
 
                 Spacer(minLength: 12)
 
+                // A switch, as on iPhone and in Settings (owner, 2026-11-28: was a checkbox).
                 Toggle(title, isOn: $isOn)
                     .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                     .disabled(isLocked)
                     .help(isLocked ? (lockedHint ?? "") : "")
                     .accessibilityLabel(title)
                     .accessibilityValue(isOn ? String(localized: "On") : String(localized: "Off"))
                     .accessibilityHint(isLocked ? (lockedHint ?? String()) : String())
             }
+        }
+    }
+}
+
+/// The panel's pop-up menus (Font, Line Focus). On macOS 26 a Liquid Glass button opening the
+/// choices (iPhone's menus are glass; a Picker ignores `.glass`); before that, the pop-up.
+private struct InspectorMenuPicker<Value: Hashable, Options: View>: View {
+    var title: String
+    var valueTitle: String
+    @Binding var selection: Value
+    @ViewBuilder var options: Options
+
+    var body: some View {
+        if #available(macOS 26.0, *) {
+            Menu {
+                Picker(title, selection: $selection) { options }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+            } label: {
+                HStack(spacing: 6) {
+                    Text(valueTitle).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            .menuStyle(.button)
+            .buttonStyle(.glass)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(title)
+            .accessibilityValue(valueTitle)
+        } else {
+            Picker(title, selection: $selection) { options }
+                .labelsHidden()
+                .pickerStyle(.menu)
         }
     }
 }
@@ -681,8 +748,10 @@ private struct HoverFeedbackButton: View {
     }
 
     var body: some View {
+        // iPhone's Reset: bordered, with Lineform blue text.
         Button(title, action: action)
             .font(ReadingExperienceInspector.inspectorUIFont())
+            .foregroundStyle(Color(nsColor: .systemBlue))
             .buttonStyle(.bordered)
             .overlay {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)

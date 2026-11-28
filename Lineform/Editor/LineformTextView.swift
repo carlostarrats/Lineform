@@ -104,6 +104,12 @@ final class LineformTextView: NSTextView {
     static let horizontalInsetAnimationGracePeriod: TimeInterval = 2
     private let markdownHighlighter = MarkdownSyntaxHighlighter()
     private var activeReadingProfile = ReadingProfile.original
+    /// Read Aloud's word in Write (`ReadSpokenWordHighlight.swift`).
+    let editorSpokenWord = ReadSpokenWordState()
+    /// The window's read-aloud, for the word highlight in Write.
+    var editorSpeechController: SpeechController? {
+        didSet { connectEditorSpeech(editorSpeechController) }
+    }
     private var hasAppliedTypography = false
     private var hasAppliedTextContainerLayout = false
     private(set) var isLineformWritingToolsSessionActive = false
@@ -154,6 +160,13 @@ final class LineformTextView: NSTextView {
         didSet { if isAIRequestRunning { hideSelectionToolbar() } }
     }
     /// While a review is shown the document is read-only (its own accepts excepted).
+    /// The AI chat is open beside the editor: the selection toolbar's Ask is greyed out.
+    var isAIChatOpen = false {
+        didSet {
+            guard isAIChatOpen != oldValue else { return }
+            selectionToolbarStorage?.model.isAskEnabled = !isAIChatOpen
+        }
+    }
     var isAIReviewActive = false {
         didSet {
             if isAIReviewActive { hideSelectionToolbar() }
@@ -349,6 +362,7 @@ final class LineformTextView: NSTextView {
         // Before anything the change notifies: the marks describe the new text.
         applyPendingChangeMarkEdits()
         if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
+        editorSpokenWordTextDidChange()
     }
 
     /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`), over
@@ -401,6 +415,7 @@ final class LineformTextView: NSTextView {
         updateTypewriterScrollState(from: previousProfile, to: profile)
         activeReadingProfile = profile
         hasAppliedTypography = true
+        defer { editorSpokenWordProfileDidChange() }
 
         let theme = Theme.theme(for: profile)
         // `resolved(for:)`, not `option(for:)?` + a bare `?? .systemFont(…)` tail: a RETIRED
@@ -1196,6 +1211,14 @@ final class LineformTextView: NSTextView {
         rect
     }
 
+    /// Text invalidation covers the glyphs only; the margin bars (`drawMarginBars`) sit left of
+    /// them, so every repaint is widened to the whole row, or a bar would draw only on the next
+    /// full redraw.
+    override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout flag: Bool) {
+        super.setNeedsDisplay(NSRect(x: bounds.minX, y: rect.minY, width: bounds.width, height: rect.height),
+                              avoidAdditionalLayout: flag)
+    }
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         drawEmptyStatePlaceholderIfNeeded()
@@ -1204,6 +1227,10 @@ final class LineformTextView: NSTextView {
         drawSearchHighlightsIfNeeded()
         // Orange change marks under the blue selection.
         drawChangeMarks(in: rect)
+        // Quote bars and the accepted-AI bar, in the left margin.
+        drawMarginBars(in: rect)
+        // Read Aloud's word, under the selection.
+        drawEditorSpokenWord(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).
         drawHighlighterSelection(in: rect)
         drawReadingRulerIfNeeded()

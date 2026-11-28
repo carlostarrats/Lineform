@@ -76,10 +76,13 @@ private struct SelectionFormattingBar: View {
     var body: some View {
         HStack(spacing: 2) {
             if let aiName = model.aiName {
-                ToolbarIconButton(label: SelectionToolbarPresentation.commentTitle(aiName: aiName),
+                ToolbarIconButton(label: model.isAskEnabled
+                                    ? SelectionToolbarPresentation.commentTitle(aiName: aiName)
+                                    : SelectionToolbarPresentation.askInChatTitle,
                                   tint: .accentColor) {
-                    Image(systemName: "text.bubble")
+                    Image(systemName: AIAskSymbol.name)
                 } action: { model.onOpenComment() }
+                .disabled(!model.isAskEnabled)
                 if model.showsFormatting { ToolbarDivider() }
             }
             if model.showsFormatting {
@@ -413,6 +416,7 @@ private struct ToolbarIconButton<Icon: View>: View {
     @ViewBuilder let icon: () -> Icon
     let action: () -> Void
     @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -433,7 +437,8 @@ private struct ToolbarIconButton<Icon: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .opacity(isEnabled ? 1 : 0.35)
+        .onHover { hovering = isEnabled && $0 }
         .help(label)
         .accessibilityLabel(label)
     }

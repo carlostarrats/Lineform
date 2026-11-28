@@ -1,6 +1,7 @@
 import AppKit
 import LineformCore
 import os
+import Observation
 
 /// The app's change-mark records (`ChangeMarkRecords`: the per-device last-seen records, the synced
 /// save/seen fingerprints and the dot scanner), made on FIRST USE, never at launch: the first
@@ -71,17 +72,19 @@ protocol ChangeMarksDisplaying: AnyObject {
 /// - **A reload** replaces them with the diff's (`EditorContainerView.applyReload`).
 /// - **Any other change of length** (a write no editor reported) clears them: a mark is dropped,
 ///   never drawn on the wrong text.
+/// Observable (as the iPhone's), so the AI drawer's change navigator follows the marks.
 @MainActor
+@Observable
 final class DocumentChangeMarks {
     private(set) var changed = TextMarks()
     private(set) var ai = AIAuthorshipMarks()
     /// The UTF-16 length of the text the marks describe.
-    private(set) var textLength = 0
+    @ObservationIgnored private(set) var textLength = 0
     /// Bumped by every reload, so a diff that finishes after a newer one is dropped.
-    private(set) var reloadGeneration = 0
+    @ObservationIgnored private(set) var reloadGeneration = 0
     /// The editor and the Read/Split preview showing these marks.
-    weak var editor: (any ChangeMarksDisplaying)?
-    weak var preview: (any ChangeMarksDisplaying)?
+    @ObservationIgnored weak var editor: (any ChangeMarksDisplaying)?
+    @ObservationIgnored weak var preview: (any ChangeMarksDisplaying)?
 
     var isEmpty: Bool { changed.isEmpty && ai.isEmpty }
 

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import LineformCore
 
@@ -161,4 +162,11 @@ enum EditorMotionPolicy {
     static func scaleAndFadeTransition(scale: CGFloat, reduceMotion: Bool) -> AnyTransition {
         reduceMotion ? .opacity : .scale(scale: scale).combined(with: .opacity)
     }
+}
+
+/// The Ask AI symbol on the Mac: `sparkles.2` (one big star, one small; owner, 2026-11-28), the
+/// iPhone's. The symbol arrived in macOS 26, so earlier systems show `sparkles`.
+enum AIAskSymbol {
+    static let name: String = NSImage(systemSymbolName: "sparkles.2", accessibilityDescription: nil) == nil
+        ? "sparkles" : "sparkles.2"
 }

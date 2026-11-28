@@ -52,6 +52,9 @@ struct SettingsModal: View {
     static let clearHistoryConfirmTitle = String(localized: "Clear version history?")
     static let clearHistoryConfirmMessage = String(localized: "Earlier versions of passages in every document will be removed. This can't be undone. Your documents aren't changed.")
     static let cancelTitle = String(localized: "Cancel")
+    static let filesGroupTitle = String(localized: "Files")
+    static let workspaceGroupTitle = String(localized: "Workspace")
+    static let historyGroupTitle = String(localized: "History")
 
     /// The confirmed Clear History: empties the store and refreshes every open editor's History.
     @MainActor
@@ -86,6 +89,8 @@ struct SettingsModal: View {
         VStack(alignment: .leading, spacing: 18) {
             MuseModalHeader(title: Self.title, usesDarkChrome: usesDarkChrome, dismiss: dismiss)
 
+            // Grouped in iPhone Settings' order (owner, 2026-11-28): the general switches, then
+            // Files, Workspace (a group of its own) and History, each under a small label.
             VStack(alignment: .leading, spacing: 0) {
                 settingRow(
                     title: Self.automaticDarkModeTitle,
@@ -93,46 +98,7 @@ struct SettingsModal: View {
                     isOn: $settings.automaticDarkMode
                 )
 
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.showSidebarOnLaunchTitle,
-                    note: Self.showSidebarOnLaunchNote,
-                    isOn: $settings.showSidebarOnLaunch
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.allowCollapseTitle,
-                    note: Self.allowCollapseNote,
-                    isOn: allowCollapseBinding
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.showICloudTitle,
-                    note: iCloudNote,
-                    isOn: $settings.showICloudInSidebar,
-                    disabled: iCloudToggleDisabled
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                defaultMarkdownRow
-
-                Divider()
-                    .padding(.vertical, 12)
+                rowDivider
 
                 settingRow(
                     title: Self.announcementsTitle,
@@ -146,10 +112,43 @@ struct SettingsModal: View {
                     if !isEnabled { AnnouncementStore.shared.retractForDisabledSetting() }
                 }
 
-                // Clear Version History deletes, so it sits in its own group, last, with space
-                // above it instead of a divider.
+                rowDivider
+
+                settingRow(
+                    title: Self.showSidebarOnLaunchTitle,
+                    note: Self.showSidebarOnLaunchNote,
+                    isOn: $settings.showSidebarOnLaunch
+                )
+
+                rowDivider
+
+                defaultMarkdownRow
+
+                groupLabel(Self.filesGroupTitle)
+
+                settingRow(
+                    title: Self.showICloudTitle,
+                    note: iCloudNote,
+                    isOn: $settings.showICloudInSidebar,
+                    disabled: iCloudToggleDisabled
+                )
+
+                rowDivider
+
+                settingRow(
+                    title: Self.allowCollapseTitle,
+                    note: Self.allowCollapseNote,
+                    isOn: allowCollapseBinding
+                )
+
+                groupLabel(Self.workspaceGroupTitle)
+
+                WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
+
+                // Clear Version History deletes, so it sits in its own group, last.
+                groupLabel(Self.historyGroupTitle)
+
                 clearHistoryRow
-                    .padding(.top, 32)
             }
         }
         .museModalCard(
@@ -286,6 +285,22 @@ struct SettingsModal: View {
         } message: {
             Text(Self.clearHistoryConfirmMessage)
         }
+    }
+
+    private var rowDivider: some View {
+        Divider().padding(.vertical, 12)
+    }
+
+    /// A group's small capitals label, with room above it (iPhone's `WordMenuGroupLabel`).
+    private func groupLabel(_ title: String) -> some View {
+        Text(title)
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
+            .padding(.top, 26)
+            .padding(.bottom, 10)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func settingRow(title: String, note: String, isOn: Binding<Bool>, disabled: Bool = false) -> some View {

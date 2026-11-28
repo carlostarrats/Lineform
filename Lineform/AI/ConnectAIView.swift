@@ -48,6 +48,10 @@ struct ConnectAIView: View {
     @State private var address = ""
     @State private var model = ""
     @State private var error: AIConnectError?
+    /// The check's refusal (a key that can't send requests, a model it can't use, no network).
+    @State private var checkFailure: AIConnectionCheck.Failure?
+    /// The check is running: Connect says "Checking…" and can't be clicked again.
+    @State private var isChecking = false
 
     init(
         store: AIConnectionStore,
@@ -150,6 +154,7 @@ struct ConnectAIView: View {
         address = ""
         model = ""
         error = nil
+        checkFailure = nil
     }
 
     // MARK: - Pane
@@ -173,15 +178,22 @@ struct ConnectAIView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 fields
-                if let error {
-                    Text(error.message)
+                    // Editing a field clears the old refusal: it was about the old value.
+                    .onChange(of: key) { _, _ in clearStaleRefusal() }
+                    .onChange(of: address) { _, _ in clearStaleRefusal() }
+                    .onChange(of: model) { _, _ in clearStaleRefusal() }
+                if let message = error?.message ?? checkFailure?.message {
+                    Text(message)
                         .font(.callout)
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("connectAI.error")
                 }
-                Button(ConnectAIPresentation.connectTitle, action: connect)
+                Button(isChecking ? Self.checkingTitle : ConnectAIPresentation.connectTitle) {
+                    Task { await connectChecked() }
+                }
                     .buttonStyle(.borderedProminent)
+                    .disabled(isChecking)
                     .background(CursorRectView(cursor: .arrow))
                     .accessibilityHint(consentNote)
                     .accessibilityIdentifier("connectAI.connect")
@@ -300,7 +312,37 @@ struct ConnectAIView: View {
 
     // MARK: - Actions
 
-    /// The consent step. Stores the key (and Other's address); makes no request.
+    static let checkingTitle = String(localized: "Checking…")
+
+    private func clearStaleRefusal() {
+        guard !isChecking, error != nil || checkFailure != nil else { return }
+        error = nil
+        checkFailure = nil
+    }
+
+    /// The consent step, checked (owner, 2026-11-28: "Connected must mean it really works"): one
+    /// tiny request with the typed key, then the key is stored only if the AI answered — the
+    /// iPhone's `ConnectAIForm.connectChecked()`.
+    private func connectChecked() async {
+        guard !isChecking else { return }
+        error = nil
+        checkFailure = nil
+        switch store.proposedConnection(selection, key: key, address: address, model: model) {
+        case .failure(let refusal):
+            error = refusal
+        case .success(let connection):
+            isChecking = true
+            let failure = await AIConnectionCheck.verify(connection)
+            isChecking = false
+            if let failure {
+                checkFailure = .request(failure)
+            } else {
+                connect()
+            }
+        }
+    }
+
+    /// Stores the key (and Other's address) once the check passed.
     private func connect() {
         let result: AIConnectError?
         if selection == .other {
@@ -320,5 +362,6 @@ struct ConnectAIView: View {
         store.disconnect()
         keyMissing = false
         error = nil
+        checkFailure = nil
     }
 }

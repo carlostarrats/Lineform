@@ -58,6 +58,11 @@ public enum SelectionToolbarPresentation {
         provider == .other ? String(localized: "Your AI", bundle: bundle) : provider.displayName
     }
 
+    /// Ask's label while the AI chat is open (Ask is greyed out then).
+    public static var askInChatTitle: String {
+        String(localized: "Ask in the open chat", bundle: .lineformCore)
+    }
+
     public static func commentTitle(aiName: String, bundle: Bundle = .lineformCore) -> String {
         String(localized: "Ask \(aiName)", bundle: bundle)
     }
@@ -139,6 +144,8 @@ public final class SelectionToolbarModel: ObservableObject {
     @Published public var showsFormatting = true
     /// The connected AI's name; nil hides the comment button (no AI UI without a connection).
     @Published public var aiName: String?
+    /// False while the Mac's AI chat is open: Ask is shown greyed out (the chat takes requests).
+    @Published public var isAskEnabled = true
     @Published public var usesDarkChrome = false
     @Published public var note = ""
     @Published public var action: AIAction = .custom

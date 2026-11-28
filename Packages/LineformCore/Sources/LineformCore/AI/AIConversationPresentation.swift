@@ -32,6 +32,9 @@ public enum AIConversationPresentation {
     public static var nextVersionTitle: String { String(localized: "Next Version", bundle: .module) }
     public static var blankHint: String { String(localized: "Shows choices", bundle: .module) }
     public static var workingLabel: String { String(localized: "Working…", bundle: .module) }
+    /// The Mac's bar under the editor while the chat is closed and a suggestion waits.
+    public static var pendingChangeLabel: String { String(localized: "AI suggestion", bundle: .module) }
+    public static var showChatTitle: String { String(localized: "Show Chat", bundle: .module) }
 
     /// "v2": the version on screen.
     public static func versionLabel(_ number: Int) -> String {

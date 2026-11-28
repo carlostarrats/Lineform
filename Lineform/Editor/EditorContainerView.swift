@@ -56,6 +56,10 @@ struct EditorContainerView: View {
     /// The last summary spoken by `announceSearchStatus`, so an unchanged status is not re-posted.
     @State private var lastAnnouncedSearchSummary: String?
     @FocusState private var isSearchFocused: Bool
+    /// Whether the toolbar search is active (its This File / All Files bar showing). Bound so a
+    /// close really leaves search: before, the bar stayed after Close and after a click in the
+    /// text, and there was no clear way out (owner, 2026-11-28).
+    @State private var isSearchPresented = false
     @State private var isShowingFindReplace = false
     @State private var isShowingQuickOpen = false
     @State private var quickOpenQuery = ""
@@ -105,6 +109,7 @@ struct EditorContainerView: View {
     /// Set when an RTF export write fails, driving a native in-window `.alert` (no app-icon
     /// NSAlert). Holds the destination file name for the message.
     @State private var rtfExportErrorFileName: String?
+    @State private var textExportErrorFileName: String?
     /// Set when an HTML export write fails, driving a native in-window `.alert` (no app-icon
     /// NSAlert). Holds the destination file name for the message.
     @State private var htmlExportErrorFileName: String?
@@ -248,6 +253,7 @@ struct EditorContainerView: View {
         // verbatim overload — localize here, not by adding the key to the catalog.
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export PDF"), fileName: $pdfExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export RTF"), fileName: $rtfExportErrorFileName))
+        .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export Plain Text"), fileName: $textExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export HTML"), fileName: $htmlExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Save"), fileName: $markdownSaveErrorFileName))
         .alert(
@@ -328,7 +334,7 @@ struct EditorContainerView: View {
             usesDarkChrome: theme.usesDarkChrome,
             pageBackground: theme.backgroundColor
         ))
-        .searchable(text: $searchQuery, placement: .toolbar, prompt: "Search")
+        .searchable(text: $searchQuery, isPresented: $isSearchPresented, placement: .toolbar, prompt: "Search")
         .searchScopes($searchScope) {
             Text("This File").tag(EditorSearchScope.thisFile)
             Text("All Files").tag(EditorSearchScope.allFiles)
@@ -366,6 +372,7 @@ struct EditorContainerView: View {
             guard notificationMatchesActiveWindow(notification) else {
                 return
             }
+            isSearchPresented = true
             isSearchFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.showFindReplace.name)) { notification in
@@ -379,6 +386,7 @@ struct EditorContainerView: View {
                 displayMode = .write
             }
             isShowingFindReplace = true
+            isSearchPresented = true
             isSearchFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.showQuickOpen.name)) { notification in
@@ -895,8 +903,10 @@ struct EditorContainerView: View {
     /// clause — no search residue after dismissing search). A non-empty query keeps the page up,
     /// since the field still shows the query and search is still considered active in that case.
     private func handleSearchFocusChange(_ focused: Bool) {
-        guard !focused, searchScope == .allFiles else { return }
+        guard !focused, !isShowingFindReplace else { return }
         guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        // An empty search that loses focus is over, in either scope: leave search entirely so
+        // the scope bar doesn't linger with nothing to search for.
         clearAllSearchState()
     }
 
@@ -1029,6 +1039,8 @@ struct EditorContainerView: View {
                         conversation: activeConversation,
                         theme: theme,
                         pageBackground: Color(nsColor: theme.backgroundColor),
+                        changeMarks: changeMarksStore.marks(for: document.id),
+                        editor: aiController.editor as? LineformTextView,
                         onClose: { setReadingInspectorVisible(false) }
                     )
                 }
@@ -1422,8 +1434,17 @@ struct EditorContainerView: View {
         requestedReplacement = MarkdownEdit(text: result.text, selectedRange: selection)
     }
 
-    @ViewBuilder
+    /// Each mode's view, swapped in one frame. The mode animation used to cross-fade the two
+    /// layouts, so for a moment both texts showed at once, offset (owner, 2026-11-28: "the text
+    /// flashes"). A Group hands `.transition(.identity)` to every branch; the status bar and
+    /// other chrome keep their animation.
     private var editorContent: some View {
+        Group { editorContentForMode }
+            .transition(.identity)
+    }
+
+    @ViewBuilder
+    private var editorContentForMode: some View {
         switch displayMode {
         case .write:
             markdownEditor(
@@ -1505,11 +1526,23 @@ struct EditorContainerView: View {
             splitScrollSynchronizer: splitScrollSynchronizer,
             historyController: historyController,
             aiController: aiController,
+            isAIChatOpen: isShowingReadingInspector && inspectorContent == .ai,
+            speechController: speechController,
             changeMarks: changeMarksStore.marks(for: document.id)
         )
         // The review overlay lies exactly over the editor (Write only). It is a sibling layer,
         // not a modifier on the text view's accessibility: the editor stays a plain text area.
         .overlay { aiReviewSurface }
+        .overlay(alignment: .bottom) {
+            if !(isShowingReadingInspector && inspectorContent == .ai), activeConversationKey != nil {
+                AIPendingChangeBar(
+                    conversation: activeConversation,
+                    aiController: aiController,
+                    usesDarkChrome: currentTheme.usesDarkChrome,
+                    showChat: { showAIDrawer() }
+                )
+            }
+        }
         // No SwiftUI accessibility modifiers here, deliberately. `LineformTextView` sets its own
         // label, role, and help through AppKit, and it is a real `NSTextView`: VoiceOver reads it
         // by character, word, and line, and tracks the caret, because the system text-area
@@ -2649,6 +2682,7 @@ struct EditorContainerView: View {
             || sidebarDialog != nil
             || pdfExportErrorFileName != nil
             || rtfExportErrorFileName != nil
+            || textExportErrorFileName != nil
             || htmlExportErrorFileName != nil
             || markdownSaveErrorFileName != nil
             || saveAsConflictTabTitle != nil
@@ -2752,7 +2786,7 @@ struct EditorContainerView: View {
             Label {
                 Text(AIConversationPresentation.toolbarTitle)
             } icon: {
-                EditorToolbarIcon(systemImage: "sparkle", usesDarkChrome: currentTheme.usesDarkChrome)
+                EditorToolbarIcon(systemImage: AIAskSymbol.name, usesDarkChrome: currentTheme.usesDarkChrome)
             }
         }
         .help(AIConversationPresentation.toolbarTitle)
@@ -2927,6 +2961,7 @@ struct EditorContainerView: View {
         searchScope = .thisFile
         crossFileSearchModel.reset()
         isSearchFocused = false
+        isSearchPresented = false
     }
 
     private func refreshSearchMatches(selectFirstWhenNeeded: Bool, navigatesToActiveMatch: Bool = true) {
@@ -3275,6 +3310,15 @@ struct EditorContainerView: View {
                     try data.write(to: url, options: .atomic)
                 } catch {
                     rtfExportErrorFileName = url.lastPathComponent
+                }
+            case .plainText:
+                // The iPhone's Export Plain Text (owner, 2026-11-28): a copy without the Markdown
+                // marks; the document itself is never rewritten (Convert to Plain Text does that).
+                do {
+                    let data = Data(MarkdownPlainTextConverter.plainText(from: document.text).utf8)
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    textExportErrorFileName = url.lastPathComponent
                 }
             }
         }
