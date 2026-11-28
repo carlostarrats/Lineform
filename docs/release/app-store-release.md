@@ -68,6 +68,9 @@ Use an **Apple Distribution** certificate and Mac App Store provisioning profile
 
 - [ ] The app profile is for `com.lineform.app` and carries CloudDocuments access to
       `iCloud.com.lineform.app`.
+- [ ] The app profile also carries `com.apple.developer.ubiquity-kvstore-identifier`
+      (`<TEAMID>.com.lineform.app`, change marks' fingerprints; added 2026-11-27, Release only). A
+      profile made before that date lacks it: regenerate it.
 - [ ] The Quick Look profile is for `com.lineform.app.quicklook` and matches the extension's own
       sandbox entitlements.
 - [ ] No unused App Group or temporary-exception entitlement is present.
@@ -183,6 +186,16 @@ The App Privacy answer is **Data Not Collected**:
   user chooses Lineform ▸ Check for Updates…. It uses an ephemeral session with no cookies and no
   identifier, and nothing from it is stored, so Data Not Collected stands.
 - Diagram failures remain local and cannot be submitted from the app.
+- **Change marks do not change this answer (Build 4, 2026-11-27).** The save/seen fingerprints
+  (12 bytes of SHA-256 of a document's bytes, its size and modification date, and a per-document
+  path key) go into the writer's OWN iCloud key-value store (`NSUbiquitousKeyValueStore`,
+  entitlement `com.apple.developer.ubiquity-kvstore-identifier`, Release only) so their own devices
+  recognise each other's saves. That is the user's iCloud account, the same footing as documents
+  in their iCloud Drive: the developer has no access to it, there is no Lineform server, and a hash
+  cannot be read back into text. The last-seen records stay on the device (Application Support in
+  the app container). Nothing is collected. Provisioning: the App ID needs the iCloud capability
+  with key-value storage, and BOTH apps' profiles must be regenerated before the next archive
+  (dump the profile's whole `Entitlements` dict and look for the kvstore identifier, § 2).
 - **Bring-your-own AI does not change this answer (checked 2026-11-12).** With an AI
   connected, the prose of a selection the writer acts on goes from the writer's Mac DIRECTLY to the
   provider the writer chose (Anthropic, OpenAI, Google, or an address they typed — often a model on

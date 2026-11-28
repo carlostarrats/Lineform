@@ -349,50 +349,50 @@ apps).
 `LineformiOS/Read/ReadChangeMarksView.swift`; Release entitlements on both apps.
 
 **Tasks:**
-- [ ] 4.1 **Reload check first [28]:** package test with three uncoordinated temp-write +
+- [x] 4.1 **Reload check first [28]:** package test with three uncoordinated temp-write +
   `rename(2)` saves in a real temp folder (change, never delete/move; fresh stat dates). If it
   fails, fix live reload before anything else here. Note whether "Edited stays in the title bar"
   shows.
-- [ ] 4.2 `ChangedRanges` on `AIWordDiff` (prefix/suffix trim, `maximumCells` fallback, carries
+- [x] 4.2 `ChangedRanges` on `AIWordDiff` (prefix/suffix trim, `maximumCells` fallback, carries
   earlier marks), `TextMarks` shifting with edits; diff off main, dropped if text moved on.
-- [ ] 4.3 Reload plumbing: `ReloadResult` / `applyExternalChange` hand the old text to the diff;
+- [x] 4.3 Reload plumbing: `ReloadResult` / `applyExternalChange` hand the old text to the diff;
   per-tab marks on Mac (cleared on close, kept across tab switches, not cleared by
   `resetTransientDocumentState`); iPhone clears on `onDocumentSwap`.
-- [ ] 4.4 Orange drawing: Mac Write in `drawBackground` with the selection strokes; Mac Read
+- [x] 4.4 Orange drawing: Mac Write in `drawBackground` with the selection strokes; Mac Read
   through the hook after block backgrounds (from Build 2); iPhone shape layers in Write and Read;
   under the blue; History mode and the AI overlay suppress it until they end.
-- [ ] 4.5 AI authorship ink: accepted ranges from `AIActionController` / `applyRuleEdit` into
+- [x] 4.5 AI authorship ink: accepted ranges from `AIActionController` / `applyRuleEdit` into
   `AIAuthorshipMarks`; Mac temporary `.foregroundColor`; iPhone display attribute in the styling
   pass; an edit inside a word drops it; close clears.
-- [ ] 4.6 Review overlay: thin purple underline on insertions instead of today's tint, removals
+- [x] 4.6 Review overlay: thin purple underline on insertions instead of today's tint, removals
   struck, both apps.
-- [ ] 4.7 **Squiggle:** Mac unchanged (AppKit's own, no custom drawing). iPhone keeps
+- [x] 4.7 **Squiggle:** Mac unchanged (AppKit's own, no custom drawing). iPhone keeps
   `SpellCheckPass` and draws its shape layer in Apple's standard red (`UIColor.systemRed`). No
   scoping change.
-- [ ] 4.8 `SaveFingerprint` (SHA-256, 12 bytes, of the exact written bytes) wired into **every**
+- [x] 4.8 `SaveFingerprint` (SHA-256, 12 bytes, of the exact written bytes) wired into **every**
   write path: Mac `data(for:)` confirm, Save As, Convert, Read checkbox/Reconnect saves; iPhone
   `OpenDocument.save` after `.written`, `PhoneAppIntents` Add to Note / New Note. (Scan and Mac
   Shortcuts call it in Builds 5 and 7.)
-- [ ] 4.9 `SaveFingerprintStore` over `NSUbiquitousKeyValueStore` behind a protocol: day keys,
+- [x] 4.9 `SaveFingerprintStore` over `NSUbiquitousKeyValueStore` behind a protocol: day keys,
   local mirror, latest-per-document flush, merge on server change, 30-day and 256 KB budget
   pruning, quota handling; in-memory store in Debug and tests. Seen set and size/date fields only
   as far as Carlos approves them (Open item 2).
-- [ ] 4.10 `LastSeenStore` in the app container keyed by `FileIdentity.key`, following renames,
+- [x] 4.10 `LastSeenStore` in the app container keyed by `FileIdentity.key`, following renames,
   pruned on positive evidence; `SharedItemEditor` from a fresh URL off main; `UnreadDecision`.
-- [ ] 4.11 Dots: Mac sidebar rows (`usesDarkChrome` threaded) and every iPhone `DocumentCard`
+- [x] 4.11 Dots: Mac sidebar rows (`usesDarkChrome` threaded) and every iPhone `DocumentCard`
   (folders, Recent, search), computed off main only while Files is on screen, cached by
   path/date/size; "Edited by Sam" where the modified date shows; VoiceOver label phrase;
   server-change re-check.
-- [ ] 4.12 VoiceOver: one "Updated, N changes" announcement; the "Changed text" rotor lands in
+- [x] 4.12 VoiceOver: one "Updated, N changes" announcement; the "Changed text" rotor lands in
   Build 7 with the other rotors.
-- [ ] 4.13 The key: `MarkdownReference` `marks` section last, new `mark` row kind that survives
+- [x] 4.13 The key: `MarkdownReference` `marks` section last, new `mark` row kind that survives
   the iPhone filter, stable identifiers, six rows drawn with the real marks; 90-character ceiling
   in every language (shorten the English if German passes it).
-- [ ] 4.14 Entitlement `com.apple.developer.ubiquity-kvstore-identifier` =
+- [x] 4.14 Entitlement `com.apple.developer.ubiquity-kvstore-identifier` =
   `$(TeamIdentifierPrefix)com.lineform.app` in `Lineform/Lineform.entitlements` and
   `LineformiOS/LineformiOS.entitlements` only; `ReleaseResourceTests` / `PhoneReleaseResourceTests`
   assert Release has it and Debug does not.
-- [ ] 4.15 Privacy text: `Privacy.md` paragraph, `docs/release/app-store-release.md` § 5 reasoning,
+- [x] 4.15 Privacy text: `Privacy.md` paragraph, `docs/release/app-store-release.md` § 5 reasoning,
   re-check the required-reason API list for `PrivacyInfo.xcprivacy`; docs `editor-behavior.md`,
   `files-sidebar.md`, `iphone-app.md`, CLAUDE.md invariant lines.
 

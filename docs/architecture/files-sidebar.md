@@ -136,3 +136,23 @@ switch, one row per folder "Notes · Dropbox" with ×, Add Folder…).
   `navigationSplitViewColumnWidth`) and the last settled width is remembered app-wide
   (`Lineform.settings.sidebarWidth`, the ideal width for new windows; widths outside the range —
   the column collapsing while it hides — are ignored). The toggle invariants are untouched.
+
+## Amber dots (next round, Build 4, 2026-11-27)
+
+A file row gets the amber dot when the file changed since it was last opened on this device by
+someone or something other than the writer (change-marks spec §2.3–§2.5). `OutlineFileBrowserStore`
+holds `unreadStates` (keyed by `FileIdentity.key`); `refreshUnread()` stats every listed `.md`,
+`.markdown` and `.txt` file OFF the main thread through `UnreadScanner` (hashes only a file whose
+size or date moved, cached), drops a result a newer refresh overtook, and publishes on main. It runs
+ONLY while a Files tab shows the tree (`setShowsUnreadDots`, from the Files tab's
+`onAppear`/`onDisappear`), after each applied scan, when the current file changes, and on
+`SaveFingerprintStore.didChangeNotification` (another device's fingerprints arrived) — never at
+launch or view construction. A file open in any tab or window never has a dot (`EditorTabStore.allOpenTabs`),
+nor the row shown, nor a folder.
+
+The dot is drawn in the file's empty disclosure slot, before its icon, so the shared icon column
+stays put; its amber is `ChangeMarkPalette.dot(on:)` at 3:1 against the root card's surface for the
+THREADED `usesDarkChrome`. Its tooltip says "Changed since you last opened it", or "Edited by Sam"
+when the sync service names another editor; `fileRowAccessibilityLabel(…, unread:)` adds the same
+phrases to the row's label. The last-seen record follows sidebar renames and moves (the
+`fileMoved`/`directoryMoved` payload) and Finder moves of an open file (`onExternalMove`).

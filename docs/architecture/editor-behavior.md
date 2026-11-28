@@ -1877,3 +1877,71 @@ under the text), measured over visible lines only, never a text attribute.
   resumes following, and on the iPhone a tap on the Read Aloud pill's status area does too (VoiceOver
   action "Follow reading"). There is no Mac Follow menu item (decisions record, 2026-11-27).
   Pause keeps the word; Stop and finish clear it.
+
+## Change marks (next round, Build 4, 2026-11-27)
+
+Spec: `docs/superpowers/specs/2026-11-27-change-marks-design.md`; decisions record item 10. Three
+display-only marks, never in the text storage's string or saved attributes, never in undo, never
+in the file:
+
+- **Orange**: text changed outside Lineform while the file was open (an agent, another app,
+  another device or person). Made by a reload.
+- **Lighter AI ink**: words accepted from an AI suggestion, until the writer edits that word or the
+  tab closes.
+- **The review underline**: the AI review overlay (`AIReviewTextView`) underlines insertions in the
+  thin AI purple (`ChangeMarkPalette.aiUnderline`) instead of the old tint; removals stay struck.
+  `reviewInsertTint` / `reviewInsertOtherTint` are no longer drawn, so the AA re-inking on the tint
+  (`reviewReplacementInk`) is gone from that path.
+
+**Where they live.** `DocumentChangeMarks` (`Lineform/Documents/ChangeMarkServices.swift`): the
+orange `TextMarks`, the `AIAuthorshipMarks` and the UTF-16 length of the text they describe. One per
+open DOCUMENT in the window's `ChangeMarksStore` (keyed by `LineformDocument.id`, so a sidebar swap
+of the tab's file starts clean): a tab switch keeps them, closing the tab drops them
+(`performCloseTab` → `retain`). `resetTransientDocumentState` does not touch them: it is not a
+close. `marks(forTextLength:)` returns nothing when the length is not the one they describe, so a
+write nothing reported can only hide marks, never misplace them.
+
+**Edits.** The ONE source is `LineformTextView.shouldChangeText(in:replacementString:)`, like
+History: the edit is trimmed to the span that really changed (`DocumentChangeMarks.minimalEdit`,
+common prefix and suffix, never splitting a surrogate pair) and applied in `didChangeText`, when
+the new text exists (the AI word rule needs it). Untrimmed, Find & Replace, the formatting commands
+and their undo — all one document-spanning edit — would wipe every mark. Writes through the binding
+(Read checkbox, Reconnect) trim the same way (`noteBindingWriteForChangeMarks`). A length change no
+edit explained clears the marks.
+
+**Reload.** `EditorContainerView.applyReload` → `startChangeMarksDiff(from: document.text, to:
+result.text)` before the text is replaced: `beginReload` clears the marks (bumping a generation),
+the diff runs OFF the main thread (`ChangedRanges.marks` with earlier orange carried, `carry` for
+the AI ink), and the result lands only if no newer reload started AND that document's text is still
+exactly the reloaded text (UTF-16 compare; the document may be a background tab by then). The
+background-tab reconcile in `activateSelectedTab` goes through the same `applyReload`, so it makes
+orange like any reload. VoiceOver hears "Updated, N changes" once, as an `.announcementRequested`
+on `NSApp`, never as the text area's value.
+
+**Drawing (Write).** `ChangeMarksDrawing.swift`. Orange is painted in `drawBackground(in:)` right
+before the highlighter selection, so it sits under the blue, with `HighlighterSelectionDrawing`'s
+strokes in `ChangeMarkPalette.orangeFill` (`draw(_:fill:increasedContrast:dirtyRect:)`), measured
+over the visible lines only. The AI ink is a layout-manager TEMPORARY `.foregroundColor` over the
+visible window ± `highlightMargin`, re-applied after an edit, a scroll past the inked window, a
+theme change and a marks change. History mode owns the temporary foreground (its receded ink
+removes it over the whole text), so while History mode or an AI review is up neither mark is drawn;
+History's exit re-inks.
+
+**Drawing (Read and Split).** Source ranges map to rendered ranges through `.sourceSpan`
+(`ReadSourceMarkMapper`, package, shared with iPhone). Orange is drawn from
+`ReadLayoutManager.drawsAfterBackgrounds`, i.e. after the code-block, callout and table-cell
+backgrounds and before the glyphs (from the view's `drawBackground` it would sit under those opaque
+fills). The AI ink is a temporary `.foregroundColor` on the preview's layout manager. The preview
+renders debounced text, so the marks are re-mapped only when the render on screen IS the
+document's text; until then the mapping that matched the render shown stays. Not drawn in History
+mode.
+
+**Seen and written.** `MacChangeMarks` (lazy `ChangeMarkRecords`, iCloud key-value sync only in
+Release and never under XCTest; flushes on resign-active and quit). Seen: a clean tab activated
+with a file, an applied reload, closing a clean tab. Written: every confirmed save
+(`noteSavedToReloadWatcher` and again on `onConfirmedSourceWrite`, once the file's final date is on
+disk), the Save As `.txt` path, and the App Intents' staged note. A move follows the file
+(`lastSeen.moved` beside `historyController.fileMoved`).
+
+**Not done here.** The "Changed text" rotor (Build 7). Mac App Intents writing into existing
+documents arrive in Build 7 and must call `MacChangeMarks.noteWrite` too.

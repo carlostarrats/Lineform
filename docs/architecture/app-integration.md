@@ -658,3 +658,24 @@ override (no active preset → `resetToDefault()`). The legacy `Lineform.activeR
 written, and on first launch of this scheme it is filed into its matching preset's slot (by profile id,
 falling back to `matchingPresetID`). Overrides store the user's real profile; Automatic Dark Mode still
 derives its display profile on top of it. Card selection follows `activePresetID`, not profile equality.
+
+## Change marks: iCloud key-value store (next round, Build 4, 2026-11-27)
+
+Both apps' RELEASE entitlements (`Lineform/Lineform.entitlements`,
+`LineformiOS/LineformiOS.entitlements`) carry `com.apple.developer.ubiquity-kvstore-identifier` =
+`$(TeamIdentifierPrefix)com.lineform.app`, the one shared store the Mac and iPhone use for the
+change marks' save/seen fingerprints (`SaveFingerprintStore`, day keys `fp.v1.YYYY-MM-DD` and
+`seen.v1.YYYY-MM-DD`, 30-day and 256 KB budgets). Debug entitlements stay empty (the iCloud rule:
+an ad-hoc-signed test host cannot satisfy it), and Debug and tests use the in-memory store
+(`ReleaseResourceTests`, `PhoneReleaseResourceTests` assert both). The records are made lazily —
+the first document seen with a file, the first write, or the Files tab on screen — never in
+`applicationDidFinishLaunching`. Adding the entitlement is a capability change: the App ID needs
+iCloud with key-value storage and both provisioning profiles must be regenerated and their whole
+`Entitlements` dict read before the next archive (postmortem 2026-07-02;
+`docs/release/app-store-release.md` § 2 and § 5). No required-reason API is added:
+`NSUbiquitousKeyValueStore` is not one, and the stats use the file-timestamp reasons already
+declared on iPhone (the Mac ships no manifest).
+
+Strings: "Changed since you last opened it", "Edited by %@" and the plural "Updated, %lld changes"
+are in both apps' catalogs with the same six translations; the key's rows are package strings
+(`MarkdownReference`, "What the marks mean").
