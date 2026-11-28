@@ -41,6 +41,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
             "The curated prompt-word vocabulary: its forms in six languages are matched against the typed instruction (never drawn), its directions are sent to the AI model (never drawn), and its questions and chip labels are catalog KEYS resolved at run time through `String(localized: String.LocalizationValue(key), bundle:)` (package catalog, six languages, `extractionState: manual`). The `Directions:` header and keep-constraint are model instructions. AIPromptLexiconTests and AIPromptLexiconLanguageTests pin it.",
         "WidgetRecents.swift":
             "The widget's Control Center intent (`NewLineformNoteControlIntent`): LocalizedStringResource / IntentDescription literals that localize by construction from the iPhone catalog, which holds both keys in all six languages.",
+        "LineformNoteIntents.swift":
+            "The Mac's note entity and Add / Get / Find / Open Note intents: every literal is a TypeDisplayRepresentation / LocalizedStringResource / IntentDescription / @Parameter / Summary, which localize by construction; every key is in the Mac catalog in six languages.",
         "PhoneAppIntents.swift":
             "The iPhone's copy of LineformAppIntents.swift: the same LocalizedStringResource / IntentDescription / @Parameter / AppShortcut literals, which localize by construction from the iPhone catalog and the Mac's AppShortcuts.xcstrings (by reference). PhoneAppIntentsTests.testTheIntentStringsAreLocalized checks every language.",
     ]
@@ -119,6 +121,17 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "OpenAICompatibleClient.swift|Authorization": "HTTP header name.",
         "OpenAICompatibleClient.swift|Bearer %@": "HTTP header value.",
         "AIServerModels.swift|Accept": "HTTP header name.",
+        "LastSeenStore.swift|Library/Application Support/Lineform/LastSeen.json": "File path, never displayed.",
+        "SaveFingerprintStore.swift|Library/Application Support/Lineform/Fingerprints.json": "File path, never displayed.",
+        "MacSpotlightIndex.swift|Spotlight could not be updated: %@": "Log message for Console, never displayed.",
+        "PresentationWindowController.swift|Presenting slides": "ProcessInfo activity reason for the system, never displayed.",
+        "ScanFlow.swift|Read scanned pages": "Background-task assertion name for the system, never displayed.",
+        "ScanFlow.swift|Birds of the Estuary": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Terns": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Common terns arrive in late April and nest on the": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Where to look": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Waders": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Redshank and curlew feed on the mud as the tide": "Simulator stand-in scanned page: sample document text, never chrome.",
         "AIServerModels.swift|Authorization": "HTTP header name.",
         "AIServerModels.swift|Bearer %@": "HTTP header value.",
         "AIConnectionCheck.swift|Reply with the single word OK.": "Fixed prompt sent to the AI by Connect's check, never displayed.",

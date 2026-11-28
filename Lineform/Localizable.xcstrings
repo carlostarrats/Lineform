@@ -11283,12 +11283,6 @@
     },
     "Changed since you last opened it": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Changed since you last opened it"
-          }
-        },
         "es": {
           "stringUnit": {
             "state": "translated",
