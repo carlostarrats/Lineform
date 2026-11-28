@@ -543,7 +543,7 @@ final class SelectionController: NSObject, ObservableObject {
     /// The editor is first responder with the software keyboard up.
     private var editorHasSoftwareKeyboard: Bool {
         guard let editor else { return false }
-        return editor.isFirstResponder && keyboard.overlap >= Self.minimumSoftwareKeyboardOverlap
+        return editor.isFirstResponder && notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
     }
 
     /// The caret's row may show: the selection's rules, plus the software keyboard for this editor,
@@ -1221,10 +1221,46 @@ final class SelectionController: NSObject, ObservableObject {
         } else {
             overlap = 0
         }
-        setKeyboardOverlap(overlap, notification: notification)
+        notifiedKeyboardOverlap = overlap
+        setKeyboardOverlap(effectiveOverlap, notification: notification)
+    }
+
+    /// The keyboard's overlap as its frame notification gave it: the one source for "a software
+    /// keyboard is up".
+    private var notifiedKeyboardOverlap: CGFloat = 0
+    /// A software keyboard is up (from the notification alone).
+    var hasSoftwareKeyboard: Bool { notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap }
+    /// Whether the format row was last sized for a software keyboard.
+    private var barSizedForSoftwareKeyboard = false
+    /// The format row's own overlap with the window, measured when it lays out. With a hardware
+    /// keyboard iOS reports a zero-height keyboard while the row (its accessory) is on screen, so
+    /// the notification alone left ⋯ and ← behind the row.
+    private var formatBarOverlap: CGFloat = 0
+
+    /// The overlap the page and the bottom buttons keep clear of: the notification's, or the
+    /// format row's own while no software keyboard is up.
+    private var effectiveOverlap: CGFloat {
+        notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
+            ? notifiedKeyboardOverlap
+            : max(notifiedKeyboardOverlap, formatBarOverlap)
+    }
+
+    /// The format row laid out (it shows, hides, or changed height): measure it on screen.
+    func formatBarDidLayout(_ bar: UIView) {
+        var measured: CGFloat = 0
+        if let window = bar.window, bar.bounds.height > 0 {
+            let frame = bar.convert(bar.bounds, to: window)
+            measured = max(0, window.bounds.maxY - frame.minY)
+        }
+        guard measured != formatBarOverlap else { return }
+        formatBarOverlap = measured
+        guard notifiedKeyboardOverlap < Self.minimumSoftwareKeyboardOverlap else { return }
+        setKeyboardOverlap(effectiveOverlap, duration: 0.25)
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {
+        notifiedKeyboardOverlap = 0
+        formatBarOverlap = 0
         setKeyboardOverlap(0, notification: notification)
         // The keyboard (and the row on it) went down: a selection's row goes too, on the next
         // turn (this arrives while the editor may be resigning).
@@ -1236,19 +1272,27 @@ final class SelectionController: NSObject, ObservableObject {
     }
 
     private func setKeyboardOverlap(_ overlap: CGFloat, notification: Notification) {
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        setKeyboardOverlap(overlap, duration: duration)
+    }
+
+    private func setKeyboardOverlap(_ overlap: CGFloat, duration: Double) {
         let pageOverlap = editorOwnsKeyboard ? overlap : 0
         guard overlap != keyboard.overlap || pageOverlap != keyboard.pageOverlap else { return }
-        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
         let animation = EditorMotionPolicy.animation(.easeOut(duration: duration),
                                                      reduceMotion: UIAccessibility.isReduceMotionEnabled)
-        let wasSoftware = keyboard.overlap >= Self.minimumSoftwareKeyboardOverlap
+        let isSoftware = notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
+        let softwareChanged = isSoftware != barSizedForSoftwareKeyboard
+        barSizedForSoftwareKeyboard = isSoftware
         keyboard.windowBottomInset = editor?.window?.safeAreaInsets.bottom ?? keyboard.windowBottomInset
         withAnimation(duration > 0 ? animation : nil) {
             if keyboard.overlap != overlap { keyboard.overlap = overlap }
             if keyboard.pageOverlap != pageOverlap { keyboard.pageOverlap = pageOverlap }
         }
         // The bar adds the home indicator's band only with a hardware keyboard.
-        if wasSoftware != (overlap >= Self.minimumSoftwareKeyboardOverlap) { formatBar.invalidateIntrinsicContentSize() }
+        // Read from the notification, never the row's own measured height: with a hardware
+        // keyboard the row and its band would otherwise count as a software keyboard.
+        if softwareChanged { formatBar.invalidateIntrinsicContentSize() }
         // The caret's row comes and goes with the software keyboard (on the next turn: this
         // arrives while the editor resigns).
         scheduleCaretRefresh()

@@ -79,6 +79,11 @@ final class OpenDocument: ImageInsertionHost {
     /// The name of a file iCloud is downloading so it can be opened, or nil. While it is set the
     /// screen shows a quiet downloading state in place of the text.
     private(set) var downloadingName: String?
+    /// The name of a file the writer chose to open while it is read, or nil. The screen covers
+    /// the page meanwhile (`OpeningView`): showing the previous document there read as "it opened
+    /// the old file" (owner, 2026-11-28; a 4 MB file takes over a second). The launch restore
+    /// never sets it.
+    private(set) var openingName: String?
     /// True for a few seconds after a pasted or dropped image could not be written beside the
     /// document (its folder is not writable, as for a file opened from another provider where
     /// only the file is in scope). The screen shows a short notice; nothing was inserted.
@@ -102,6 +107,11 @@ final class OpenDocument: ImageInsertionHost {
     static let autosaveDelay: Duration = .seconds(1)
     /// How often a file iCloud is downloading is checked again.
     static let downloadPollInterval: Duration = .milliseconds(250)
+    /// The length (UTF-16) from which an open covers the page while the editor lays the text out.
+    static let coveredOpenLength = 150_000
+    /// How long the cover is on screen before the swap, so it is drawn before the layout freezes
+    /// the main thread.
+    static let coverLeadTime: Duration = .milliseconds(80)
     /// How long an open waits for iCloud to download a file before it gives up.
     static let defaultDownloadTimeout: Duration = .seconds(30)
 
@@ -122,6 +132,8 @@ final class OpenDocument: ImageInsertionHost {
     /// The open (`openGeneration`) whose download `downloadingName` shows. Every exit of THAT open
     /// clears it, so the downloading state can never outlive the open that set it.
     @ObservationIgnored private var downloadOwner: Int?
+    /// The open whose name `openingName` shows; only that open's exit clears it.
+    @ObservationIgnored private var openingOwner: Int?
     @ObservationIgnored private var openNoticeTask: Task<Void, Never>?
     @ObservationIgnored private var identityObserver: (any NSObjectProtocol)?
     @ObservationIgnored private let notificationCenter: NotificationCenter
@@ -368,6 +380,10 @@ final class OpenDocument: ImageInsertionHost {
                 downloadOwner = nil
                 downloadingName = nil
             }
+            if openingOwner == generation {
+                openingOwner = nil
+                openingName = nil
+            }
         }
         /// True when the restore must leave the document alone: the writer typed or opened something.
         func restoreMustYield() -> Bool {
@@ -440,6 +456,17 @@ final class OpenDocument: ImageInsertionHost {
             throw OpenError.unreadable(url)
         }
         if restoreMustYield() { throw OpenError.superseded }
+
+        // A long file freezes the main thread while the editor lays it out (about 1.5 s for 4 MB),
+        // and the frozen frame was the PREVIOUS document: "it opened the old file" (owner,
+        // 2026-11-28). The cover goes up first and gets a frame on screen; the swap happens
+        // behind it. Short files swap at once, with no cover.
+        if !onlyIntoUntouchedDocument, (diskText as NSString).length >= Self.coveredOpenLength {
+            openingName = url.deletingPathExtension().lastPathComponent
+            openingOwner = generation
+            try? await Task.sleep(for: Self.coverLeadTime)
+            guard generation == openGeneration else { throw OpenError.superseded }
+        }
 
         // The document being replaced keeps what was typed into it, including while the read ran.
         guard await flush() else { throw OpenError.currentDocumentNotSaved }

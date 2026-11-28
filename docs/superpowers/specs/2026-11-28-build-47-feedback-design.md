@@ -199,3 +199,31 @@ The owner's second pass over the same build. Decided items, with Claude's small 
   app driven in the background has none, so it shows greyed out there. The rule is unit-tested
   (`NotesToMarkdownTests`).
 - Mac: the 1.5 pt AI bar needs an accepted AI change; the connected ChatGPT key wasn't used.
+
+## Retest after "the AI experience is broken" (2026-11-28, evening)
+
+Carlos: the keyboard doesn't come back for much of the AI flow, the seam grey is wrong on tinted
+pages, the keyboard only shows the styling row, lines vanish, and a file switch showed the old
+file. Fixed and checked in the simulator:
+
+- **Card closed but "still open" (the main one).** Dragging the card closed while typing to the
+  AI: the keyboard went at the drag's start, which re-laid the card out, and SwiftUI dropped the
+  gesture with no `onEnded`. The card was gone but `isShowingAISheet` stayed true, so the
+  keyboard never came back and later page taps raised the keyboard with no format row. A drag
+  that stops moving with no live gesture now settles itself (`AISplit.settleIfDropped`).
+  Checked: Ask → tap the input → drag closed brings back the keyboard and the row; Reject →
+  close, the same.
+- **Seam per page tint.** Light pages get the seam as a tint of their own page colour at the
+  white seam's density (white → #D9DADD, cream → a cream tint, blue-grey → a blue-grey tint);
+  dark pages keep black (`lightSeam(on:)`).
+- **Lines vanished after a re-style** (tint or theme change): the re-style shrank the text
+  view's `contentSize`, and the canvas is clipped to it. `settleContentSizeToLayout()` grows it
+  back after `applyProfile()`, and once more after UIKit's own pass.
+- **Accept or Reject while typing** puts the keyboard away; a tap on the input brings it back.
+- **Hardware keyboard:** ⋯ and ← lift above the format row by the row's own measured height.
+  "A software keyboard is up" is read from the keyboard notification only (never the row's own
+  height), or a hardware keyboard would raise the caret row.
+- **Big files** (150 KB or more) show "Opening <name>" while they load, instead of the old page.
+- **File switch:** Files card → another document, and selection → ⋯ → Files → another document,
+  both show the new file. The old-file report didn't reproduce; it may have been the slow open
+  of a big file, now covered.

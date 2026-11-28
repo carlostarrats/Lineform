@@ -297,6 +297,26 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         setNeedsAIMarkWashRedraw()
         setNeedsHighlighterSelectionRedraw()
         setNeedsChangeMarksRedraw()
+        settleContentSizeToLayout()
+        // Once more after UITextView's own pass: it re-measures the re-styled text lazily.
+        DispatchQueue.main.async { [weak self] in self?.settleContentSizeToLayout() }
+    }
+
+    /// A whole-document re-style (a theme or tint change) invalidates layout, and UITextView then
+    /// measures `contentSize` from what TextKit 1's lazy layout has redone — sometimes only the
+    /// first lines. It grows it back only when a scroll reaches past it, so on a page that fits the
+    /// screen nothing ever did: the text canvas stayed that short and the lines below it were not
+    /// drawn (owner, 2026-11-28: lines vanished after a page tint change). This lays out the
+    /// visible window only (cheap on any length) and grows `contentSize` to cover it; never shrinks.
+    func settleContentSizeToLayout() {
+        guard textStorage.length > 0, bounds.height > 0 else { return }
+        let top = max(0, contentOffset.y + adjustedContentInset.top - textContainerInset.top)
+        let visible = CGRect(x: 0, y: top, width: max(1, textContainer.size.width), height: bounds.height)
+        layoutManager.ensureLayout(forBoundingRect: visible, in: textContainer)
+        let needed = layoutManager.usedRect(for: textContainer).maxY + textContainerInset.top + textContainerInset.bottom
+        if needed > contentSize.height + 0.5 {
+            contentSize = CGSize(width: contentSize.width, height: needed)
+        }
     }
 
     /// The page's top inset: the margin, then the document's name line (`DocumentNameTag`). The

@@ -153,16 +153,29 @@ enum AISplitMetrics {
     static let pageShare: CGFloat = 0.40
     /// While typing in a conversation the page keeps at most this share, so more of the talk shows.
     static let typingPageShare: CGFloat = 0.30
-    /// The seam (owner, 2026-11-28, replacing the all-black pick of 2026-11-26): grey (#D9DADD)
-    /// on a light theme, black on a dark one (Quiet, night mode, the black tint).
+    /// The seam (owner, 2026-11-28, replacing the all-black pick of 2026-11-26): on a light theme
+    /// a deeper shade of the page's own colour (#D9DADD on white, `lightSeam`), black on a dark
+    /// one (Quiet, night mode), a lighter grey on a black page.
     static let seamLight = UIColor(red: 0xD9 / 255, green: 0xDA / 255, blue: 0xDD / 255, alpha: 1)
     static let seamDark = UIColor.black
     /// On a black page (the Black tint, high contrast) a black seam hides the cards' shapes: a
     /// lighter grey shows them (owner, 2026-11-28).
     static let seamOnBlack = UIColor(red: 0x3A / 255, green: 0x3A / 255, blue: 0x3C / 255, alpha: 1)
+    /// How much darker than its page a light theme's seam is: #D9DADD is white at this level.
+    static let seamLightLevel: CGFloat = 0xDA / 255
     static func seam(for theme: Theme) -> Color {
-        guard theme.usesDarkChrome else { return Color(uiColor: seamLight) }
+        guard theme.usesDarkChrome else { return Color(uiColor: lightSeam(on: theme.backgroundColor)) }
         return Color(uiColor: isBlackPage(theme) ? seamOnBlack : seamDark)
+    }
+    /// A light page's seam is a deeper shade of the page's OWN colour, as #D9DADD is of white
+    /// (owner, 2026-11-28: grey under a cream or tinted page looked wrong; "a tint of that color,
+    /// the same density"). A white page keeps #D9DADD itself.
+    static func lightSeam(on page: UIColor) -> UIColor {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard page.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return seamLight }
+        if min(red, green, blue) > 0.98 { return seamLight }
+        return UIColor(red: red * seamLightLevel, green: green * seamLightLevel,
+                       blue: blue * seamLightLevel, alpha: 1)
     }
     static func isBlackPage(_ theme: Theme) -> Bool {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
@@ -233,6 +246,10 @@ struct AISplit: ViewModifier {
     @State private var keyboard: CGFloat = 0
     @State private var inputArea: CGFloat = 0
     @State private var dragStart: CGFloat?
+    /// When the drag last moved: the keyboard going at a typing drag's start re-lays the card
+    /// out, and SwiftUI can then drop the gesture with no onEnded (owner, 2026-11-28: the card
+    /// closed but stayed "open", so the keyboard and format row never came back).
+    @State private var lastDragChange = Date.distantPast
     @GestureState private var isDragging = false
     /// The page had the keyboard when Ask opened the card: it gets it back when the card closes.
     @State private var editorHadKeyboard = false
@@ -287,6 +304,13 @@ struct AISplit: ViewModifier {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
+            .onChange(of: conversation.pendingSuggestion != nil) { _, pending in
+                // Accept or Reject while the box had the keyboard: the decision is made, so the
+                // keyboard goes too; a tap on the box brings it back (owner, 2026-11-28).
+                if !pending, isTyping {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
     }
 
     // MARK: Parts
@@ -325,6 +349,8 @@ struct AISplit: ViewModifier {
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { height = next }
+                    lastDragChange = Date()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { settleIfDropped() }
                 }
                 .updating($isDragging) { _, dragging, _ in dragging = true }
                 .onEnded { value in settleDrag(velocity: value.velocity.height) }
@@ -364,6 +390,12 @@ struct AISplit: ViewModifier {
             rest = target
             animate(to: target)
         }
+    }
+
+    /// A drag that stopped moving while no gesture is live was dropped: settle it.
+    private func settleIfDropped() {
+        guard dragStart != nil, Date().timeIntervalSince(lastDragChange) >= 0.24 else { return }
+        if !isDragging { settleDrag(velocity: 0) }
     }
 
     private var typingHeight: CGFloat {

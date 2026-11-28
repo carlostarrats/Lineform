@@ -432,13 +432,18 @@ final class FormatBarAccessoryView: UIInputView {
 
     /// The bottom safe area, only while no software keyboard is up (a hardware keyboard alone).
     var hardwareKeyboardInset: CGFloat {
-        let software = (controller?.keyboardOverlap ?? 0) >= SelectionController.minimumSoftwareKeyboardOverlap
+        let software = controller?.hasSoftwareKeyboard ?? false
         return software ? 0 : safeAreaInsets.bottom
     }
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
         invalidateIntrinsicContentSize()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        controller?.formatBarDidLayout(self)
     }
 
     private func setShowing(_ shows: Bool) {

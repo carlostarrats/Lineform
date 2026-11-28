@@ -268,6 +268,8 @@ struct DocumentScreen: View {
         .overlay {
             if document.downloadingName != nil {
                 DownloadingView(profile: profile)
+            } else if let name = document.openingName {
+                OpeningView(name: name, profile: profile)
             }
         }
         .overlay(alignment: .bottom) {
@@ -1051,6 +1053,31 @@ extension DocumentScreen {
 }
 
 /// Shown in place of the text while iCloud downloads the file being opened: quiet, no buttons.
+/// Covers the previous document while a long file the writer chose is laid out, so the page
+/// never shows the old file while the new one loads (`OpenDocument.openingName`).
+private struct OpeningView: View {
+    var name: String
+    var profile: ReadingProfile
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = Theme.theme(for: profile)
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(name)
+                .font(.callout)
+                .lineLimit(1)
+                .foregroundStyle(PhoneInk(theme: theme, colorScheme: colorScheme).secondary)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: theme.backgroundColor))
+        .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "Opening \(name)"))
+    }
+}
+
 private struct DownloadingView: View {
     var profile: ReadingProfile
     @Environment(\.colorScheme) private var colorScheme
