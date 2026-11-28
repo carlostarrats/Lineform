@@ -186,7 +186,10 @@ final class SelectionController: NSObject, ObservableObject {
     /// or review starts without it (`aiStateChanged`), and if it goes by any other path while a
     /// review is up, the review ends as the sheet's End does (`sheetDidClose`).
     @Published var isShowingAISheet = false {
-        didSet { if oldValue, !isShowingAISheet { sheetDidClose() } }
+        didSet {
+            editor?.setShowsSelectionWithoutFocus(isShowingAISheet)
+            if oldValue, !isShowingAISheet { sheetDidClose() }
+        }
     }
     /// Bumped whenever the format row shows afresh: it opens, or it changes between a caret's row
     /// and a selection's (the writer's own selection). The row starts at its leading edge only
@@ -327,13 +330,74 @@ final class SelectionController: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - AI changes
+
+    /// The AI change last shown by the card's ‹ › (an index into `aiChanges()`).
+    @Published private(set) var aiChangeIndex: Int?
+
+    /// The accepted AI changes in the page, in order (`AIChangeList`). Reading it in a view's
+    /// body tracks the marks (`DocumentChangeMarks` is observable).
+    func aiChanges() -> [NSRange] {
+        guard let editor, let marks = editor.changeMarks else { return [] }
+        let ai = marks.marks(forTextLength: editor.textStorage.length).ai
+        guard !ai.isEmpty else { return [] }
+        return AIChangeList.changes(ai, in: editor.textStorage.string as NSString)
+    }
+
+    /// The card's ‹ (-1) or › (+1): the page brings that change into view above the card and
+    /// flashes it (owner, 2026-11-28: a way to get back to each change).
+    func showAIChange(step: Int) {
+        let changes = aiChanges()
+        guard let editor, let index = AIChangeList.step(from: aiChangeIndex, by: step, count: changes.count) else { return }
+        aiChangeIndex = index
+        let range = changes[index]
+        let layout = editor.layoutManager
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = layout.boundingRect(forGlyphRange: glyphs, in: editor.textContainer)
+            .offsetBy(dx: editor.textContainerInset.left, dy: editor.textContainerInset.top)
+        let top = -editor.adjustedContentInset.top
+        let bottom = max(top, editor.contentSize.height + editor.adjustedContentInset.bottom - editor.bounds.height)
+        let target = min(max(top, rect.minY - editor.adjustedContentInset.top - 40), bottom)
+        editor.setContentOffset(CGPoint(x: editor.contentOffset.x, y: target), animated: !UIAccessibility.isReduceMotionEnabled)
+        Task { @MainActor [weak editor] in
+            try? await Task.sleep(for: .milliseconds(UIAccessibility.isReduceMotionEnabled ? 0 : 320))
+            editor?.flashFormattingChange(around: range)
+        }
+        ChromeAnnouncer.announce(AIChangeNavigatorPresentation.position(index + 1, of: changes.count))
+    }
+
     /// A whole-document request from the sheet above `WholeDocumentAIPolicy.confirmWordCount`.
     private func presentConversationConfirmation(words: Int, proceed: @escaping () -> Void) {
         let store = connectionStore()
-        guard let provider = store.connectedProvider else { return }
+        guard let provider = store.connectedProvider, pendingWholeDocumentWords == nil else { return }
+        let id = UUID()
+        pendingWholeDocumentWords = words
+        pendingConfirmationID = id
+        pendingConversationProceed = proceed
         let recipient = WholeDocumentAIPolicy.recipient(for: provider, otherEndpoint: store.otherEndpoint)
-        presentAlert(Self.wholeDocumentConfirmation(words: words, recipient: recipient, onSend: proceed, onCancel: {}))
+        let alert = Self.wholeDocumentConfirmation(
+            words: words, recipient: recipient,
+            // UIKit calls a button's handler after the alert has gone (`onGone` has already
+            // cleared the pending state), so Send carries its own request.
+            onSend: { [weak self] in self?.runConfirmedConversationRequest(words: words, proceed: proceed) },
+            onCancel: { [weak self] in self?.cancelWholeDocumentConfirmation() }
+        )
+        alert.onGone = { [weak self] in self?.confirmationWentAway(id) }
+        presentAlert(alert)
     }
+
+    /// The length question's Send, asked at the sheet's Send: the request goes, and this many
+    /// words aren't asked about again.
+    private func runConfirmedConversationRequest(words: Int, proceed: () -> Void) {
+        pendingConversationProceed = nil
+        pendingWholeDocumentWords = nil
+        pendingConfirmationID = nil
+        conversation.confirmedWholeDocumentWords = words
+        proceed()
+    }
+
+    /// The sheet's request waiting on the length question (Send runs it).
+    private var pendingConversationProceed: (() -> Void)?
 
     /// The format row's home on the keyboard (`FormatBarAccessoryView`), made with the first editor.
     private(set) lazy var formatBar = FormatBarAccessoryView(controller: self)
@@ -517,6 +581,12 @@ final class SelectionController: NSObject, ObservableObject {
         guard let editor, phase != .comment, editor.markedTextRange == nil else { return }
         guard editor.selectedRange.length == 0 else {
             if phase == .row, !editor.isFirstResponder { hide() }
+            // The editor got its focus or keyboard back with the writer's selection still there
+            // (back from Read, the keyboard coming up): its row shows. Missing before, so the
+            // writer had to select again (owner, 2026-11-28).
+            else if phase == .hidden, editorHasSoftwareKeyboard, !editor.isSelectionProgrammatic, allowsRow {
+                showRowNow()
+            }
             return
         }
         if allowsCaretRow {
@@ -739,9 +809,13 @@ final class SelectionController: NSObject, ObservableObject {
     private func runCommand(_ command: (LineformTextView) -> Void) {
         guard let editor, phase == .row, editor.markedTextRange == nil else { return }
         isAdjustingSelection = true
+        let lengthBefore = editor.textStorage.length
         command(editor)
         isAdjustingSelection = false
         let range = editor.selectedRange
+        // What a formatting tap did is shown (owner, 2026-11-28: "hard to see what changed"): the
+        // lines it touched get a brief wash that fades, and a light tap.
+        if editor.textStorage.length != lengthBefore { editor.flashFormattingChange(around: range) }
         guard range.length > 0 || allowsCaretRow else { return hide() }
         anchorRange = range
         let newItems = currentItems(for: range, aiConnected: model.aiName != nil && !isReadMode)
@@ -931,9 +1005,11 @@ final class SelectionController: NSObject, ObservableObject {
             wireAI(aiController)
             isShowingAISheet = true
             aiController.refuseWholeDocument()
-        case .confirm(let words):
-            hide()
-            presentWholeDocumentConfirmation(words: words)
+        case .confirm:
+            // The sheet opens first, so the writer says what to do; the length is confirmed at
+            // Send (`AIConversation.confirmWholeDocument`), never with a bare "Send?" (owner,
+            // 2026-11-28).
+            openWholeDocumentComment(confirmedWords: nil)
         }
     }
 
@@ -961,6 +1037,7 @@ final class SelectionController: NSObject, ObservableObject {
         guard pendingConfirmationID == id else { return }
         pendingConfirmationID = nil
         pendingWholeDocumentWords = nil
+        pendingConversationProceed = nil
     }
 
     /// "Send the whole document (N words) to …?": Send, then Cancel, which is the default (Return
@@ -985,6 +1062,10 @@ final class SelectionController: NSObject, ObservableObject {
         guard let words = words ?? pendingWholeDocumentWords else { return }
         pendingWholeDocumentWords = nil
         pendingConfirmationID = nil
+        if let proceed = pendingConversationProceed {
+            runConfirmedConversationRequest(words: words, proceed: proceed)
+            return
+        }
         if phase == .comment, isWholeDocument {
             confirmedWholeDocumentWords = words
             send()
@@ -997,6 +1078,7 @@ final class SelectionController: NSObject, ObservableObject {
     func cancelWholeDocumentConfirmation() {
         pendingWholeDocumentWords = nil
         pendingConfirmationID = nil
+        pendingConversationProceed = nil
     }
 
     /// The AI sheet, for the whole document (2026-11-24; it was the comment field): the selection

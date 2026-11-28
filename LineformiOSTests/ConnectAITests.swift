@@ -214,23 +214,54 @@ final class ConnectAITests: XCTestCase {
         }
     }
 
-    /// The word menu's Connect Your AI page: the providers as rows, the consent button, and once
-    /// connected, Ask AI… for the whole document (only with text, never in Read).
-    func testConnectPageShowsProvidersAndAskAIOnceConnected() async throws {
+    /// The word menu's Connect Your AI page only connects (owner, 2026-11-28): the providers as
+    /// rows and the consent button; once connected, no Ask AI row and no "get a key" link.
+    func testConnectPageShowsProvidersAndNoAskAI() async throws {
         let (_, store, _) = makeForm()
-        var asked = 0
-        let window = try host(ConnectAISection(store: store, mode: .write, hasText: true, onAskAI: { asked += 1 }))
+        let window = try host(ConnectAISection(store: store, mode: .write, hasText: true))
         try await spin { Self.element(ConnectAIPresentation.connectTitle, in: window) != nil }
         for provider in AIProvider.allCases {
             XCTAssertNotNil(Self.element(provider.displayName, in: window), provider.displayName)
         }
-        XCTAssertNil(Self.element(ConnectAISection.askAITitle, in: window, containing: true), "nothing connected: no Ask AI")
-
+        XCTAssertNil(Self.element(ConnectAIPresentation.createKeyTitle, in: window, containing: true), "no get-a-key link")
         XCTAssertNil(store.connect(.claude, key: "sk-ant-test"))
-        try await spin { Self.element(ConnectAISection.askAITitle, in: window, containing: true) != nil }
-        let ask = try XCTUnwrap(Self.element(ConnectAISection.askAITitle, in: window, containing: true))
-        XCTAssertTrue(ask.accessibilityActivate())
-        XCTAssertEqual(asked, 1)
+        try await spin { Self.element(ConnectAIPresentation.disconnectTitle, in: window, containing: true) != nil }
+        XCTAssertNil(Self.element(ConnectAISection.askAITitle, in: window, containing: true), "connected: still no Ask AI")
+    }
+
+    /// Connect checks the key with one request before storing it: a refused key (read-only,
+    /// restricted) is never saved and says why; an accepted one connects.
+    func testConnectChecksTheKeyBeforeSavingIt() async throws {
+        let (form, store, keychain) = makeForm()
+        form.select(.chatGPT)
+        form.key = "sk-readonly"
+        var checked: [AIProvider] = []
+        form.verify = { connection in checked.append(connection.provider); return .unauthorized }
+        let refused = await form.connectChecked()
+        XCTAssertFalse(refused)
+        XCTAssertNil(store.connectedProvider, "a refused key is not connected")
+        XCTAssertFalse(keychain.hasKey(for: .chatGPT), "a refused key is not saved")
+        XCTAssertEqual(form.checkFailure, .request(.unauthorized))
+        XCTAssertTrue(form.checkFailure?.message.contains("read-only") ?? false)
+
+        form.verify = { _ in nil }
+        let connected = await form.connectChecked()
+        XCTAssertTrue(connected)
+        XCTAssertEqual(store.connectedProvider, .chatGPT)
+        XCTAssertNil(form.checkFailure)
+        XCTAssertEqual(checked, [.chatGPT])
+    }
+
+    /// An empty key is refused before any request.
+    func testConnectWithoutAKeySendsNothing() async throws {
+        let (form, _, _) = makeForm()
+        form.select(.claude)
+        var sent = false
+        form.verify = { _ in sent = true; return nil }
+        let connected = await form.connectChecked()
+        XCTAssertFalse(connected)
+        XCTAssertFalse(sent)
+        XCTAssertEqual(form.error, .missingKey)
     }
 
     // MARK: - Helpers

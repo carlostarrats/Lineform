@@ -301,7 +301,7 @@ struct ReadingExperienceInspector: View {
         }
     }
 
-    /// Page tint: a label, then one row of eight circles sized to the panel's width.
+    /// Page tint: a label, then one row of the five circles (`PageTint.row`).
     private var pageTintRow: some View {
         let baseTheme = Theme.theme(for: store.activeProfile.themeID)
         return VStack(alignment: .leading, spacing: 10) {
@@ -315,10 +315,10 @@ struct ReadingExperienceInspector: View {
                     PageTintCircle(
                         tint: tint,
                         swatch: tint.swatch(for: baseTheme),
-                        isSelected: store.activeProfile.pageTint == tint,
+                        isSelected: store.activeProfile.shownPageTint == tint,
                         usesDarkChrome: usesDarkChrome
                     ) {
-                        store.update { $0.pageTint = tint }
+                        store.update { $0.choosePageTint(tint) }
                     }
                     .frame(maxWidth: .infinity)
                 }

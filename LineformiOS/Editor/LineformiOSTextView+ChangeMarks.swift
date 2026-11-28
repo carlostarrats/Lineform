@@ -58,6 +58,7 @@ extension LineformTextView: ChangeMarksDisplaying {
     func changeMarksDidChange() {
         applyAIInk(in: lastHighlightedTokenRange)
         setNeedsChangeMarksRedraw()
+        setNeedsQuoteBarsRedraw()
     }
 
     /// The AI's accepted text, from `AIActionController` once every edit of an accept landed.

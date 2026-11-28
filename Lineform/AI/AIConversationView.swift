@@ -30,6 +30,8 @@ struct AIConversationView: View {
     /// choices go and the box is the tall one; otherwise the box is compact. The card sizes
     /// itself around the input area, so it reports that area's height.
     var phoneLayout: AIPhoneLayout? = nil
+    /// Shown above the input while no suggestion waits (the iPhone's AI change ‹ ›).
+    var bottomAccessory: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inputHeight: CGFloat = 0
@@ -62,7 +64,8 @@ struct AIConversationView: View {
             }
 
             if let card = conversation.card {
-                AIOptionsCard(card: card, initialSelection: conversation.cardSelection, style: style,
+                AIOptionsCard(card: card, question: conversation.cardQuestion ?? card.question,
+                              initialSelection: conversation.cardSelection, style: style,
                               onApply: { selection in withMotion { conversation.applyCard(selection) } },
                               onCancel: { withMotion { conversation.cancelCard() } })
                     .padding(.horizontal, metrics.cardInset)
@@ -167,6 +170,9 @@ struct AIConversationView: View {
                 }
                 .disabled(pending.suggestion.isRetrying)
                 .transition(.opacity)
+            } else if let bottomAccessory, !conversation.isWorking {
+                bottomAccessory
+                    .transition(.opacity)
             }
             AIInputBox(conversation: conversation, style: style,
                        minHeight: phoneLayout.map { $0.isTyping ? metrics.inputMinHeight : AIPhoneLayout.compactInputHeight })
@@ -501,17 +507,29 @@ private struct AIThreadView: View {
             .scrollIndicators(.automatic)
             .onChange(of: conversation.messages.count) { _, _ in scrollToEnd(proxy) }
             .onChange(of: conversation.isWorking) { _, _ in scrollToEnd(proxy) }
+            // Accept / Reject / Try Again come in under the thread and shorten it, and Try Again
+            // replaces the last reply in place: the end is brought back into view after both.
+            .onChange(of: conversation.pendingSuggestion?.id) { _, _ in scrollToEnd(proxy, settling: true) }
+            .onChange(of: conversation.messages.last) { _, _ in scrollToEnd(proxy, settling: true) }
             .onAppear { scrollToEnd(proxy) }
             .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.22), reduceMotion: reduceMotion),
                        value: conversation.messages.map(\.id))
         }
     }
 
-    private func scrollToEnd(_ proxy: ScrollViewProxy) {
+    private func scrollToEnd(_ proxy: ScrollViewProxy, settling: Bool = false) {
         let target: AnyHashable? = conversation.isWorking ? AnyHashable("working") : conversation.messages.last.map { AnyHashable($0.id) }
         guard let target else { return }
         if reduceMotion { proxy.scrollTo(target, anchor: .bottom) } else {
             withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .bottom) }
+        }
+        // Once the pills' own animation (0.22 s) has changed the thread's height.
+        guard settling else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            if reduceMotion { proxy.scrollTo(target, anchor: .bottom) } else {
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .bottom) }
+            }
         }
     }
 }
@@ -745,12 +763,13 @@ private struct AIInputBox: View {
                 // Drawn 7 pt in from the corner, tapped at least at the platform's minimum.
                 .padding(7 - max(0, metrics.minimumTarget - metrics.sendSide) / 2)
         }
-        .modifier(AIGlassSurface(cornerRadius: 12, fill: style.page, line: style.line,
+        // Round, a capsule at its single line (owner, 2026-11-28: "more round, not a squircle").
+        .modifier(AIGlassSurface(cornerRadius: min((minHeight ?? metrics.inputMinHeight) / 2, 22), fill: style.page, line: style.line,
                                  shadow: .black.opacity(style.isDark ? 0.25 : 0.06), shadowRadius: 6, shadowY: 2))
         .accessibilityActions {
             ForEach(Array(uniqueMatches.enumerated()), id: \.offset) { _, match in
                 if let word = conversation.word(for: match) {
-                    Button(word.question) { conversation.openWord(match) }
+                    Button(conversation.question(for: match) ?? word.question) { conversation.openWord(match) }
                 }
             }
         }
@@ -801,6 +820,7 @@ private struct AIInputBox: View {
 /// "Something else…"), Apply, and ✕. It is modal for VoiceOver; Esc cancels.
 private struct AIOptionsCard: View {
     let card: AIConversation.Card
+    let question: String
     let style: AIConversationStyle
     let onApply: ([String]) -> Void
     let onCancel: () -> Void
@@ -810,9 +830,10 @@ private struct AIOptionsCard: View {
     @State private var other = ""
     @FocusState private var otherFocused: Bool
 
-    init(card: AIConversation.Card, initialSelection: [String], style: AIConversationStyle,
+    init(card: AIConversation.Card, question: String, initialSelection: [String], style: AIConversationStyle,
          onApply: @escaping ([String]) -> Void, onCancel: @escaping () -> Void) {
         self.card = card
+        self.question = question
         self.style = style
         self.onApply = onApply
         self.onCancel = onCancel
@@ -831,7 +852,7 @@ private struct AIOptionsCard: View {
     var body: some View {
         let metrics = AIConversationMetrics.current
         VStack(alignment: .leading, spacing: 12) {
-            Text(card.question)
+            Text(question)
                 .font(.system(size: metrics.bodySize))
                 .foregroundStyle(style.secondaryInk)
                 .padding(.trailing, metrics.closeSide)

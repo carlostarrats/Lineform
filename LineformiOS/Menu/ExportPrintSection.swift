@@ -9,9 +9,8 @@ import UIKit
 ///   for its copy. PDF uses the session's paper (the region's everyday sheet); Markdown is the
 ///   document's text as it is.
 /// - Share… and Print….
-/// - Convert to Plain Text, or Convert to Markdown once converted: the title follows the
-///   document's format (`OpenDocument.textFormat`). A `.txt` opened from disk has no conversion to
-///   restore, so the row is off. Convert keeps the page open, so the title's change is seen.
+/// - Export Plain Text… replaced Convert to Plain Text (owner, 2026-11-28): plain text is a copy
+///   to share, and the document itself is never rewritten. Mac parity.
 struct ExportPrintSection: View {
     var document: OpenDocument
     /// The documents the chooser lists.
@@ -47,7 +46,7 @@ struct ExportPrintSection: View {
 
     /// Every row's title, in order, for `textFormat`.
     static func rowTitles(for textFormat: LineformTextFormat) -> [String] {
-        ExportRows.rowTitles + [conversionTitle(for: textFormat)]
+        ExportRows.rowTitles
     }
 
     /// The space between the mockup's runs of rows.
@@ -82,19 +81,7 @@ struct ExportPrintSection: View {
                 WordMenuRow(title: ExportRows.printTitle, accessory: .none) {
                     ExportRows.print(commands: exportCommands)
                 }
-                Color.clear.frame(height: Self.groupGap)
             }
-            WordMenuRow(title: Self.conversionTitle(for: document.textFormat), accessory: .none) {
-                let before = document.textFormat
-                switch before {
-                case .markdown: document.convertToPlainText()
-                case .plainText: document.restoreMarkdown()
-                }
-                if document.textFormat != before {
-                    ChromeAnnouncer.announce(Self.conversionAnnouncement(for: document.textFormat))
-                }
-            }
-            .disabled(!document.canConvertTextFormat || exportCommands?.chosenFile != nil)
         }
         .onDisappear { Task { await exportCommands?.choose(nil) } }
     }
@@ -204,9 +191,11 @@ private struct ExportDocumentPicker: View {
                 .disabled(items.isEmpty)
             }
             .padding(.horizontal, 20)
-            .padding(.top, 20)
+            .padding(.top, 28)
             .environment(\.wordMenuPalette, palette)
             .presentationDetents([.height(roots.count > 1 ? 330 : 290)])
+            // A grabber, so the sheet can be dragged down (owner, 2026-11-28).
+            .presentationDragIndicator(.visible)
         }
         .onChange(of: isOpen) { _, open in
             files.setVisible(open, for: .chooser)

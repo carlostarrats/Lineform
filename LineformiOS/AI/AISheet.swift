@@ -22,6 +22,8 @@ struct AISheetView: View {
     var isTyping = false
     /// The input area's height, for the card's height while typing.
     var onInputAreaHeight: (CGFloat) -> Void = { _ in }
+    /// The page's selection controller: its AI changes and their ‹ › (nil in tests).
+    var selection: SelectionController? = nil
 
     /// The surface on a light theme: the mockup's `--chrome` (#FDFDFD).
     static let lightSurface = UIColor(red: 0xFD / 255, green: 0xFD / 255, blue: 0xFD / 255, alpha: 1)
@@ -47,9 +49,76 @@ struct AISheetView: View {
                                        ink: Color(uiColor: inks.primary), secondaryInk: Color(uiColor: inks.secondary),
                                        isDark: theme.usesDarkChrome),
             onClose: nil,
-            phoneLayout: AIPhoneLayout(isTyping: isTyping, onInputAreaHeight: onInputAreaHeight)
+            phoneLayout: AIPhoneLayout(isTyping: isTyping, onInputAreaHeight: onInputAreaHeight),
+            bottomAccessory: changeNavigator(inks: inks)
         )
         .environment(\.colorScheme, theme.usesDarkChrome ? .dark : .light)
+    }
+}
+
+extension AISheetView {
+    /// "Change 1 of 3" with ‹ ›, once the page holds accepted AI text and the writer is not typing.
+    func changeNavigator(inks: Inks) -> AnyView? {
+        guard let selection, !isTyping else { return nil }
+        let count = selection.aiChanges().count
+        guard count > 0 else { return nil }
+        return AnyView(AIChangeNavigator(selection: selection, count: count,
+                                         ink: Color(uiColor: inks.primary), secondaryInk: Color(uiColor: inks.secondary),
+                                         bar: Color(uiColor: ChangeMarkPalette.aiUnderline(for: Theme.theme(for: profile)))))
+    }
+}
+
+enum AIChangeNavigatorPresentation {
+    static func position(_ index: Int, of count: Int) -> String {
+        String(localized: "Change \(index) of \(count)")
+    }
+    static func count(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 AI change") : String(localized: "\(count) AI changes")
+    }
+    static var previousTitle: String { String(localized: "Previous Change") }
+    static var nextTitle: String { String(localized: "Next Change") }
+}
+
+/// The card's way back to each AI change: the count (or the position once one is shown) and ‹ ›.
+struct AIChangeNavigator: View {
+    @ObservedObject var selection: SelectionController
+    let count: Int
+    let ink: Color
+    let secondaryInk: Color
+    let bar: Color
+
+    var body: some View {
+        let label = selection.aiChangeIndex.map { AIChangeNavigatorPresentation.position(min($0, count - 1) + 1, of: count) }
+            ?? AIChangeNavigatorPresentation.count(count)
+        HStack(spacing: 4) {
+            Rectangle()
+                .fill(bar)
+                .frame(width: 2.5, height: 16)
+                .clipShape(Capsule())
+                .accessibilityHidden(true)
+            Text(label)
+                .font(.system(size: 15))
+                .foregroundStyle(secondaryInk)
+                .padding(.leading, 6)
+            Spacer(minLength: 8)
+            button("chevron.up", AIChangeNavigatorPresentation.previousTitle) { selection.showAIChange(step: -1) }
+            button("chevron.down", AIChangeNavigatorPresentation.nextTitle) { selection.showAIChange(step: 1) }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 36)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func button(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ink)
+                .frame(width: 44, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -76,11 +145,13 @@ enum AISplitMetrics {
     static let typingTalk: CGFloat = 150 + 14
     /// How much of the screen the page keeps in the split.
     static let pageShare: CGFloat = 0.52
-    /// The seam (owner's pick, 2026-11-26: black in every theme). The darker grey the owner also
-    /// liked is kept as the fallback: #D9DADD on a light theme, #141414 on a dark one.
-    static let seam = Color.black
-    static let fallbackSeamLight = UIColor(red: 0xD9 / 255, green: 0xDA / 255, blue: 0xDD / 255, alpha: 1)
-    static let fallbackSeamDark = UIColor(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255, alpha: 1)
+    /// The seam (owner, 2026-11-28, replacing the all-black pick of 2026-11-26): grey (#D9DADD)
+    /// on a light theme, black on a dark one (Quiet, night mode, the black tint).
+    static let seamLight = UIColor(red: 0xD9 / 255, green: 0xDA / 255, blue: 0xDD / 255, alpha: 1)
+    static let seamDark = UIColor.black
+    static func seam(for theme: Theme) -> Color {
+        Color(uiColor: theme.usesDarkChrome ? seamDark : seamLight)
+    }
 
     static func split(screenHeight: CGFloat) -> CGFloat { (screenHeight * (1 - pageShare)).rounded() }
     static func sheet(screenHeight: CGFloat) -> CGFloat { screenHeight - sheetTop - inset }
@@ -102,6 +173,9 @@ enum AISplitMetrics {
     static func motion(reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .spring(response: 2 * .pi / (320).squareRoot(), dampingFraction: 0.81)
     }
+
+    /// Ask's open: the cards come apart over this, behind the height's spring (the melt shows).
+    static let openSeparation = Animation.easeInOut(duration: 0.6)
 
     static func smooth(_ t: CGFloat) -> CGFloat {
         let e = min(max(t, 0), 1)
@@ -131,6 +205,8 @@ struct AISplit: ViewModifier {
 
     /// The card's height (0: none).
     @State private var height: CGFloat = 0
+    /// See `AISplitLayout.separation`.
+    @State private var separation: CGFloat = 1
     /// Where it rests when the writer is not typing: the split or the sheet.
     @State private var rest: CGFloat = 0
     @State private var screen = CGSize(width: 402, height: 874)
@@ -139,6 +215,7 @@ struct AISplit: ViewModifier {
     @State private var keyboard: CGFloat = 0
     @State private var inputArea: CGFloat = 0
     @State private var dragStart: CGFloat?
+    @GestureState private var isDragging = false
     /// The page had the keyboard when Ask opened the card: it gets it back when the card closes.
     @State private var editorHadKeyboard = false
 
@@ -151,12 +228,14 @@ struct AISplit: ViewModifier {
         content
             .modifier(AISplitLayout(
                 height: height,
+                separation: separation,
                 screen: screen,
                 outsets: outsets,
                 keyboard: isTyping ? keyboard : 0,
                 isTyping: isTyping,
                 pageColor: Color(uiColor: theme.backgroundColor),
                 cardColor: Color(uiColor: AISheetView.surface(for: theme)),
+                seamColor: AISplitMetrics.seam(for: theme),
                 card: AnyView(card),
                 head: AnyView(head)
             ))
@@ -180,7 +259,15 @@ struct AISplit: ViewModifier {
                 if isTyping, dragStart == nil { height = typingHeight }
             }
             .onChange(of: conversation.hasStarted) {
-                if isTyping, dragStart == nil { animate(to: typingHeight) }
+                if isTyping, dragStart == nil, !conversation.isWorking { animate(to: typingHeight) }
+            }
+            .onChange(of: conversation.isWorking) { _, working in
+                // Sent: the keyboard goes at once, so the card settles back to its rest in one
+                // move and the answer lands there (owner, 2026-11-28: the card dropped when the
+                // reply came, with the box still below).
+                if working, isTyping {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
             }
     }
 
@@ -188,7 +275,7 @@ struct AISplit: ViewModifier {
 
     private var card: some View {
         AISheetView(conversation: conversation, profile: profile, isTyping: isTyping,
-                    onInputAreaHeight: { inputArea = $0 })
+                    onInputAreaHeight: { inputArea = $0 }, selection: selection)
     }
 
     /// The grabber strip: drag up to the sheet, down to close (or back to the split while a
@@ -221,23 +308,15 @@ struct AISplit: ViewModifier {
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { height = next }
                 }
-                .onEnded { value in
-                    dragStart = nil
-                    let velocity = value.velocity.height
-                    let target = AISplitMetrics.snap(height - velocity * 0.2, screenHeight: screen.height)
-                    if target <= AISplitMetrics.pill {
-                        if AISheetView.locksDismissal(conversation) {
-                            rest = AISplitMetrics.split(screenHeight: screen.height)
-                            animate(to: rest)
-                        } else {
-                            selection.isShowingAISheet = false
-                        }
-                    } else {
-                        rest = target
-                        animate(to: target)
-                    }
-                }
+                .updating($isDragging) { _, dragging, _ in dragging = true }
+                .onEnded { value in settleDrag(velocity: value.velocity.height) }
         )
+        // A drag the system cancelled (it ended over the home indicator) never reaches onEnded:
+        // it settles from where it is, or the card would stay shrunk out of sight while still
+        // "open" (and the format row would never come back).
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging, dragStart != nil { settleDrag(velocity: 0) }
+        }
         .accessibilityElement()
         .accessibilityLabel(String(localized: "AI conversation"))
         .accessibilityAddTraits(.isButton)
@@ -252,6 +331,22 @@ struct AISplit: ViewModifier {
     }
 
     // MARK: Moves
+
+    private func settleDrag(velocity: CGFloat) {
+        dragStart = nil
+        let target = AISplitMetrics.snap(height - velocity * 0.2, screenHeight: screen.height)
+        if target <= AISplitMetrics.pill {
+            if AISheetView.locksDismissal(conversation) {
+                rest = AISplitMetrics.split(screenHeight: screen.height)
+                animate(to: rest)
+            } else {
+                selection.isShowingAISheet = false
+            }
+        } else {
+            rest = target
+            animate(to: target)
+        }
+    }
 
     private var typingHeight: CGFloat {
         AISplitMetrics.typing(inputArea: inputArea, keyboard: keyboard,
@@ -283,9 +378,13 @@ struct AISplit: ViewModifier {
         if height < AISplitMetrics.pill {
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            withTransaction(transaction) { height = AISplitMetrics.pill }
+            withTransaction(transaction) {
+                height = AISplitMetrics.pill
+                separation = reduceMotion ? 1 : 0
+            }
         }
         animate(to: rest)
+        if separation < 1 { withAnimation(AISplitMetrics.openSeparation) { separation = 1 } }
     }
 
     private func close() {
@@ -344,25 +443,30 @@ struct AISplit: ViewModifier {
 /// pull apart.
 private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
     var height: CGFloat
+    /// How far the cards have pulled apart, 0–1. 1 at rest and while dragging (the height alone
+    /// decides); Ask's open runs it slower than the height, so the two cards open stuck together
+    /// and the melt's neck stretches and snaps as on a drag (owner, 2026-11-28).
+    var separation: CGFloat
     let screen: CGSize
     let outsets: EdgeInsets
     let keyboard: CGFloat
     let isTyping: Bool
     let pageColor: Color
     let cardColor: Color
+    let seamColor: Color
     let card: AnyView
     let head: AnyView
 
-    var animatableData: CGFloat {
-        get { height }
-        set { height = newValue }
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(height, separation) }
+        set { height = newValue.first; separation = newValue.second }
     }
 
     func body(content: Content) -> some View {
         let active = height > AISplitMetrics.pill + 0.5
         let w = screen.width, h = screen.height
         let inset = AISplitMetrics.inset
-        let ee = AISplitMetrics.opened(height)
+        let ee = min(AISplitMetrics.opened(height), AISplitMetrics.smooth(separation))
         let te = AISplitMetrics.sheetness(height, screenHeight: h)
         let cardHeight = AISplitMetrics.pill + (max(AISplitMetrics.pill, height) - AISplitMetrics.pill) * ee
         let cardTop = h - inset - cardHeight
@@ -395,7 +499,7 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                         pageShape.fill(Color.black.opacity(0.28 * te))
                         // The seam: everything but the page.
                         OutsidePage(screen: screenRect, page: pageShape)
-                            .fill(AISplitMetrics.seam, style: FillStyle(eoFill: true))
+                            .fill(seamColor, style: FillStyle(eoFill: true))
                         if melting {
                             SplitMelt(pageRect: CGRect(x: 0, y: -40, width: w, height: pageHeight + 40),
                                       cardRect: CGRect(x: inset, y: cardTop, width: w - 2 * inset, height: cardHeight),
@@ -409,7 +513,7 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                     .accessibilityHidden(true)
                 }
             }
-            .overlay {
+            .overlay(alignment: .topLeading) {
                 if active {
                     ZStack(alignment: .topLeading) {
                         Color.clear
@@ -421,9 +525,17 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                         }
                         .frame(width: w - 2 * inset, height: cardHeight, alignment: .top)
                         .background(cardColor)
-                        .clipShape(RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
-                        .offset(x: inset, y: cardTop)
+                        // The bottom corners follow the screen's own (a fixed radius inside them
+                        // was cut off diagonally by the display); laid out in place, not offset,
+                        // so the corners are measured where the card is.
+                        .clipShape(ConcentricRectangle(uniformTopCorners: .fixed(cardRadius),
+                                                       uniformBottomCorners: .concentric(minimum: .fixed(cardRadius))))
+                        .padding(.leading, inset)
+                        .padding(.top, cardTop)
                     }
+                    // Pinned to the screen: the page under it may be laid out shorter (the
+                    // keyboard), and a taller stack would be centred on it, lifting the card.
+                    .frame(width: w, height: h, alignment: .topLeading)
                     .ignoresSafeArea()
                 }
             }

@@ -718,7 +718,7 @@ public struct MarkdownPreviewRenderer {
         imagesAsText: Bool = false,
         displayMetrics: RenderDisplayMetrics
     ) {
-        appendQuoteLines(quoteLines, to: output, baseAttributes: baseBody, profile: profile, theme: theme, mathProvider: mathProvider, imagesAsText: imagesAsText, displayMetrics: displayMetrics)
+        appendQuoteLines(quoteLines, to: output, baseAttributes: baseBody, profile: profile, theme: theme, mathProvider: mathProvider, imagesAsText: imagesAsText, displayMetrics: displayMetrics, marksQuoteBars: true)
     }
 
     /// Emit a run of blockquote lines: each indented by its nesting depth (markers hidden) and gently
@@ -732,7 +732,8 @@ public struct MarkdownPreviewRenderer {
         theme: Theme,
         mathProvider: MathImageProviding,
         imagesAsText: Bool = false,
-        displayMetrics: RenderDisplayMetrics
+        displayMetrics: RenderDisplayMetrics,
+        marksQuoteBars: Bool = false
     ) {
         let quoteColor = theme.textColor.withAlphaComponent(0.8)
         let indentStep: CGFloat = 22
@@ -747,6 +748,7 @@ public struct MarkdownPreviewRenderer {
             attributes[.paragraphStyle] = paragraph
             attributes[.foregroundColor] = quoteColor
 
+            let lineStart = output.length
             output.append(inlineWithMath(
                 in: quote.text,
                 baseAttributes: attributes,
@@ -758,6 +760,11 @@ public struct MarkdownPreviewRenderer {
             ))
             if offset < quoteLines.count - 1 {
                 output.append(NSAttributedString(string: "\n", attributes: attributes))
+            }
+            // The quote bar (`QuoteBarLayout`), not for a callout's body (callouts carry no bar).
+            if marksQuoteBars, output.length > lineStart {
+                output.addAttribute(.quoteDepth, value: max(1, quote.depth),
+                                    range: NSRange(location: lineStart, length: output.length - lineStart))
             }
         }
     }
@@ -1247,7 +1254,12 @@ public struct MarkdownPreviewRenderer {
         let bodyFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
         let sizeBoost = Self.headingSizeBoosts[level] ?? 0
         let headingFont = lineformFont(bodyFont, adding: .bold)
-        let resolvedHeadingFont = Self.font(headingFont, size: bodyFont.pointSize + sizeBoost * headingScale)
+        var resolvedHeadingFont = Self.font(headingFont, size: bodyFont.pointSize + sizeBoost * headingScale)
+        // Atkinson's title (#) is a lighter bold; every other font keeps its bold.
+        if level == 1, AtkinsonNextFace.isNext(resolvedHeadingFont),
+           let lighter = AtkinsonNextFace.font(size: resolvedHeadingFont.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
+            resolvedHeadingFont = lighter
+        }
         let paragraphStyle = usesBlockSpacing
             ? MarkdownTextStyle.blockSpacingParagraphStyle(for: profile, font: resolvedHeadingFont, additionalSpacing: 4)
             : MarkdownTextStyle.paragraphStyle(for: profile, font: resolvedHeadingFont)

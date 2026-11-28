@@ -74,4 +74,31 @@ final class ReadWordLocatorTests: XCTestCase {
         let other = SpeechTextExtractor.mapped(from: "Goodbye moon.")
         XCTAssertNil(locator.renderedRange(forSpokenRange: NSRange(location: 0, length: 7), in: other))
     }
+
+    /// Write's editor: every spoken word lands on the same word in the Markdown source, in order,
+    /// and a Write start (the caret) maps through its base offset.
+    func testEveryWordLandsOnTheSameWordInTheSourceInOrder() {
+        let text = "# The title the title\n\nThe cat saw the cat and **the** dog.\n\n- the first item\n\n| Name | Count |\n| --- | --- |\n| the cat | 3 |\n\n```\nthe code is skipped\n```\n\nLast the line.\n"
+        let source = text as NSString
+        let map = SpeechTextExtractor.mapped(from: text)
+        let locator = ReadWordLocator(sourceText: text)
+        var previous = -1
+        var found = 0
+        let spokenWords = words(of: map)
+        for range in spokenWords {
+            guard let shown = locator.renderedRange(forSpokenRange: range, in: map) else { continue }
+            found += 1
+            XCTAssertEqual(source.substring(with: shown), (map.text as NSString).substring(with: range))
+            XCTAssertGreaterThan(shown.location, previous, "a word went backwards")
+            previous = shown.location
+            XCTAssertFalse(source.substring(with: source.paragraphRange(for: shown)).contains("skipped"))
+        }
+        XCTAssertEqual(found, spokenWords.count, "every spoken word is shown")
+
+        let start = source.range(of: "Last").location
+        let tail = SpeechTextExtractor.mapped(from: text, range: NSRange(location: start, length: source.length - start))
+        let fromCaret = ReadWordLocator(sourceText: text)
+        let the = (tail.text as NSString).range(of: "the")
+        XCTAssertEqual(fromCaret.renderedRange(forSpokenRange: the, in: tail)?.location, start + 5)
+    }
 }

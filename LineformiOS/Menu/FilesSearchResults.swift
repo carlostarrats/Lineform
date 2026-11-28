@@ -20,7 +20,8 @@ struct SearchResultCard: Identifiable, Equatable {
     /// "iCloud"), so a card never shows the container's folder name ("Documents").
     static func cards(
         from rows: [SearchRow], currentTitle: String, currentURL: URL? = nil, rootNames: [String: String] = [:],
-        modifiedDate: (URL) -> Date? = SearchResultCard.fileModifiedDate, now: Date = Date()
+        modifiedDate: (URL) -> Date? = SearchResultCard.fileModifiedDate, now: Date = Date(),
+        holdingNameOnlyCards: Bool = false
     ) -> [SearchResultCard] {
         func folderName(of url: URL) -> String {
             let parent = url.deletingLastPathComponent().standardizedFileURL
@@ -28,6 +29,8 @@ struct SearchResultCard: Identifiable, Equatable {
         }
         var cards: [SearchResultCard] = []
         var indexByKey: [String: Int] = [:]
+        /// Cards with a match inside the text (this document, or another file's contents).
+        var matchedInside = Set<String>()
         for row in rows {
             let key: String
             let title: String
@@ -50,6 +53,7 @@ struct SearchResultCard: Identifiable, Equatable {
                     detail = folder
                 }
             }
+            if case .fileName = row.kind {} else { matchedInside.insert(key) }
             if let index = indexByKey[key] {
                 // A file-name card picks up the first matching line when one arrives.
                 if cards[index].snippet == nil, let snippet = row.snippet {
@@ -61,7 +65,10 @@ struct SearchResultCard: Identifiable, Equatable {
             indexByKey[key] = cards.count
             cards.append(SearchResultCard(id: key, title: title, detail: detail, snippet: row.snippet, row: row))
         }
-        return cards
+        // While file contents are still being searched, a card matched only by its name may yet
+        // get its line: it waits, so every card appears whole (owner, 2026-11-28).
+        guard holdingNameOnlyCards else { return cards }
+        return cards.filter { matchedInside.contains($0.id) }
     }
 
     /// A file's modification date, read fresh from disk (never a cached `URL` resource value).
@@ -208,7 +215,8 @@ struct FilesSearchResults: View {
     private var cardList: some View {
         let cards = SearchResultCard.cards(
             from: controller.rows, currentTitle: WordMenu.documentTitle(for: document.url), currentURL: document.url,
-            rootNames: Self.rootNames(store)
+            rootNames: Self.rootNames(store),
+            holdingNameOnlyCards: controller.isSearchingFiles
         )
         VStack(alignment: .leading, spacing: WordMenuMetrics.rowSpacing) {
             if let status = controller.visibleStatusText {

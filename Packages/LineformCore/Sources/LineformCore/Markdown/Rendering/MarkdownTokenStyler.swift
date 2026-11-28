@@ -46,8 +46,14 @@ public enum MarkdownTokenStyler {
 
     private static func addTokenAttributes(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange) {
         guard scope.length > 0 else { return }
-        for token in MarkdownTokenScope.tokens(in: storage.string as NSString, scope: scope) where NSMaxRange(token.range) <= storage.length {
+        let text = storage.string as NSString
+        for token in MarkdownTokenScope.tokens(in: text, scope: scope) where NSMaxRange(token.range) <= storage.length {
             storage.addAttributes(attributes(for: token.kind, profile: profile), range: token.range)
+            // The quote bar beside the line (`QuoteBarLayout`): one per `>` in the marker run.
+            if token.kind == .blockquoteMarker {
+                let depth = text.substring(with: token.range).filter { $0 == ">" }.count
+                if depth > 0 { storage.addAttribute(.quoteDepth, value: depth, range: token.range) }
+            }
         }
     }
 

@@ -42,7 +42,7 @@ final class WordMenuTests: XCTestCase {
             ])
         }
         // History is listed only while the document has history.
-        XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.history))
+        XCTAssertTrue(WordMenuItem.visible(hasHistory: false).contains(.history), "always listed, so it can be found")
         XCTAssertTrue(WordMenuItem.visible(hasHistory: true).contains(.history))
         // Present is listed only for a note with two or more slides.
         XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.present))
@@ -140,6 +140,15 @@ final class WordMenuTests: XCTestCase {
         XCTAssertTrue(dated[0].detail.hasPrefix("On My iPhone · "), dated[0].detail)
         XCTAssertNotEqual(dated[1].detail, "Notes", "another document's card shows its date too")
         XCTAssertTrue(dated[1].detail.hasPrefix("Notes · "), dated[1].detail)
+
+        // While contents are still searched, a name-only card waits for its line: cards appear whole.
+        let nameOnly = Array(rows.prefix(3))
+        XCTAssertEqual(SearchResultCard.cards(from: nameOnly, currentTitle: "Draft", holdingNameOnlyCards: true).map(\.title),
+                       ["Draft"])
+        XCTAssertEqual(SearchResultCard.cards(from: nameOnly, currentTitle: "Draft").map(\.title), ["Draft", "Letter"],
+                       "once the search is done, a file matched by name alone shows")
+        XCTAssertEqual(SearchResultCard.cards(from: rows, currentTitle: "Draft", holdingNameOnlyCards: true).map(\.title),
+                       ["Draft", "Letter"])
     }
 
     func testStatusLineShowsSavedAndCounts() async throws {

@@ -266,12 +266,12 @@ final class ReadingProfileStoreTests: XCTestCase {
         store.applyPreset(.paper)
         store.update { $0.fontSize = 30 }
         store.applyPreset(.lowVision)
-        store.update { $0.pageTint = .cream }
+        store.update { $0.pageTint = .paper }
 
         store.applyPreset(.paper)
         XCTAssertEqual(store.activeProfile.fontSize, 30)
         store.applyPreset(.lowVision)
-        XCTAssertEqual(store.activeProfile.pageTint, .cream)
+        XCTAssertEqual(store.activeProfile.pageTint, .paper)
         store.resetCurrentPreset()
         XCTAssertEqual(store.activeProfile, ReadingPreset.lowVision.profile)
         store.applyPreset(.paper)

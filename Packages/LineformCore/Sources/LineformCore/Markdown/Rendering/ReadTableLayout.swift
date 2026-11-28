@@ -182,6 +182,7 @@ public final class ReadLayoutManager: NSLayoutManager {
 
     override public func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        QuoteBarLayout.drawReadBars(forGlyphRange: glyphsToShow, at: origin, layoutManager: self)
         drawsAfterBackgrounds?(glyphsToShow, origin)
     }
 

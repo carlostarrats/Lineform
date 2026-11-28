@@ -528,6 +528,12 @@ struct FilesSection: View {
 
     private func setScope(_ newScope: FilesSearchScope) {
         guard newScope != scope else { return }
+        // This document: the find bar on the page itself (field, "3 of 12", ↑/↓, matches marked
+        // in place), never a list in the menu (owner, 2026-11-28).
+        if newScope == .openDocument, let find = session.findInDocument {
+            find(query)
+            return
+        }
         WordMenuTiming.begin(.scope)
         scope = newScope
         // Replace only ever touches the open document: leaving its scope closes the replace row.

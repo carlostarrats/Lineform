@@ -14,7 +14,8 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
     case readAloud
     /// Only for a note with two or more slides (`visible(hasHistory:hasSlides:)`).
     case present
-    /// Only while the document has history (`visible(hasHistory:)`).
+    /// Always listed, so a writer can find it; empty, it says how versions are made (owner,
+    /// 2026-11-28: "there's no history in iOS").
     case history
     case connectAI
     case about
@@ -41,7 +42,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
 
     /// `hasSlides` is the cached answer (`SlidesAvailability`), never worked out on the open path.
     static func visible(hasHistory: Bool, hasSlides: Bool = false) -> [WordMenuItem] {
-        allCases.filter { ($0 != .history || hasHistory) && ($0 != .present || hasSlides) }
+        allCases.filter { $0 != .present || hasSlides }
     }
 
     var style: Style {
@@ -165,6 +166,9 @@ final class WordMenuSession {
     var replacement = ""
     /// Files' search, made on the first query.
     var search: SearchController?
+    /// "Search this document": the menu closes and the page's find bar opens with the query.
+    /// Nil where the page has no text view to search (the list in the menu stays).
+    @ObservationIgnored var findInDocument: ((String) -> Void)?
     /// Each page's scroll offset, by its depth in the stack (1 = the first page).
     @ObservationIgnored var scrollOffsets: [Int: CGFloat] = [:]
     /// A card or search result opened a document from this menu: the way back is offered.

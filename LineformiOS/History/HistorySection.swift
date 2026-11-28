@@ -17,7 +17,9 @@ struct HistorySection: View {
         String(localized: "Earlier versions of passages you changed in this document. Your file only ever holds the current text.")
     }
 
-    static var emptyText: String { String(localized: "No passages with earlier versions.") }
+    static var emptyText: String {
+        String(localized: "No earlier versions yet. When you change a passage with Replace With… or accept an AI suggestion, its earlier versions appear here.")
+    }
 
     /// "3 versions · 2 hr. ago".
     static func detail(for summary: PhoneHistoryController.PassageSummary) -> String {

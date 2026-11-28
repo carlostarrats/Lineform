@@ -17,6 +17,12 @@ final class ReadSpokenWordState {
     var view: HighlighterSelectionView?
     var followedLineTop: CGFloat?
     var isFollowingVoice = false
+    /// Write only: the reading whose document text was checked against the editor's, and the
+    /// answer (an edit while reading clears it), so the text is compared once per reading.
+    var checkedReadingID = -1
+    var textMatches = false
+    var drawnOrigin: CGPoint = .zero
+    var drawnSize: CGSize = .zero
 }
 
 extension LineformReadView {
@@ -59,7 +65,8 @@ extension LineformReadView {
             spoken.locator?.reset()
             spoken.followedLineTop = nil
         }
-        return spoken.locator?.renderedRange(forSpokenRange: range, in: map)
+        let found = spoken.locator?.renderedRange(forSpokenRange: range, in: map)
+        return found
     }
 
     func updateSpokenWord() {

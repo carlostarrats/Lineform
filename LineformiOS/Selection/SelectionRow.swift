@@ -278,9 +278,10 @@ struct SelectionRow: View {
         switch item {
         case .askAI:
             HStack(spacing: 5) {
-                // The mockup's 15 pt sparkle box holds a 9 pt star.
-                Image(systemName: "sparkle")
-                    .font(.system(size: 9, weight: .medium))
+                // The two-star sparkle (owner, 2026-11-28: one big star and one small, the Mac
+                // toolbar's too), in the mockup's 15 pt box.
+                Image(systemName: "sparkles.2")
+                    .font(.system(size: 11, weight: .medium))
                     .frame(width: 15, height: 15)
                 word(SelectionRowItem.askShortTitle, weight: .semibold)
             }

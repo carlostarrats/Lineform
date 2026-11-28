@@ -46,6 +46,8 @@ struct MarkdownEditor: UIViewRepresentable {
     /// Whether the name offers Rename… (the document has a file).
     var canRename = false
     var onRename: () -> Void = {}
+    /// Read Aloud, for the spoken-word highlight in Write; nil in Preview.
+    var speechController: SpeechController?
 
     /// Padding for the chrome that floats over the page (the menu button, the save notice).
     static let chromeMargin: CGFloat = 20
@@ -83,6 +85,8 @@ struct MarkdownEditor: UIViewRepresentable {
     /// agree, nothing is compared.
     func configure(_ textView: LineformTextView, coordinator: Coordinator? = nil) {
         textView.profile = profile
+        textView.connectSpeech(speechController)
+        textView.spokenWordProfileDidChange()
         let rename = onRename
         textView.setDocumentName(documentName, canRename: canRename, onRename: { rename() })
         selectionController?.editorProfileDidChange(profile)
@@ -148,6 +152,12 @@ struct MarkdownEditor: UIViewRepresentable {
             guard let textView = textView as? LineformTextView else { return }
             textView.textDidChangeForHighlighting()
             textView.refreshReadingAssists()
+            textView.spokenWordEditorTextDidChange()
+        }
+
+        /// A drag the writer started: Read Aloud stops following the spoken line.
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            (scrollView as? LineformTextView)?.writerStartedScrolling()
         }
 
         /// The Reading Ruler follows the caret, and Typewriter Mode re-centres it. The selection row

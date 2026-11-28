@@ -47,6 +47,8 @@
 		1F0000410000000000000097 /* PhonePrintRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000097 /* PhonePrintRenderer.swift */; };
 		1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */; };
 		1F0045A10000000000000005 /* LineformiOSTextView+ImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */; };
+		1F0045A10000000000000777 /* LineformiOSTextView+SpokenWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000777 /* LineformiOSTextView+SpokenWord.swift */; };
+		1F0045A10000000000000778 /* LineformiOSTextView+QuoteBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */; };
 		1F0045A10000000000000003 /* LineformiOSTextView+Highlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000003 /* LineformiOSTextView+Highlighter.swift */; };
 		B4C5DD40EA5D5C607F8ABD59 /* LineformiOSTextView+ChangeMarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C4DD40EA5D5C607F8ABD59 /* LineformiOSTextView+ChangeMarks.swift */; };
 		B7B702000000000000000002 /* PhoneNavigationRotors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B702000000000000000001 /* PhoneNavigationRotors.swift */; };
@@ -412,6 +414,8 @@
 		1F0000400000000000000097 /* PhonePrintRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePrintRenderer.swift; sourceTree = "<group>"; };
 		1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+SpellCheck.swift"; sourceTree = "<group>"; };
 		1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ImagePicker.swift"; sourceTree = "<group>"; };
+		1F0045A20000000000000777 /* LineformiOSTextView+SpokenWord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+SpokenWord.swift"; sourceTree = "<group>"; };
+		1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+QuoteBars.swift"; sourceTree = "<group>"; };
 		1F0045A20000000000000003 /* LineformiOSTextView+Highlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+Highlighter.swift"; sourceTree = "<group>"; };
 		B4C4DD40EA5D5C607F8ABD59 /* LineformiOSTextView+ChangeMarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ChangeMarks.swift"; sourceTree = "<group>"; };
 		B7B702000000000000000001 /* PhoneNavigationRotors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneNavigationRotors.swift"; sourceTree = "<group>"; };
@@ -1228,6 +1232,8 @@
 				1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */,
 				1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */,
 				1F0045A20000000000000003 /* LineformiOSTextView+Highlighter.swift */,
+				1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */,
+				1F0045A20000000000000777 /* LineformiOSTextView+SpokenWord.swift */,
 				B4C4DD40EA5D5C607F8ABD59 /* LineformiOSTextView+ChangeMarks.swift */,
 				B7B702000000000000000001 /* PhoneNavigationRotors.swift */,
 				1F000040000000000000001E /* SpellCheckPass.swift */,
@@ -1838,6 +1844,8 @@
 				1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */,
 				1F0045A10000000000000005 /* LineformiOSTextView+ImagePicker.swift in Sources */,
 				1F0045A10000000000000003 /* LineformiOSTextView+Highlighter.swift in Sources */,
+				1F0045A10000000000000778 /* LineformiOSTextView+QuoteBars.swift in Sources */,
+				1F0045A10000000000000777 /* LineformiOSTextView+SpokenWord.swift in Sources */,
 				B4C5DD40EA5D5C607F8ABD59 /* LineformiOSTextView+ChangeMarks.swift in Sources */,
 				B7B702000000000000000002 /* PhoneNavigationRotors.swift in Sources */,
 				1F000041000000000000001E /* SpellCheckPass.swift in Sources */,

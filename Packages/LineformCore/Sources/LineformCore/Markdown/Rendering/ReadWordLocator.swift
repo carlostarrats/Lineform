@@ -16,6 +16,8 @@ public final class ReadWordLocator {
 
     private let runs: [Run]
     private let renderedString: NSString
+    /// Write's editor: the text IS the source, so a source line is its own range.
+    private let isSource: Bool
     /// The rendered block the cursor is in, and where the next search starts.
     private var cursorBlock: NSRange?
     private var cursor = 0
@@ -35,6 +37,15 @@ public final class ReadWordLocator {
         }
         self.runs = runs
         renderedString = rendered.string as NSString
+        isSource = false
+    }
+
+    /// For Write's editor, whose text is the Markdown source itself: the spoken word is found
+    /// inside its own source line, by the same forward cursor.
+    public init(sourceText: String) {
+        runs = []
+        renderedString = sourceText as NSString
+        isSource = true
     }
 
     /// Starts over (a new reading).
@@ -71,6 +82,11 @@ public final class ReadWordLocator {
 
     /// The rendered text of every run whose source span meets `source`.
     func renderedRange(forSource source: NSRange) -> NSRange? {
+        if isSource {
+            let whole = NSRange(location: 0, length: renderedString.length)
+            let clipped = NSIntersectionRange(source, whole)
+            return clipped.length > 0 ? clipped : nil
+        }
         // The first run that ends past the source's start (runs are in document order).
         var low = 0
         var high = runs.count

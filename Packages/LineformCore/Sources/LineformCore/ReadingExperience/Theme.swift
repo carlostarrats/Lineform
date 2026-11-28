@@ -19,8 +19,12 @@ public struct Theme: Equatable, Identifiable, Sendable {
     /// user's `themeID` so the theme picker still shows their selection, which is exactly why
     /// keying the field off `id` would tint a surface that is supposed to be neutral.
     public var chromeTintID: ThemeID {
-        usesThemeTintedChrome ? id : .system
+        usesThemeTintedChrome ? (chromeTintOverride ?? id) : .system
     }
+
+    /// The hue a page tint brings to the chrome (`PageTint.applied(to:)`): Original with the Paper
+    /// tint wears Paper's wash, not Original's.
+    public var chromeTintOverride: ThemeID?
 
     // MARK: - Contrast
 

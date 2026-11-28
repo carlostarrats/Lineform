@@ -114,6 +114,16 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var writerInteractionHandler: (() -> Void)?
         // The highlighter selection (LineformiOSTextView+Highlighter.swift).
         var highlighterSelectionView: HighlighterSelectionView?
+        /// UIKit's highlight stand-in: its live selection rects (`liveSelectionRange`).
+        /// See `setShowsSelectionWithoutFocus`.
+        var showsSelectionWithoutFocus = false
+        weak var hiddenSelectionHighlightView: HiddenSelectionHighlightView?
+        /// Read Aloud's spoken word in Write (`LineformiOSTextView+SpokenWord.swift`).
+        var spokenWordStore: ReadSpokenWordState?
+        /// The quote bars (`LineformiOSTextView+QuoteBars.swift`).
+        var quoteBarsView: QuoteBarsView?
+        var needsQuoteBarsRedraw = false
+        var quoteBarsDrawnOrigin: CGPoint = .zero
         var replacesSystemSelectionHighlight = false
         var needsHighlighterSelectionRedraw = false
         var highlighterSelectionDrawnOrigin: CGPoint = .zero
@@ -358,6 +368,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         redrawAIMarkWashIfNeeded()
         redrawChangeMarksIfNeeded()
         redrawHighlighterSelectionIfNeeded()
+        refreshSpokenWordIfScrolled()
+        redrawQuoteBarsIfNeeded()
     }
 
     // The highlighter follows the focus, as UIKit's own selection does.
@@ -467,6 +479,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
         // After the token colours, in the same scope: the lighter AI ink.
         applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
         typingAttributes = MarkdownTextStyle.baseAttributes(for: profile)
     }
@@ -482,6 +495,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         let scope = currentTokenScope()
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
         applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
     }
 
@@ -499,6 +513,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
         applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
     }
 

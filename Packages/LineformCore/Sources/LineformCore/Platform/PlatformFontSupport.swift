@@ -66,8 +66,17 @@ public enum AtkinsonNextFace {
 
     /// The face at `size`, or nil when the font is not registered.
     public static func font(size: CGFloat, bold: Bool = false, italic: Bool = false) -> PlatformFont? {
+        font(size: size, baseWeight: bold ? FontWeightStep.bold : FontWeightStep.regular, italic: italic)
+    }
+
+    /// A single-# title's weight: Atkinson's bold read too heavy at title size (owner,
+    /// 2026-11-28); 600 still reports bold.
+    public static let titleWeight: CGFloat = 600
+
+    /// The face at `size` and an explicit base weight (stepped lighter above 24 pt).
+    public static func font(size: CGFloat, baseWeight: CGFloat, italic: Bool = false) -> PlatformFont? {
         let name = italic ? italicPostScriptName : romanPostScriptName
-        let weight = FontWeightStep.weight(base: bold ? FontWeightStep.bold : FontWeightStep.regular, pointSize: size)
+        let weight = FontWeightStep.weight(base: baseWeight, pointSize: size)
         let descriptor = CTFontDescriptorCreateWithAttributes([
             kCTFontNameAttribute: name,
             kCTFontVariationAttribute: [weightAxis: NSNumber(value: Double(weight))],
@@ -86,6 +95,17 @@ public enum AtkinsonNextFace {
     /// so 640 (the stepped bold) still reads as bold.
     static func traits(of font: PlatformFont) -> (bold: Bool, italic: Bool) {
         let traits = CTFontGetSymbolicTraits(font as CTFont)
-        return (traits.contains(.traitBold), traits.contains(.traitItalic))
+        // macOS doesn't report bold for a varied weight: the weight axis says it (a resize
+        // otherwise rebuilt every bold heading at 400).
+        let bold = traits.contains(.traitBold) || (weight(of: font).map { $0 >= 550 } ?? false)
+        return (bold, traits.contains(.traitItalic))
+    }
+
+    /// The `wght` the face was built with, or nil.
+    static func weight(of font: PlatformFont) -> CGFloat? {
+        let descriptor = CTFontCopyFontDescriptor(font as CTFont)
+        guard let variation = CTFontDescriptorCopyAttribute(descriptor, kCTFontVariationAttribute) as? NSDictionary,
+              let value = variation[weightAxis] as? NSNumber else { return nil }
+        return CGFloat(value.doubleValue)
     }
 }

@@ -65,6 +65,8 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         var renderedDocumentDirectory: URL?
         var renderedScale: CGFloat = 0
         var hasRendered = false
+        /// Write's selection, shown here once the render is in (`showSourceSelection`).
+        var pendingSourceSelection: NSRange?
         var lastRenderMetrics: RenderDisplayMetrics?
         /// The column width the table rows' tab stops are placed for.
         var tableBoxes: [ReadTableScrollBox] = []
@@ -394,6 +396,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         changeMarksRenderDidReplaceText()
         setNeedsOverlayLayout()
         applyPendingScrollIfPossible()
+        applyPendingSourceSelection()
         if isFirstRender, let onFirstRender = state.onFirstRender {
             // Next turn, once laid out, so the page has its whole content size (an offset past
             // the laid-out content would be clamped short).
@@ -1148,6 +1151,56 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         guard let location = sourceLocationAtTopOfViewport(), location != state.lastReportedVisibleTop else { return }
         state.lastReportedVisibleTop = location
         onVisibleTopSourceLocationChanged?(location)
+    }
+
+    /// Shows Write's selection (source coordinates) as Read's selection, once rendered
+    /// (owner, 2026-11-28: the selection is kept across Write ↔ Read).
+    func showSourceSelection(_ range: NSRange) {
+        state.pendingSourceSelection = range
+        applyPendingSourceSelection()
+    }
+
+    private func applyPendingSourceSelection() {
+        guard let range = state.pendingSourceSelection, state.hasRendered,
+              let source = state.renderedText else { return }
+        state.pendingSourceSelection = nil
+        guard let rendered = Self.renderedRange(forSourceRange: range, source: source, in: textStorage) else { return }
+        selectedRange = rendered
+    }
+
+    /// Read's selection in source coordinates (for Write), or nil when nothing is selected.
+    var sourceSelection: NSRange? {
+        let range = selectedRange
+        guard range.length > 0, NSMaxRange(range) <= textStorage.length,
+              let start = SourcePosition.sourceLocation(atRenderedIndex: range.location, in: textStorage),
+              let end = SourcePosition.sourceLocation(atRenderedIndex: NSMaxRange(range) - 1, in: textStorage)
+        else { return nil }
+        let length = (state.renderedText as NSString?)?.length ?? 0
+        let upper = min(length, end + 1)
+        return upper > start ? NSRange(location: start, length: upper - start) : nil
+    }
+
+    /// The rendered text a source range shows: the span positions give the start and end, then
+    /// the selection's own words (markers removed) are looked for near there, so a heading's `#`
+    /// or a `**` does not shift it. Nil when nothing maps.
+    static func renderedRange(forSourceRange range: NSRange, source: String, in rendered: NSAttributedString) -> NSRange? {
+        let sourceText = source as NSString
+        let clamped = NSIntersectionRange(range, NSRange(location: 0, length: sourceText.length))
+        guard clamped.length > 0, rendered.length > 0,
+              let start = SourcePosition.renderedIndex(forSourceLocation: clamped.location, in: rendered),
+              let end = SourcePosition.renderedIndex(forSourceLocation: NSMaxRange(clamped) - 1, in: rendered)
+        else { return nil }
+        let words = MarkdownPlainTextConverter.plainText(from: sourceText.substring(with: clamped))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let renderedText = rendered.string as NSString
+        if !words.isEmpty {
+            let lower = max(0, start - 200)
+            let window = NSRange(location: lower, length: min(renderedText.length, max(end, start) + 200 + (words as NSString).length) - lower)
+            let found = renderedText.range(of: words, options: [], range: window)
+            if found.location != NSNotFound { return found }
+        }
+        let upper = min(renderedText.length, max(start, end) + 1)
+        return upper > start ? NSRange(location: start, length: upper - start) : nil
     }
 
     /// Parks the source line at or above `location` at the top of the page (8 pt below it, as on

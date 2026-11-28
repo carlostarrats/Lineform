@@ -14,7 +14,7 @@ public enum ReadingExperienceControls {
 
     /// The Page tint row's circles, in order: the theme's own first, then the five light tints,
     /// then Quiet and Night.
-    public static let pageTints: [PageTint] = PageTint.allCases
+    public static let pageTints: [PageTint] = PageTint.row
     /// The Line Focus row's choices.
     public static let lineFocusOptions: [LineFocus] = LineFocus.allCases
     /// The Increase Contrast row when its key is absent: off.

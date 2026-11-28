@@ -187,6 +187,20 @@ struct DocumentScreen: View {
         FirstRunGate.markCompleted()
     }
 
+    private var stylingSheet: some View {
+        StylingSheet(store: profileStore, settings: settings, systemContrast: systemContrast,
+                     darkModeHidesTint: darkModeHidesTint,
+                     displayTheme: Theme.theme(for: profile))
+            .stylingSheetChrome(theme: Theme.theme(for: profile))
+    }
+
+    /// Automatic Dark Mode draws the page dark over a light theme or tint (the Themes sheet says so).
+    private var darkModeHidesTint: Bool {
+        let stored: Theme = Theme.theme(for: profileStore.activeProfile)
+        let shown: Theme = Theme.theme(for: profile)
+        return !stored.usesDarkChrome && shown.usesDarkChrome
+    }
+
     /// The mode control's binding: every switch goes through the position keeper first.
     private var modeSelection: Binding<EditorDisplayMode> {
         Binding(get: { displayMode }, set: { switchMode(to: $0) })
@@ -451,9 +465,7 @@ struct DocumentScreen: View {
         }) {
             // The live profile's theme: the sheet recolours as a preset is picked.
             // The display theme for the inks too, so they always match the surface.
-            StylingSheet(store: profileStore, settings: settings, systemContrast: systemContrast,
-                         displayTheme: Theme.theme(for: profile))
-                .stylingSheetChrome(theme: Theme.theme(for: profile))
+            stylingSheet
         }
         .fileImporter(
             isPresented: $isPickingReconnectImage,
@@ -525,6 +537,13 @@ struct DocumentScreen: View {
             positionKeeper.adopt(displayMode)
             let linkedScroll = linkedScroll
             positionKeeper.isPreviewLinked = { [weak linkedScroll] in linkedScroll?.isLinked ?? true }
+            // A selection carried back from Read raises its row once the keyboard is up.
+            positionKeeper.onSelectionRestored = { [weak selection] in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.45))
+                    selection?.showRowNow()
+                }
+            }
         }
         .task {
             await document.prepare(
@@ -746,7 +765,8 @@ struct DocumentScreen: View {
     }
 
     private func wordMenu(_ layer: WordMenu.Layer) -> some View {
-        WordMenu(
+        menuSession.findInDocument = { query in findInDocument(query) }
+        return WordMenu(
             document: document,
             editor: LiveEditorCommands(positionKeeper: positionKeeper, document: document, mode: displayMode),
             files: files,
@@ -780,6 +800,20 @@ struct DocumentScreen: View {
             }
         )
         .environment(\.scanFlow, scanFlow)
+    }
+
+    /// "Search this document": the menu closes, then the system find bar opens on the page (the
+    /// editor, or Read's text) with the query typed so far. Done, or a tap in the text, closes it.
+    private func findInDocument(_ query: String) {
+        closeWordMenu {
+            let view: UITextView? = positionKeeper.editor ?? positionKeeper.reader
+            guard let view else { return }
+            view.isFindInteractionEnabled = true
+            guard let find = view.findInteraction else { return }
+            find.searchText = query
+            find.presentFindNavigator(showingReplace: false)
+            PageFindEnd.watch(view)
+        }
     }
 
     /// Read Aloud: the menu closes and reading starts (the selection in Write and Preview, the
@@ -929,7 +963,8 @@ extension DocumentScreen {
             selectionController: selection,
             documentName: FilesSearchScope.fileName(for: document.url),
             canRename: document.url != nil,
-            onRename: { renameOpenDocument() }
+            onRename: { renameOpenDocument() },
+            speechController: displayMode == .write ? exportCommands?.speechForReading : nil
         )
         // Above the editor (Write, and Preview's top pane) and below the chrome, which overlays
         // the whole page.
@@ -1152,5 +1187,32 @@ private struct SelectionRowClearance: ViewModifier {
 
     func body(content: Content) -> some View {
         content.padding(.bottom, rowShows && keyboard.overlap > 0 ? DocumentScreen.selectionRowClearance : 0)
+    }
+}
+
+/// The page's find bar closing (Done, or a tap in the text): its field stops editing and the
+/// bar is gone. In Write the keyboard comes back with the caret where the search left it.
+@MainActor
+enum PageFindEnd {
+    private static var observer: NSObjectProtocol?
+
+    static func watch(_ view: UITextView) {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = NotificationCenter.default.addObserver(
+            forName: UITextField.textDidEndEditingNotification, object: nil, queue: .main
+        ) { [weak view] _ in
+            MainActor.assumeIsolated {
+                DispatchQueue.main.async {
+                    guard let view, view.findInteraction?.isFindNavigatorVisible != true else { return }
+                    if let observer { NotificationCenter.default.removeObserver(observer) }
+                    observer = nil
+                    // The search leaves the current match selected: the caret goes after it.
+                    let match = view.selectedRange
+                    if view.isEditable, !view.isFirstResponder { _ = view.becomeFirstResponder() }
+                    if view.isEditable { view.selectedRange = NSRange(location: NSMaxRange(match), length: 0) }
+                    view.scrollRangeToVisible(match)
+                }
+            }
+        }
     }
 }

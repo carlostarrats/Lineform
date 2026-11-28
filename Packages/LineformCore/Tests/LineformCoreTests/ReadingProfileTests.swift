@@ -136,7 +136,7 @@ final class ReadingProfileTests: XCTestCase {
     /// Choosing the theme's own page again stores nothing, so the preset still matches.
     func testClearingATintMatchesThePresetAgain() {
         var profile = ReadingPreset.paper.profile
-        profile.pageTint = .cream
+        profile.pageTint = .paper
         XCTAssertNil(ReadingPreset.matchingPresetID(for: profile))
         profile.pageTint = .themeOwn
         XCTAssertEqual(ReadingPreset.matchingPresetID(for: profile), ReadingPreset.paper.id)

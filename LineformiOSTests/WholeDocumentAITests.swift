@@ -52,39 +52,48 @@ final class WholeDocumentAITests: XCTestCase {
         XCTAssertEqual(keychain.readCount, 0, "opening the sheet reads no key")
     }
 
+    /// Above 1,500 words the sheet opens first, so the writer says what to do (owner,
+    /// 2026-11-28: no bare "Send the whole document?"); the length is asked at Send.
     func testConfirmAbove1500Words() throws {
         try skipUnlessEnglishInterface()
         let client = FakeAIClient(.suspend)
         let text = String(repeating: "word ", count: 1_600) + "\n"
-        let (_, selection, _, keychain) = try makeEditor(text, connected: true, client: client)
+        let (_, selection, ai, keychain) = try makeEditor(text, connected: true, client: client)
         var shown: [UIAlertController] = []
         selection.presentAlert = { shown.append($0) }
 
         selection.askAIForWholeDocument()
-        let alert = try XCTUnwrap(shown.first, "above 1,500 words the writer is asked first")
+        XCTAssertTrue(shown.isEmpty, "the sheet opens first; nothing is asked yet")
+        XCTAssertTrue(selection.isShowingAISheet)
+        XCTAssertNil(selection.conversation.confirmedWholeDocumentWords)
+
+        // Send asks.
+        selection.conversation.runQuickAction(.rephrase)
+        let alert = try XCTUnwrap(shown.first, "above 1,500 words the writer is asked at Send")
         XCTAssertEqual(alert.title, WholeDocumentAIPolicy.confirmationTitle(words: 1_600, recipient: "Claude"))
         XCTAssertEqual(alert.title, "Send the whole document (1,600 words) to Claude?")
         XCTAssertEqual(alert.actions.map(\.title), [WholeDocumentAIPolicy.sendTitle, WholeDocumentAIPolicy.cancelTitle])
         XCTAssertEqual(alert.actions.last?.style, .cancel)
         XCTAssertTrue(alert.preferredAction === alert.actions.last, "Cancel is the default")
         XCTAssertEqual(selection.pendingWholeDocumentWords, 1_600)
-        XCTAssertFalse(selection.isShowingAISheet, "nothing opens before the writer answers")
         XCTAssertEqual(keychain.readCount, 0)
         XCTAssertTrue(client.prompts.isEmpty)
+        XCTAssertEqual(ai.state, .idle)
 
-        // Cancel: nothing opens, nothing is sent.
+        // Cancel: nothing is sent.
         selection.cancelWholeDocumentConfirmation()
         XCTAssertNil(selection.pendingWholeDocumentWords)
-        XCTAssertFalse(selection.isShowingAISheet)
+        XCTAssertEqual(ai.state, .idle)
+        XCTAssertTrue(client.prompts.isEmpty)
 
-        // Send: the AI sheet opens; still nothing sent, and the count is not asked about again.
-        selection.askAIForWholeDocument()
+        // Send: the request runs, and the count is kept.
+        selection.conversation.runQuickAction(.rephrase)
+        XCTAssertEqual(shown.count, 2)
         selection.confirmWholeDocument()
         XCTAssertNil(selection.pendingWholeDocumentWords)
-        XCTAssertTrue(selection.isShowingAISheet)
         XCTAssertEqual(selection.conversation.confirmedWholeDocumentWords, 1_600)
-        XCTAssertEqual(keychain.readCount, 0)
-        XCTAssertTrue(client.prompts.isEmpty)
+        XCTAssertEqual(ai.state, .running(.rephrase, .claude))
+        ai.cancel()
 
         // Up to 1,500 words, no question.
         let (_, short, _, _) = try makeEditor(String(repeating: "word ", count: 1_500) + "\n", connected: true)
@@ -177,9 +186,12 @@ final class WholeDocumentAITests: XCTestCase {
         var shown: [UIAlertController] = []
         selection.presentAlert = { shown.append($0) }
         selection.askAIForWholeDocument()
+        XCTAssertTrue(selection.isShowingAISheet)
+        selection.conversation.runQuickAction(.rephrase)
         XCTAssertEqual(shown.count, 1)
         selection.confirmWholeDocument()
-        XCTAssertTrue(selection.isShowingAISheet)
+        XCTAssertEqual(ai.state, .running(.rephrase, .claude))
+        ai.cancel()
 
         // 200 more words arrive.
         editor.textStorage.replaceCharacters(in: NSRange(location: editor.textStorage.length, length: 0),
@@ -188,7 +200,7 @@ final class WholeDocumentAITests: XCTestCase {
         let again = try XCTUnwrap(shown.last)
         XCTAssertEqual(shown.count, 2, "1,800 words were never confirmed: asked again")
         XCTAssertEqual(again.title, WholeDocumentAIPolicy.confirmationTitle(words: 1_800, recipient: "Claude"))
-        XCTAssertEqual(keychain.readCount, 0)
+        XCTAssertEqual(keychain.readCount, 1, "only the confirmed run read the key")
         XCTAssertTrue(client.prompts.isEmpty)
         XCTAssertEqual(ai.state, .idle)
 
@@ -197,7 +209,9 @@ final class WholeDocumentAITests: XCTestCase {
         var smallerShown: [UIAlertController] = []
         smallerSelection.presentAlert = { smallerShown.append($0) }
         smallerSelection.askAIForWholeDocument()
+        smallerSelection.conversation.runQuickAction(.rephrase)
         smallerSelection.confirmWholeDocument()
+        smallerAI.cancel()
         smaller.textStorage.replaceCharacters(in: NSRange(location: 0, length: 50), with: "")
         smallerSelection.conversation.runQuickAction(.rephrase)
         XCTAssertEqual(smallerShown.count, 1)
@@ -208,12 +222,14 @@ final class WholeDocumentAITests: XCTestCase {
         let (grown, grownSelection, grownAI, grownKeychain) = try makeEditor(text, connected: true, client: client)
         grownSelection.presentAlert = { _ in }
         grownSelection.askAIForWholeDocument()
+        grownSelection.conversation.runQuickAction(.rephrase)
         grownSelection.confirmWholeDocument()
+        grownAI.cancel()
         grown.textStorage.replaceCharacters(in: NSRange(location: grown.textStorage.length, length: 0),
                                             with: String(repeating: "more ", count: 4_000))
         grownSelection.conversation.runQuickAction(.rephrase)
         XCTAssertEqual(grownAI.state, .message(WholeDocumentAIPolicy.refusalMessage))
-        XCTAssertEqual(grownKeychain.readCount, 0)
+        XCTAssertEqual(grownKeychain.readCount, 1, "only the confirmed run read the key")
         XCTAssertTrue(client.prompts.isEmpty)
     }
 
@@ -224,6 +240,7 @@ final class WholeDocumentAITests: XCTestCase {
         let (_, selection, _, _) = try makeEditor(text, connected: true)
         let host = try XCTUnwrap(window?.rootViewController)
         selection.askAIForWholeDocument()
+        selection.conversation.runQuickAction(.rephrase)
         try await spin { host.presentedViewController is UIAlertController }
         XCTAssertEqual(selection.pendingWholeDocumentWords, 1_600)
 
@@ -231,8 +248,8 @@ final class WholeDocumentAITests: XCTestCase {
         try await spin { host.presentedViewController == nil }
         try await spin { selection.pendingWholeDocumentWords == nil }
 
-        // Ask AI… asks again.
-        selection.askAIForWholeDocument()
+        // Send asks again.
+        selection.conversation.runQuickAction(.rephrase)
         try await spin { host.presentedViewController is UIAlertController }
         XCTAssertEqual(selection.pendingWholeDocumentWords, 1_600)
         host.dismiss(animated: false)

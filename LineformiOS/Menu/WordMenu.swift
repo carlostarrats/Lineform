@@ -177,6 +177,10 @@ struct WordMenu: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // While the keyboard is up the corner buttons ride on it: the page's safe area keeps
+            // their band, so a focused field scrolls in above them, never under them.
+            .safeAreaPadding(.bottom, keyboardLift > 0
+                ? WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 8 : 0)
             topWashBand(palette)
             // The ← sits alone at the bottom left; the page button never moves (owner review 4,
             // and 2026-11-26: the ← stays where it was).
@@ -342,25 +346,26 @@ struct WordMenu: View {
         let statistics = WordMenuStatusCounts.cached(for: text)
         // The name is plain text here: Rename… lives on the page itself (`DocumentNameTag`,
         // owner review 4: the menu's tappable name was not discoverable).
-        var line = AttributedString(title)
-        line.foregroundColor = palette.color(palette.secondary)
-        var separator = AttributedString(" · ")
-        separator.foregroundColor = palette.color(palette.secondary)
-        line += separator
-        var state = AttributedString(saveState)
-        state.foregroundColor = Self.isSaved(document) ? palette.color(palette.saved) : palette.color(palette.secondary)
-        line += state
-        if let statistics {
-            var counts = AttributedString(" · " + Self.countText(statistics))
-            counts.foregroundColor = palette.color(palette.secondary)
-            line += counts
-        }
+        // Three lines — the name, the save state, the counts — so a long name is never cut off
+        // with the rest (owner TestFlight review, 2026-11-28: "Portfolio review…" was cropped).
+        let secondary = palette.color(palette.secondary)
         let label = statistics.map { Self.statusAccessibilityLabel(title: title, saveState: saveState, statistics: $0) }
             ?? "\(title), \(saveState)"
-        let lineText = Text(line)
-            .font(.subheadline)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            .multilineTextAlignment(.leading)
+        let lineText = VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title)
+                .foregroundStyle(secondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Text(verbatim: saveState)
+                .foregroundStyle(Self.isSaved(document) ? palette.color(palette.saved) : secondary)
+            if let statistics {
+                Text(verbatim: Self.countText(statistics))
+                    .foregroundStyle(secondary)
+            }
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, MenuSlideOverMotion.strip)
         return lineText
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
@@ -635,15 +640,20 @@ enum MenuSlideOverMotion {
     /// (owner review B, 2026-11-27: the words must not move when ⋯ opens).
     static let wordsTravel: CGFloat = 0
 
-    /// The ⋯ open (the mockup's stiffness 320 × 3: about 0.2 s).
+    /// One pace for every move of the card (owner TestFlight review, 2026-11-28: "make everything
+    /// match the speed of Themes"): the ⋯ open, a section opening, ← back to the words, closing.
+    /// About a sheet's rise, so Themes (the card closing while its sheet rises) and Files, Outline
+    /// and the rest (the card closing round the section) feel the same.
+    static let response: Double = 0.34
+
+    /// The ⋯ open.
     static func open(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 2 * .pi / (960).squareRoot(), dampingFraction: 0.81)
+        reduceMotion ? nil : .spring(response: response, dampingFraction: 0.86)
     }
 
-    /// Every other move: a section sliding back, the card sliding out again, closing (the
-    /// mockup's 600 × 3: about 0.15 s). Themes, Files, Outline and the rest all move alike.
+    /// Every other move: a section sliding back, the card sliding out again, closing.
     static func move(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 2 * .pi / (1800).squareRoot(), dampingFraction: 0.81)
+        reduceMotion ? nil : .spring(response: response, dampingFraction: 0.86)
     }
 
     /// The card's scale at `reveal` (0: the page fills the screen; 1: the strip shows).
@@ -654,6 +664,13 @@ enum MenuSlideOverMotion {
     /// How far right the card's left edge sits at `reveal` in a screen `width` wide.
     static func cardOffset(_ reveal: CGFloat, width: CGFloat) -> CGFloat {
         max(reveal, -0.05) * (width - strip)
+    }
+
+    /// The words' size as the card moves: they grow very slightly towards full size, as if
+    /// coming closer (X's slide-over; owner TestFlight review, 2026-11-28: barely seen, felt).
+    static let wordsRestScale: CGFloat = 0.96
+    static func wordsScale(_ reveal: CGFloat) -> CGFloat {
+        wordsRestScale + (1 - wordsRestScale) * min(max(reveal, 0), 1)
     }
 
     /// The words' opacity: they come in once the card is a little way out.
@@ -772,9 +789,22 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                 if isActive {
                     words
                         .offset(x: -MenuSlideOverMotion.wordsTravel * (1 - k))
+                        .scaleEffect(MenuSlideOverMotion.wordsScale(reveal), anchor: .center)
                         .opacity(showsPage && k < 0.001 ? 0 : MenuSlideOverMotion.wordsOpacity(reveal))
                         .allowsHitTesting(out && !showsPage)
                         .accessibilityHidden(showsPage && !out)
+                }
+            }
+            .background {
+                // The wash stays solid behind the card for as long as the menu is up: it used to
+                // fade with the words, so while the card was nearly full screen the rim round it
+                // (status bar, home indicator, the right edge) showed the window's black — a flash
+                // at every section, open and close (owner TestFlight review, 2026-11-27).
+                if isActive {
+                    cornerFill
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
     }

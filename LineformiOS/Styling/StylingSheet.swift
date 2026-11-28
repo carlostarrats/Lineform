@@ -14,6 +14,14 @@ struct StylingSheet: View {
     @ObservedObject var settings: AppSettings = .shared
     /// The phone's own Increase Contrast, which holds the row on.
     @ObservedObject var systemContrast: SystemContrast = .shared
+    /// Automatic Dark Mode is drawing the page dark over a light theme or tint: the tint row says
+    /// so, or tapping a light colour seemed to do nothing (owner TestFlight review, 2026-11-27).
+    var darkModeHidesTint: Bool = false
+
+    /// Under the tint row while Automatic Dark Mode hides a light page.
+    static var darkModeTintNote: String {
+        String(localized: "Dark Mode shows the page dark. Choose Quiet or Black, or turn off Automatic Dark Mode in Settings to see a light page.")
+    }
 
     static let detents: Set<PresentationDetent> = [.medium, .large]
 
@@ -339,7 +347,7 @@ struct StylingSheet: View {
         }
     }
 
-    /// Page tint: its label, then the eight circles on one row sized to the sheet, each a 44 pt
+    /// Page tint: its label, then the five circles (`PageTint.row`) on one row, each a 44 pt
     /// target; two rows of four when one row would squeeze the targets, and always at the
     /// accessibility text sizes.
     private var pageTintRow: some View {
@@ -356,20 +364,21 @@ struct StylingSheet: View {
                     tintCircles(Array(tints[half...]))
                 }
             } else {
-                ViewThatFits(in: .horizontal) {
-                    tintCircles(tints)
-                    VStack(spacing: 0) {
-                        tintCircles(Array(tints[..<half]))
-                        tintCircles(Array(tints[half...]))
-                    }
-                }
+                tintCircles(tints)
+            }
+            if darkModeHidesTint {
+                Text(Self.darkModeTintNote)
+                    .stylingFont(size: 13, relativeTo: .footnote)
+                    .foregroundStyle(secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("styling.tint.darkModeNote")
             }
         }
     }
 
     private func tintCircles(_ tints: [PageTint]) -> some View {
         let baseTheme = Theme.theme(for: store.activeProfile.themeID)
-        let selected = store.activeProfile.pageTint
+        let selected = store.activeProfile.shownPageTint
         let usesDarkChrome = theme.usesDarkChrome
         return HStack(spacing: 0) {
             ForEach(tints, id: \.self) { tint in
@@ -478,7 +487,7 @@ extension StylingSheet {
 
         /// The page tint, the current preset's own (Reset clears it).
         func selectTint(_ tint: PageTint) {
-            store.update { $0.pageTint = tint }
+            store.update { $0.choosePageTint(tint) }
         }
 
         var lineFocus: Binding<LineFocus> {

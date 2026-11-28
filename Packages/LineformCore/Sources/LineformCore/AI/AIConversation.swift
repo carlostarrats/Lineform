@@ -215,9 +215,12 @@ public final class AIConversation: ObservableObject {
         let instruction = AIPromptLexicon.instruction(typed, choices: choices, words: words)
         let previousDraft = draft
         let previousChoices = choices
-        draft = ""
-        choices = [:]
-        let sent = submit(display: typed, target: target) { controller, target, whole in
+        // The draft clears when the request starts: a whole document's length question comes
+        // first, and Cancel there keeps what the writer typed.
+        let sent = submit(display: typed, target: target, willStart: { [weak self] in
+            self?.draft = ""
+            self?.choices = [:]
+        }) { controller, target, whole in
             switch (question, whole) {
             case (true, true): controller.askWholeDocument(typed, text: target.text)
             case (true, false): controller.ask(typed, range: target.range, text: target.text)
@@ -254,13 +257,14 @@ public final class AIConversation: ObservableObject {
     /// `WholeDocumentAIPolicy`: refused past the limit, confirmed above 1,500 words. False when
     /// nothing was sent (the bubble is taken back).
     @discardableResult
-    private func submit(display: String, target: Target,
+    private func submit(display: String, target: Target, willStart: @escaping () -> Void = {},
                        run: @escaping (AIActionController, Target, Bool) -> Void) -> Bool {
         guard controller != nil else { return false }
         let whole = target.range.length == 0
         let wholeTarget = Target(range: NSRange(location: 0, length: (target.text as NSString).length), text: target.text)
         let start: () -> Bool = { [weak self] in
             guard let self, let controller = self.controller else { return false }
+            willStart()
             let id = UUID()
             self.messages.append(Message(id: id, content: .request(display)))
             self.awaitingID = id
@@ -340,7 +344,40 @@ public final class AIConversation: ObservableObject {
 
     public func openWord(_ match: AIPromptWordMatch) {
         guard card == nil, let word = word(for: match) else { return }
+        cardTypedWord = typedWord(for: match)
         card = .word(word)
+    }
+
+    /// The word as the writer typed it for the open word card ("nicer"), so the heading echoes it.
+    public private(set) var cardTypedWord: String?
+
+    /// The card's heading: a word card asks about the writer's own word ("Nicer how?", owner,
+    /// 2026-11-28, not the group's "Friendlier how?"); a blank asks its own question.
+    public var cardQuestion: String? {
+        switch card {
+        case .word(let word): return cardTypedWord.map { Self.echoQuestion($0) } ?? word.question
+        case .blank(_, let assumption): return assumption.question
+        case nil: return nil
+        }
+    }
+
+    /// The heading for a typed match (VoiceOver's action names it too).
+    public func question(for match: AIPromptWordMatch) -> String? {
+        guard let word = word(for: match) else { return nil }
+        return typedWord(for: match).map { Self.echoQuestion($0) } ?? word.question
+    }
+
+    private func typedWord(for match: AIPromptWordMatch) -> String? {
+        let text = draft as NSString
+        guard NSMaxRange(match.range) <= text.length, match.range.length > 0 else { return nil }
+        let typed = text.substring(with: match.range).trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? nil : typed
+    }
+
+    /// "Nicer how?": the typed word, its first letter capitalized where the script has case.
+    static func echoQuestion(_ typed: String, bundle: Bundle = .lineformCore) -> String {
+        let word = typed.prefix(1).localizedUppercase + typed.dropFirst()
+        return String(localized: "\(word) how?", bundle: bundle)
     }
 
     public func openBlank(_ assumption: AIAssumption, in messageID: UUID) {

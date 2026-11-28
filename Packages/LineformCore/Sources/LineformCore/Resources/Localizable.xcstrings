@@ -35,6 +35,46 @@
         }
       }
     },
+    "%@ how?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ – inwiefern?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ how?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿%@ en qué sentido?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dans quel sens ?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」とは、どんなふうに？"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”是指哪方面？"
+          }
+        }
+      }
+    },
     "Adds space around blocks in Read and Preview." : {
       "localizations" : {
         "de" : {
@@ -133,6 +173,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还支持 sequence、class、ER、state、xy 和 pie。其他类型显示源码。"
+          }
+        }
+      }
+    },
+    "Black" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarz"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Negro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noir"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ブラック"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色"
           }
         }
       }
@@ -1359,6 +1433,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成的任务。Return 开始下一项。"
+          }
+        }
+      }
+    },
+    "The key wasn't accepted. A read-only or restricted key can't send requests: use a key that can." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel wurde nicht akzeptiert. Mit einem schreibgeschützten oder eingeschränkten Schlüssel lassen sich keine Anfragen senden: Verwende einen Schlüssel, der das kann."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se aceptó la clave. Una clave de solo lectura o restringida no puede enviar solicitudes: usa una clave que sí pueda."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé n’a pas été acceptée. Une clé en lecture seule ou restreinte ne peut pas envoyer de requêtes : utilisez une clé qui le peut."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーが受け付けられませんでした。読み取り専用または制限付きのキーではリクエストを送信できません。送信できるキーを使ってください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥未被接受。只读或受限的密钥无法发送请求：请使用可以发送请求的密钥。"
+          }
+        }
+      }
+    },
+    "The key works, but the model isn't available to it. Pick another model." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel funktioniert, aber das Modell ist für ihn nicht verfügbar. Wähle ein anderes Modell."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave funciona, pero el modelo no está disponible para ella. Elige otro modelo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé fonctionne, mais le modèle ne lui est pas accessible. Choisissez un autre modèle."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーは有効ですが、このモデルは利用できません。別のモデルを選んでください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "密钥有效，但无法使用该模型。请选择其他模型。"
           }
         }
       }

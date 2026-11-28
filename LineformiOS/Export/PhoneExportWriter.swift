@@ -39,9 +39,12 @@ struct PhoneExportWriter {
         case .markdown:
             // The document's text exactly as it is, UTF-8: nothing rendered, nothing rewritten.
             data = Data(text.utf8)
+        case .plainText:
+            // The Mac's Convert to Plain Text, as a copy: the document itself is never rewritten.
+            data = Data(MarkdownPlainTextConverter.plainText(from: text).utf8)
         }
         // An empty render is a failure; an empty document's Markdown is just an empty file.
-        guard !data.isEmpty || format == .markdown else { throw WriteError.empty }
+        guard !data.isEmpty || format == .markdown || format == .plainText else { throw WriteError.empty }
 
         let directory = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

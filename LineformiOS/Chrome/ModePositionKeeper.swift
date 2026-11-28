@@ -45,6 +45,11 @@ final class ModePositionKeeper {
     private var isInBurst = false
     /// Read was adopted (a restored scene) and has not taken the focus yet.
     private var readerAwaitsAdoptedFocus = false
+    /// The selection carried across a Write ↔ Read switch, in source coordinates (owner,
+    /// 2026-11-28): Write's shows in Read, and Read's comes back to Write.
+    private(set) var keptSelection: NSRange?
+    /// Told when a kept selection is back in Write, so its selection row rises.
+    var onSelectionRestored: (() -> Void)?
 
     /// The mode shown when the screen appears (a restored scene, a test); no restore. Read takes
     /// the focus, now or once its view registers, so a shake undoes there.
@@ -89,6 +94,12 @@ final class ModePositionKeeper {
         currentMode = new
         generation += 1
         let switchGeneration = generation
+        if old != .read, new == .read {
+            let range = editor?.selectedRange ?? NSRange(location: 0, length: 0)
+            keptSelection = range.length > 0 ? range : nil
+        } else if old == .read, new != .read {
+            keptSelection = reader?.sourceSelection ?? keptSelection
+        }
         if new == .read { editor?.resignFirstResponder() }
         awaitedRestore = nil
         DispatchQueue.main.async { [weak self] in
@@ -113,9 +124,18 @@ final class ModePositionKeeper {
         case .split: guard editor != nil, reader != nil else { return }
         }
         awaitedRestore = nil
-        if awaited.mode == .read { reader?.takeFocusWhenInWindow() }
-        if awaited.mode == .write, editorHadFocus, let editor, !editor.isFirstResponder {
-            editor.becomeFirstResponder()
+        if awaited.mode == .read {
+            reader?.takeFocusWhenInWindow()
+            if let kept = keptSelection { reader?.showSourceSelection(kept) }
+        }
+        if awaited.mode == .write, let editor {
+            let kept = keptSelection.flatMap { NSMaxRange($0) <= editor.textStorage.length ? $0 : nil }
+            if (editorHadFocus || kept != nil), !editor.isFirstResponder { editor.becomeFirstResponder() }
+            if let kept {
+                editor.selectedRange = kept
+                onSelectionRestored?()
+            }
+            keptSelection = nil
         }
         editorHadFocus = false
         if let target = awaited.target { restore(target, in: awaited.mode) }
