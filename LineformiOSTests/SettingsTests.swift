@@ -54,7 +54,7 @@ final class SettingsTests: XCTestCase {
 
         // pinned-en: the approved mockup's three switches, in order.
         XCTAssertEqual(SettingsSection.rows.map(\.title), [
-            "Automatic Dark Mode", "Check spelling while typing", "In-app notifications",
+            "Automatic Dark Mode", "Check spelling while typing", "Lineform announcements",
         ])
         // Each row still explains itself, to VoiceOver only (the hint), never as drawn text.
         XCTAssertTrue((SettingsSection.rows + [SettingsSection.iCloudRow]).allSatisfy { !$0.note.isEmpty })
@@ -62,7 +62,7 @@ final class SettingsTests: XCTestCase {
         // last in it), then Clear Version History (the Mac's copy), last on its own.
         // Check Document Now left Settings for the format row's Check Spelling (2026-11-24).
         XCTAssertEqual(SettingsSection.rowTitles, [
-            "Automatic Dark Mode", "Check spelling while typing", "In-app notifications",
+            "Automatic Dark Mode", "Check spelling while typing", "Lineform announcements",
             "Show iCloud in Files", "Show Hidden Folders", "Sort folders by",
             "Workspace Folders", "Add Folder…",
             "Clear Version History",

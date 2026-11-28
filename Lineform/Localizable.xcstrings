@@ -1112,7 +1112,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mitteilung: %@"
+            "value": "Ankündigung: %@"
           }
         },
         "es": {
@@ -2336,7 +2336,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mitteilung ausblenden"
+            "value": "Ankündigung ausblenden"
           }
         },
         "es": {
@@ -3767,36 +3767,36 @@
         }
       }
     },
-    "In-app notifications": {
+    "Lineform announcements": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mitteilungen in der App"
+            "value": "Lineform-Ankündigungen"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notificaciones en la app"
+            "value": "Anuncios de Lineform"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifications dans l’app"
+            "value": "Annonces de Lineform"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "App内のお知らせ"
+            "value": "Lineformからのお知らせ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "App 内通知"
+            "value": "Lineform 公告"
           }
         }
       }

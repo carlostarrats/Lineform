@@ -1142,7 +1142,7 @@ Mac or a sidebar (`SettingsTests.testNoMacOrSidebarWordingInIPhoneStrings`).
   not resolve, and after `NSUbiquityIdentityDidChange`; `SettingsSection.shownFilesRows`), so never
   in Debug, which has no iCloud entitlement. It is the first row of the Files group.
 - **Check spelling while typing** (`checksSpellingWhileTyping`).
-- **In-app notifications** (`checksForAnnouncements`): it gates the announcement request itself.
+- **Lineform announcements** (`checksForAnnouncements`): it gates the announcement request itself.
 - **Check Document Now** left Settings (owner review 2026-11-24): it is the format row's **Check
   Spelling** (see "The selection row and comment field").
 - **Files:** Show Hidden Folders (`FilesStore.setShowsHidden`, `Lineform.outline.showsHiddenFolders`)
@@ -1770,7 +1770,7 @@ The Mac's in-app announcements (`app-integration.md` ▸ In-app announcements) o
 `PhoneAnnouncementStore` is the Mac's `AnnouncementStore` without AppKit, on the package's
 `AnnouncementFeed` and `AnnouncementFetcher`, under the Mac's keys (per device).
 
-- **The rules are the Mac's.** The In-app notifications switch gates the REQUEST
+- **The rules are the Mac's.** The Lineform announcements switch gates the REQUEST
   (`checkIfNeeded(isEnabled:)` returns before the fetcher is touched); one check a day, stamped
   before fetching; the last good feed cached and restored in `init` (not while the switch is off);
   nil (learned nothing) leaves the card and the cache, [] retracts both; dismissed ids kept forever;

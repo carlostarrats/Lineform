@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The word menu's Settings, as the approved mockup (`word-menu.html`, `settings`): single-line
 /// rows with no visible description and no icons. First the mockup's three switches (tinted
-/// Lineform blue): Automatic Dark Mode, Check spelling while typing, In-app notifications. Then
+/// Lineform blue): Automatic Dark Mode, Check spelling while typing, Lineform announcements. Then
 /// the "Files" group: Show iCloud in Files (only when this device's iCloud container resolves),
 /// Show Hidden Folders, Sort folders by with its value on the right, and Workspace Folders (its rows
 /// and Add Folder… while on, `WorkspaceFoldersRows`). Then the "History" group's
@@ -84,7 +84,7 @@ struct SettingsSection: View {
             ),
             Row(
                 id: "announcements",
-                title: String(localized: "In-app notifications"),
+                title: String(localized: "Lineform announcements"),
                 note: String(localized: "Occasional news about new versions, checked once a day. Nothing about you or your documents is sent. When off, Lineform makes no automatic network request."),
                 value: \.checksForAnnouncements
             ),

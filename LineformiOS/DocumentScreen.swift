@@ -508,7 +508,7 @@ struct DocumentScreen: View {
             // Scan: Save closes the menu to the page (the progress shows there); the note opens in Read.
             scanFlow.onWillRead = { closeWordMenu() }
             scanFlow.onShowInRead = { switchMode(to: .read) }
-            // In-app notifications off takes the card away at once (the request is gated at the check).
+            // Lineform announcements off takes the card away at once (the request is gated at the check).
             announcements.follow(settings)
             // A write that reached disk is use, for the review prompt (single subscriber).
             document.onConfirmedWrite = { [reviewPrompt] in reviewPrompt.recordSuccessfulWrite() }
@@ -604,7 +604,7 @@ struct DocumentScreen: View {
             .first { $0.activationState == .foregroundActive }
     }
 
-    /// The announcement the store holds, while In-app notifications is on.
+    /// The announcement the store holds, while Lineform announcements is on.
     private var shownAnnouncement: Announcement? {
         guard let visible = announcements.visible, settings.checksForAnnouncements else { return nil }
         return visible

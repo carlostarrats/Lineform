@@ -236,7 +236,7 @@ final class PhoneAnnouncementTests: XCTestCase {
         XCTAssertFalse(PhoneAnnouncementSheet.isGuideURL(nil))
     }
 
-    /// Turning In-app notifications off takes the card away at once.
+    /// Turning Lineform announcements off takes the card away at once.
     func testTurningTheSwitchOffHidesTheCard() async throws {
         let defaults = try makeDefaults()
         let store = PhoneAnnouncementStore(defaults: defaults, fetcher: SpyFetcher(result: try announcements(feed)), appVersion: "1.8.0")

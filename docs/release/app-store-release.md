@@ -378,7 +378,7 @@ The answer stays **Data Not Collected**, for the Mac's reasons in §5, which hol
   from the iPhone directly to the provider they chose, under their own key, kept in the Keychain.
   The developer receives nothing. The §5 owner check applies unchanged.
 - The iPhone build has no announcements request and no Check for Updates today (Settings keeps the
-  In-app notifications choice only). If either is added, it must be the Mac's request (no body,
+  Lineform announcements choice only). If either is added, it must be the Mac's request (no body,
   query identifier or cookie; announcements gated by the switch) and this section updated.
 - Scan (Build 5) does not change it: the camera photos are read on the iPhone with Vision and
   released; they are never written, uploaded or kept, and only the recognized text is saved, as a

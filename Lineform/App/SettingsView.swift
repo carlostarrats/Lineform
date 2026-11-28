@@ -37,7 +37,7 @@ struct SettingsModal: View {
     static let iCloudCheckingNote = String(localized: "Checking…")
     static let iCloudUnavailableNote = String(localized: "iCloud is not available on this Mac.")
     static let iCloudEnabledNote = String(localized: "Hides iCloud in Lineform's sidebar. Saving a new document starts outside Lineform iCloud; you can still choose iCloud.")
-    static let announcementsTitle = String(localized: "In-app notifications")
+    static let announcementsTitle = String(localized: "Lineform announcements")
     static let announcementsNote = String(localized: "Occasional news about new versions, checked once a day. Nothing about you or your documents is sent. When off, Lineform makes no automatic network request.")
     static let defaultMarkdownTitle = String(localized: "Default Markdown app")
     static let defaultMarkdownNote = String(localized: "Double-clicking .md and .markdown files will open them in Lineform.")
