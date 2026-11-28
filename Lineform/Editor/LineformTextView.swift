@@ -155,8 +155,16 @@ final class LineformTextView: NSTextView {
     }
     /// While a review is shown the document is read-only (its own accepts excepted).
     var isAIReviewActive = false {
-        didSet { if isAIReviewActive { hideSelectionToolbar() } }
+        didSet {
+            if isAIReviewActive { hideSelectionToolbar() }
+            // A review shows only itself; the change marks come back when it ends.
+            if isAIReviewActive != oldValue { changeMarksDidChange() }
+        }
     }
+    /// The open document's change marks (`ChangeMarksDrawing.swift`). Not for use elsewhere.
+    var changeMarksStorage: DocumentChangeMarks?
+    var pendingChangeMarkEdits: [(range: NSRange, replacementLength: Int)] = []
+    var aiInkRange: NSRange?
     // Storage for `LineformTextView+AI.swift`. Not for use elsewhere.
     var aiMarkRangesStorage: [NSRange] = []
     var isApplyingAIEdit = false
@@ -331,8 +339,16 @@ final class LineformTextView: NSTextView {
         let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
         if allowed, let replacementString {
             noteHistoryUserEditIfNeeded(affectedCharRange, replacement: replacementString)
+            noteChangeMarkEdit(affectedCharRange, replacement: replacementString)
         }
         return allowed
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        // Before anything the change notifies: the marks describe the new text.
+        applyPendingChangeMarkEdits()
+        if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
     }
 
     /// History mode's commands for VoiceOver, keyboard-only and Switch Control users — the mirror
@@ -398,6 +414,10 @@ final class LineformTextView: NSTextView {
         if !aiMarkRangesStorage.isEmpty {
             // Mark's wash is baked into temporary attributes too.
             refreshAIMarks()
+        }
+        if let marks = changeMarksStorage, !marks.ai.isEmpty {
+            // So is the AI ink.
+            refreshAIInk()
         }
         refreshReadingAssists()
         refreshSelectionToolbarIfVisible()
@@ -628,6 +648,7 @@ final class LineformTextView: NSTextView {
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.editorDidScroll(from: self)
         refreshHistoryRecededInkAfterScrollIfNeeded()
+        refreshAIInkAfterScrollIfNeeded()
         scheduleVisibleTokensRefreshAfterScroll()
         scheduleVisibleTopRangeReportAfterScroll()
         refreshSelectionToolbarIfVisible()
@@ -1169,6 +1190,8 @@ final class LineformTextView: NSTextView {
         // History first: its hover/selection fills are opaque, so search matches stay on top.
         drawHistoryIfNeeded()
         drawSearchHighlightsIfNeeded()
+        // Orange change marks under the blue selection.
+        drawChangeMarks(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).
         drawHighlighterSelection(in: rect)
         drawReadingRulerIfNeeded()

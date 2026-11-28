@@ -83,6 +83,9 @@ struct EditorContainerView: View {
     /// Whether an AI is connected: the toolbar's AI button exists only then.
     @ObservedObject private var aiConnection = AIConnectionStore.shared
     @StateObject private var speechController = SpeechController()
+    /// This window's change marks, one set per open document (memory only, never saved): the
+    /// orange a reload changed and the lighter AI ink. Kept across tab switches, dropped on close.
+    @State private var changeMarksStore = ChangeMarksStore()
     @State private var statusFlash: EditorStatusFlash?
     @State private var updatedIndicatorWorkItem: DispatchWorkItem?
     // Coalesces the heavy per-edit derived work (word/char count, heading outline,
@@ -646,8 +649,10 @@ struct EditorContainerView: View {
             // is harmless.
             if payload.isDirectory {
                 historyController.directoryMoved(from: payload.from, to: payload.to)
+                MacChangeMarks.records.lastSeen.movedDirectory(from: payload.from, to: payload.to)
             } else {
                 historyController.fileMoved(from: payload.from, to: payload.to)
+                MacChangeMarks.records.lastSeen.moved(from: payload.from, to: payload.to)
             }
 
             guard
@@ -699,10 +704,14 @@ struct EditorContainerView: View {
             fileBrowserStore.openFileURLs = { [tabStore] in tabStore.tabs.compactMap(\.fileURL) }
             reloadController.onConfirmedSourceWrite = {
                 appReviewPromptStore.recordSuccessfulWrite()
+                // The write is on disk now: record it again with the file's final size and date.
+                MacChangeMarks.noteWrite(reloadController.lastSyncedText, to: reloadWatcherURL)
             }
             reloadController.onExternalMove = { from, to in
                 tabStore.retargetFileURL(from: from, to: to, isDirectory: false)
                 historyController.fileMoved(from: from, to: to)
+                // The last-seen record follows a Finder move (so the file keeps no dot).
+                MacChangeMarks.records.lastSeen.moved(from: from, to: to)
                 currentFileURL = to
             }
             LineformTextFormatMenuState.shared.setTextFormat(document.textFormat)
@@ -1201,6 +1210,7 @@ struct EditorContainerView: View {
     private func toggleCheckbox(at range: NSRange) {
         guard let newText = CheckboxToggle.toggledText(in: document.text, at: range) else { return }
         aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
         document.text = newText
         // Written through the binding, not the text view: History re-finds its passages.
         historyController.noteWholeTextReplacement()
@@ -1223,6 +1233,7 @@ struct EditorContainerView: View {
         let newPath = ImageLinkRewrite.linkPath(for: picked, documentDirectory: dir)
         guard let newText = ImageLinkRewrite.rewritten(in: document.text, at: range, newPath: newPath) else { return }
         aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
         document.text = newText
         historyController.noteWholeTextReplacement()
     }
@@ -1414,7 +1425,9 @@ struct EditorContainerView: View {
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
                     requestedScrollToTopRange: $requestedScrollToTopRange,
                     isReadMode: true,
-                    speechController: speechController
+                    speechController: speechController,
+                    changeMarks: changeMarksStore.marks(for: document.id),
+                    showsChangeMarks: historyController.display == nil
                 )
                 .frame(maxHeight: .infinity)
             }
@@ -1435,7 +1448,9 @@ struct EditorContainerView: View {
                     onVisibleTopRangeChanged: { activeOutlineSourceRange = $0 },
                     splitScrollSynchronizer: splitScrollSynchronizer,
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
-                    requestedScrollToTopRange: $requestedSplitPreviewScrollRange
+                    requestedScrollToTopRange: $requestedSplitPreviewScrollRange,
+                    changeMarks: changeMarksStore.marks(for: document.id),
+                    showsChangeMarks: historyController.display == nil
                 )
             }
             .overlay(alignment: .bottomTrailing) {
@@ -1473,7 +1488,8 @@ struct EditorContainerView: View {
             onVisibleTopRangeChanged: onVisibleTopRangeChanged,
             splitScrollSynchronizer: splitScrollSynchronizer,
             historyController: historyController,
-            aiController: aiController
+            aiController: aiController,
+            changeMarks: changeMarksStore.marks(for: document.id)
         )
         // The review overlay lies exactly over the editor (Write only). It is a sibling layer,
         // not a modifier on the text view's accessibility: the editor stays a plain text area.
@@ -1893,6 +1909,8 @@ struct EditorContainerView: View {
         // its unsaved edits win, exactly like live reload's .ignoreDirty policy.
         if !isEdited {
             reloadController.fileDidChange()
+            // What the writer now has on screen (the reconcile above records a newer version).
+            MacChangeMarks.noteSeen(tab.document.text, at: tab.fileURL)
         }
         LineformTextFormatMenuState.shared.setTextFormat(document.textFormat)
         LineformDisplayModeMenuState.shared.setDisplayMode(displayMode)
@@ -1945,6 +1963,12 @@ struct EditorContainerView: View {
         // and wipes its undo stack (undoManager.removeAllActions). None of that should happen
         // just because the user closed a different tab.
         let wasSelected = (id == tabStore.selectedTabID)
+        // Closing a clean file: the writer saw this version (the amber dot's baseline).
+        if let closing = tabStore.tabs.first(where: { $0.id == id }), let url = closing.fileURL,
+           !closing.hasUnsavedWork(documentSaveStatus: documentSaveStatus) {
+            MacChangeMarks.noteSeen(wasSelected ? document.text : closing.document.text, at: url)
+            MacChangeMarks.existing?.flushNow()
+        }
         let discardedDraftURLs = didApproveDiscard
             ? DiscardedDraftAutosave.urls(
                 for: tabStore.tabs.first { $0.id == id },
@@ -1989,6 +2013,8 @@ struct EditorContainerView: View {
         }
 
         tabStore.closeTab(id: id)
+        // The closed tab's marks go with it.
+        changeMarksStore.retain(Set(tabStore.tabs.map(\.document.id)))
         if wasSelected {
             activateSelectedTab()
         }
@@ -2264,10 +2290,10 @@ struct EditorContainerView: View {
         // the next save.) The baseline is the exact text the save wrote, not the live text,
         // which may already have newer keystrokes.
         DispatchQueue.main.async {
-            reloadController.noteSaved(
-                url: reloadWatcherURL,
-                savedText: documentSaveStatus.savedText(for: document.id) ?? document.text
-            )
+            let savedText = documentSaveStatus.savedText(for: document.id) ?? document.text
+            reloadController.noteSaved(url: reloadWatcherURL, savedText: savedText)
+            // Lineform's own write: its bytes are never marked or dotted as someone else's.
+            MacChangeMarks.noteWrite(savedText, to: reloadWatcherURL)
             // A first save on an untitled doc (or Save As) mints/retargets the file URL — refresh
             // the highlight so the newly-real file shows as selected in the Files tab.
             currentFileURL = reloadWatcherURL
@@ -2373,6 +2399,8 @@ struct EditorContainerView: View {
         // Reload wins over AI too: a request is cancelled and a review or marks leave, with
         // nothing applied and nothing recorded.
         aiController.abandon()
+        // The change marks: what the reload changed turns orange, off the main thread.
+        startChangeMarksDiff(from: document.text, to: result.text)
         // No selection request is pending in the common case, so the text replacement takes
         // MarkdownTextViewRepresentable's scroll-preserving branch (requestedSelection == nil).
         // A pending outline/search jump is deliberately left alone — the user's navigation wins.
@@ -2392,7 +2420,61 @@ struct EditorContainerView: View {
         }
         DocumentSaveStatus.shared.markSaved(documentID: document.id, at: result.modificationDate ?? Date(), text: result.text)
         flashStatus(.updated)
+        // The writer has now seen this version of the file (no amber dot for it).
+        MacChangeMarks.noteSeen(result.text, at: reloadWatcherURL)
         reloadController.clearLastReload()
+    }
+
+    /// A reload replaced `old` with `new`: the marks wait (none drawn) while the diff runs OFF the
+    /// main thread, then land only if the document still holds exactly `new` and no newer reload
+    /// started; earlier orange and AI ink are carried through the change. A VoiceOver user hears
+    /// how many places changed (an announcement, never the text area's value).
+    private func startChangeMarksDiff(from old: String, to new: String) {
+        let documentID = document.id
+        let marks = changeMarksStore.marks(for: documentID)
+        let earlier = marks.marks(forTextLength: (old as NSString).length)
+        let newLength = (new as NSString).length
+        let generation = marks.beginReload(textLength: newLength)
+        Task { @MainActor in
+            let (fresh, changed, ai) = await Task.detached(priority: .userInitiated) {
+                (ChangedRanges.marks(from: old, to: new),
+                 ChangedRanges.marks(from: old, to: new, carrying: earlier.changed),
+                 ChangedRanges.carry(earlier.ai, from: old, to: new))
+            }.value
+            guard marks.reloadGeneration == generation,
+                  let current = currentText(ofDocument: documentID),
+                  current.utf16.elementsEqual(new.utf16)
+            else { return }
+            marks.set(changed: changed, ai: ai, textLength: newLength, generation: generation)
+            announceChanges(fresh.count)
+        }
+    }
+
+    /// The text of open document `id` now: the one on screen, or a background tab's.
+    private func currentText(ofDocument id: UUID) -> String? {
+        if document.id == id { return document.text }
+        return tabStore.tabs.first(where: { $0.document.id == id })?.document.text
+    }
+
+    private func announceChanges(_ count: Int) {
+        guard count > 0 else { return }
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: String(localized: "Updated, \(count) changes"),
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ]
+        )
+    }
+
+    /// A Read checkbox, a Reconnect or another one-span write through the binding: the marks
+    /// follow it like an edit in the text view (trimmed to the span that changed).
+    private func noteBindingWriteForChangeMarks(from old: String, to new: String) {
+        let marks = changeMarksStore.marks(for: document.id)
+        let oldText = old as NSString
+        let edit = DocumentChangeMarks.minimalEdit(in: NSRange(location: 0, length: oldText.length), replacement: new, of: oldText)
+        marks.applyEdit(in: edit.range, replacementLength: edit.replacementLength, newText: new as NSString)
     }
 
     // Schedules the heavy derived recompute (stats/outline/search) after a typing pause,
@@ -3035,6 +3117,7 @@ struct EditorContainerView: View {
             } else {
                 do {
                     try Data(document.text.utf8).write(to: url, options: .atomic)
+                    MacChangeMarks.noteWrite(document.text, to: url)
                     confirmExplicitSourceWrite()
                 } catch {
                     markdownSaveErrorFileName = url.lastPathComponent

@@ -106,6 +106,7 @@ enum LineformShortcutSupport {
         let name = uniqueFileName(for: text, in: directory)
         let url = directory.appendingPathComponent(name)
         try Data(text.utf8).write(to: url)
+        MacChangeMarks.noteWrite(text, to: url)
         return url
     }
 

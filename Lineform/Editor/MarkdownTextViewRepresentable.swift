@@ -29,6 +29,8 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
     /// AI actions for the document shown: the text view is its editor surface, offers its context
     /// menu group, and draws its marks. Nil = no AI wiring at all.
     var aiController: AIActionController? = nil
+    /// The shown document's change marks (orange and AI ink). Nil = none drawn.
+    var changeMarks: DocumentChangeMarks? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -70,6 +72,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         historyController?.attach(textView)
         textView.historyDisplay = historyController?.display
         configureAI(textView)
+        textView.attachChangeMarks(changeMarks)
 
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
@@ -145,6 +148,8 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         historyController?.attach(textView)
         textView.historyDisplay = historyController?.display
         configureAI(textView)
+        // After the text sync, so the marks describe the text on screen.
+        textView.attachChangeMarks(changeMarks)
 
         textView.setSearchHighlights(searchRanges, activeRange: activeSearchRange)
 

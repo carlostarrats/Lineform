@@ -27,6 +27,11 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
     var isReadMode = false
     /// Read only: the window's read-aloud, for the word highlight.
     var speechController: SpeechController?
+    /// The document's change marks, the document's text now (the render may lag it), and whether
+    /// they show (not while History mode is up).
+    var changeMarks: DocumentChangeMarks? = nil
+    var liveText = ""
+    var showsChangeMarks = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -50,6 +55,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.updateScrollBoundsObservation()
         splitScrollSynchronizer?.connect(preview: textView)
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
+        textView.setChangeMarks(changeMarks, liveText: liveText, shows: showsChangeMarks)
         return scrollView
     }
 
@@ -71,6 +77,7 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.isReadMode = isReadMode
         textView.speechController = speechController
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
+        textView.setChangeMarks(changeMarks, liveText: liveText, shows: showsChangeMarks)
 
         if let range = requestedScrollToTopRange {
             // A SOURCE range (heading or arbitrary caret position). Do NOT clamp against the
@@ -116,6 +123,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     var lineFocusOverlay: ReadLineFocusOverlay?
     /// The read-aloud word highlight's state (`ReadSpokenWordHighlight.swift`).
     let spokenWord = ReadSpokenWordState()
+    /// The change marks as this render shows them (`ChangeMarksDrawing.swift`).
+    let changeMarksState = ReadChangeMarksState()
     /// True while the page moves to follow the voice, so that scroll is not the reader's.
     var isFollowingVoice = false
     /// Read only: the window's read-aloud (nil in Split's preview).
@@ -143,6 +152,11 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
         self.init(frame: .zero, textContainer: textContainer)
+        // The orange change marks sit on the block backgrounds, under the glyphs.
+        layoutManager.drawsAfterBackgrounds = { [weak self] _, _ in
+            guard let self, let context = NSGraphicsContext.current?.cgContext else { return }
+            self.drawChangeMarks(in: context.boundingBoxOfClipPath)
+        }
     }
 
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
@@ -432,6 +446,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         renderedProfile = profile
         renderedDocumentDirectory = documentDirectory
         spokenWordTextDidChange()
+        changeMarksRenderDidReplaceText()
         // The renderer fits diagrams/equations to the reading column; refit to the current window
         // width so a fresh render on a narrow window doesn't overflow until the next resize.
         refitBlockAttachments()

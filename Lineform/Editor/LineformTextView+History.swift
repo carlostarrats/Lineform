@@ -183,6 +183,8 @@ extension LineformTextView {
         guard let incoming else {
             historyReplacementFieldIsOpen = false
             removeHistoryRecededInk()
+            // The change marks come back with the mode gone (History owned the temporary ink).
+            refreshAIInk()
             updateHistoryCounterSpacing(for: nil, anchoringAt: previous?.selectedPassage?.range.location)
             removeHistoryTrackingArea()
             // The pointing hand belongs to History mode: hand the cursor back to the I-beam.
@@ -193,6 +195,9 @@ extension LineformTextView {
         }
 
         if previous == nil {
+            // History draws only itself: the orange goes, and its receded ink replaces the AI ink.
+            aiInkRange = nil
+            needsDisplay = true
             window?.invalidateCursorRects(for: self)
             // A selection carried in (⌘Z after a whole-text command selects the whole document)
             // would be REPLACED by the keystroke that leaves History mode. Collapse it; the

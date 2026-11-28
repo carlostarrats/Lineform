@@ -108,9 +108,12 @@ final class AIReviewTextViewTests: XCTestCase {
         for (id, ranges) in composition.replacementRanges {
             for range in ranges {
             for index in range.location..<NSMaxRange(range) {
-                // The current change on the full highlight; the other pending ones lighter.
-                XCTAssertEqual(layoutManager.temporaryAttribute(.backgroundColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor,
-                               id == 1 ? HistoryPalette.reviewInsertTint(for: theme) : HistoryPalette.reviewInsertOtherTint(for: theme))
+                // Every pending replacement underlined in the AI purple, on no wash.
+                XCTAssertEqual(layoutManager.temporaryAttribute(.underlineStyle, atCharacterIndex: index, effectiveRange: nil) as? Int,
+                               NSUnderlineStyle.single.rawValue, "change \(id)")
+                XCTAssertEqual(layoutManager.temporaryAttribute(.underlineColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor,
+                               ChangeMarkPalette.aiUnderline(for: theme))
+                XCTAssertNil(layoutManager.temporaryAttribute(.backgroundColor, atCharacterIndex: index, effectiveRange: nil))
                 XCTAssertNil(layoutManager.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil),
                              "the replacement keeps the normal ink")
                 XCTAssertNil(layoutManager.temporaryAttribute(.strikethroughStyle, atCharacterIndex: index, effectiveRange: nil))
@@ -121,39 +124,7 @@ final class AIReviewTextViewTests: XCTestCase {
         XCTAssertNil(layoutManager.temporaryAttribute(.foregroundColor, atCharacterIndex: plain.location, effectiveRange: nil))
         XCTAssertNil(layoutManager.temporaryAttribute(.strikethroughStyle, atCharacterIndex: plain.location, effectiveRange: nil))
         XCTAssertNil(layoutManager.temporaryAttribute(.backgroundColor, atCharacterIndex: plain.location, effectiveRange: nil))
-    }
-
-    /// A replacement's link and code are drawn readable ON the tint (≥ 4.5:1), on every theme —
-    /// not at the page's ratio, which the tint takes them under.
-    func testReplacementLinkAndCodeInksReadOnTheTint() throws {
-        let doc = "Old line here.\nAfter."
-        let ns = doc as NSString
-        let change = AIChange(id: 0, range: ns.range(of: "Old line here."), original: "Old line here.",
-                              replacement: "See [the guide](guide.md) and `make test` now.")
-        let session = AIReviewSession(action: .rephrase, changes: [change],
-                                      selectionRange: NSRange(location: 0, length: ns.length), originalSelection: doc)
-        let composition = AIReviewComposition.build(text: doc, session: session)
-        let shown = composition.string as NSString
-        for preset in ReadingPreset.builtIn {
-            let profile = preset.profile
-            let theme = Theme.theme(for: profile)
-            let tint = HistoryPalette.reviewInsertTint(for: theme)
-            let view = AIReviewTextView.make()
-            view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
-            view.present(composition, currentID: 0, profile: profile)
-            let layoutManager = try XCTUnwrap(view.layoutManager)
-            let storage = try XCTUnwrap(view.textStorage)
-            for needle in ["the guide", "make test"] {
-                let index = shown.range(of: needle).location
-                let drawn = (layoutManager.temporaryAttribute(.foregroundColor, atCharacterIndex: index, effectiveRange: nil) as? NSColor)
-                    ?? (storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor)
-                let ratio = Theme.contrastRatio(try XCTUnwrap(drawn), tint)
-                XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(theme.name) \(needle) on the tint was \(ratio)")
-            }
-            let plain = shown.range(of: " now.").location
-            XCTAssertNil(layoutManager.temporaryAttribute(.foregroundColor, atCharacterIndex: plain, effectiveRange: nil),
-                         "\(theme.name): body text keeps the normal ink")
-        }
+        XCTAssertNil(layoutManager.temporaryAttribute(.underlineStyle, atCharacterIndex: plain.location, effectiveRange: nil))
     }
 
     /// Clicks decide nothing: there are no pills, and the original is no longer a keep toggle.
