@@ -933,6 +933,20 @@ final class LineformTextView: NSTextView {
         textFormatChangeHandler?(.plainText, conversion)
     }
 
+    /// Format ▸ Convert to Markdown: quick plain notes become clean, basic Markdown
+    /// (`NotesToMarkdown`), as one undo step. Offered only while the note has no Markdown of the
+    /// writer's own; the menu greys it out otherwise (`LineformTextFormatMenuState`).
+    @objc func convertNotesToMarkdown(_ sender: Any?) {
+        let text = string
+        guard textFormat == .markdown, NotesToMarkdown.isOffered(for: text) else { return }
+        applyWholeTextReplacement(MarkdownEdit(text: NotesToMarkdown.convert(text), selectedRange: NSRange(location: 0, length: 0)))
+        undoManager?.setActionName(NotesToMarkdown.title)
+        scrollRangeToVisible(NSRange(location: 0, length: 0))
+        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [
+            .announcement: NotesToMarkdown.doneAnnouncement, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
+    }
+
     @objc func restoreConvertedMarkdown(_ sender: Any?) {
         if
             let conversion = lastPlainTextConversion,

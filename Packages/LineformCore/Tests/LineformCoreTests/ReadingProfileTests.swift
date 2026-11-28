@@ -84,7 +84,8 @@ final class ReadingProfileTests: XCTestCase {
     // MARK: - Page tint, Line focus, word highlight (2026-11 round)
 
     /// A profile saved before this round (no tint, Line focus or word-highlight keys) decodes
-    /// with the theme's own page, Line focus off and the highlight off.
+    /// with the theme's own page, Line focus off and the highlight on (its default since
+    /// 2026-11-28).
     func testProfileSavedBeforeTintsDecodesWithDefaults() throws {
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ReadingProfile.original)) as? [String: Any])
         object["pageTint"] = nil
@@ -94,7 +95,7 @@ final class ReadingProfileTests: XCTestCase {
 
         XCTAssertEqual(decoded.pageTint, .themeOwn)
         XCTAssertEqual(decoded.lineFocus, .off)
-        XCTAssertFalse(decoded.wordHighlightEnabled)
+        XCTAssertTrue(decoded.wordHighlightEnabled)
         XCTAssertEqual(decoded, ReadingProfile.original)
     }
 
@@ -116,7 +117,7 @@ final class ReadingProfileTests: XCTestCase {
         var profile = ReadingProfile.original
         profile.pageTint = .night
         profile.lineFocus = .three
-        profile.wordHighlightEnabled = true
+        profile.wordHighlightEnabled = false
         let decoded = try JSONDecoder().decode(ReadingProfile.self, from: JSONEncoder().encode(profile))
 
         XCTAssertEqual(decoded, profile)

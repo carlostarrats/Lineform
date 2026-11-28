@@ -121,6 +121,47 @@ struct WordMenu: View {
         return String(localized: "\(title), \(saveState), \(counts)")
     }
 
+    // MARK: - Convert to Markdown
+
+    /// The longest text (UTF-16) checked for the offer as the menu opens; quick notes are far
+    /// shorter, and a long document is not walked.
+    static let convertToMarkdownLimit = 100_000
+
+    /// Whether the pill shows: the note has text and no Markdown of the writer's own.
+    static func offersConvertToMarkdown(_ text: String) -> Bool {
+        (text as NSString).length <= convertToMarkdownLimit && NotesToMarkdown.isOffered(for: text)
+    }
+
+    /// Convert to Markdown (owner, 2026-11-28): a small text pill under the status line, shown
+    /// only while the note has no Markdown. A tap converts the whole note as one undo step and
+    /// closes the menu, so the page shows the result.
+    @ViewBuilder
+    private var convertToMarkdownButton: some View {
+        let text = editor.currentText
+        if Self.offersConvertToMarkdown(text) {
+            Button {
+                let converted = NotesToMarkdown.convert(text)
+                let whole = NSRange(location: 0, length: (text as NSString).length)
+                guard editor.replace(range: whole, with: converted) else { return }
+                // The page shows the converted note from its top.
+                editor.selectRange(NSRange(location: 0, length: 0))
+                editor.scrollToCharacterRange(NSRange(location: 0, length: 0))
+                onClose()
+                UIAccessibility.post(notification: .announcement, argument: NotesToMarkdown.doneAnnouncement)
+            } label: {
+                Text(verbatim: NotesToMarkdown.title)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.color(palette.blueText))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .tint(palette.color(palette.blueText))
+            .padding(.top, 12)
+            .accessibilityIdentifier("wordMenu.convertToMarkdown")
+        }
+    }
+
     // MARK: - Body
 
     /// The software keyboard is up (a search field is being typed in).
@@ -299,6 +340,7 @@ struct WordMenu: View {
                 VStack(alignment: .leading, spacing: 0) {
                     statusLine
                         .padding(.top, WordMenuMetrics.headerTop)
+                    convertToMarkdownButton
                     Spacer(minLength: 24)
                     words
                         .padding(.bottom, WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 24)
@@ -346,15 +388,16 @@ struct WordMenu: View {
         let statistics = WordMenuStatusCounts.cached(for: text)
         // The name is plain text here: Rename… lives on the page itself (`DocumentNameTag`,
         // owner review 4: the menu's tappable name was not discoverable).
-        // Three lines — the name, the save state, the counts — so a long name is never cut off
-        // with the rest (owner TestFlight review, 2026-11-28: "Portfolio review…" was cropped).
+        // Three lines — the name, the save state, the counts. The name keeps to one line, cut in
+        // the middle so ".md" stays (owner simulator review, 2026-11-28: two lines was too much).
         let secondary = palette.color(palette.secondary)
         let label = statistics.map { Self.statusAccessibilityLabel(title: title, saveState: saveState, statistics: $0) }
             ?? "\(title), \(saveState)"
         let lineText = VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: title)
                 .foregroundStyle(secondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .truncationMode(.middle)
             Text(verbatim: saveState)
                 .foregroundStyle(Self.isSaved(document) ? palette.color(palette.saved) : secondary)
             if let statistics {

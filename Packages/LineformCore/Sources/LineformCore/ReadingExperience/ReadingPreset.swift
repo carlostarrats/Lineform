@@ -193,8 +193,8 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         highContrastEnabled: false,
         reduceMotionEnabled: false,
         adaptiveReadabilityEnabled: false,
-        storedLineFocus: .one,
-        storedWordHighlight: true
+        storedLineFocus: .one
+        // The word highlight is on by default now (nil), as in every profile.
     ), group: .accessibility)
 
     /// Every preset, in panel order. One list with a group tag, so `applyPreset`,

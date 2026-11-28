@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 
 /// The change marks' inks (record item 10, change-marks spec §2.1): one definition both apps
@@ -102,3 +103,22 @@ public enum ChangeMarkPalette {
         theme.secondaryInk()
     }
 }
+
+extension ChangeMarkPalette {
+    /// The part of `range` the AI underline runs under: without the white space at either end, so
+    /// "( revised)" underlines "revised", not the space before it (owner, 2026-11-28).
+    public static func underlineRange(_ range: NSRange, in text: NSString) -> NSRange {
+        var start = range.location
+        var end = NSMaxRange(range)
+        guard start >= 0, end <= text.length else { return range }
+        let blank = CharacterSet.whitespacesAndNewlines
+        func isBlank(_ index: Int) -> Bool {
+            guard let scalar = Unicode.Scalar(text.character(at: index)) else { return false }
+            return blank.contains(scalar)
+        }
+        while start < end, isBlank(start) { start += 1 }
+        while end > start, isBlank(end - 1) { end -= 1 }
+        return NSRange(location: start, length: end - start)
+    }
+}
+

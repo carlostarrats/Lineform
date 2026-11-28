@@ -351,6 +351,8 @@ final class DocumentNameTag: UIButton {
         max(20, (UIFont.preferredFont(forTextStyle: .footnote).lineHeight + 4).rounded(.up))
     }
     static let gap: CGFloat = 10
+    /// The widest the name runs, as a share of the page's width.
+    static let widthFraction: CGFloat = 0.75
     static var topSpace: CGFloat { height + gap }
 
     var onRename: (() -> Void)?
@@ -431,7 +433,10 @@ extension UITextView {
         guard let tag, tag.superview === self else { return }
         let padding = textContainer.lineFragmentPadding
         let x = textContainerInset.left + padding
-        let width = max(0, bounds.width - textContainerInset.left - textContainerInset.right - 2 * padding)
+        let column = max(0, bounds.width - textContainerInset.left - textContainerInset.right - 2 * padding)
+        // A long name stops at three quarters of the page's width and is cut in the middle, so
+        // ".md" stays (owner simulator review, 2026-11-28: a long name ran the phone's full width).
+        let width = min(column, (bounds.width * DocumentNameTag.widthFraction).rounded())
         let frame = CGRect(x: x, y: top, width: width, height: DocumentNameTag.height)
         if tag.frame != frame { tag.frame = frame }
     }

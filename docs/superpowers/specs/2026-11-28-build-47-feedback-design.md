@@ -140,3 +140,62 @@ calls made on the way. Mac parity work follows in its own pass.
   iPhone's.
 - Choosing an item in the glass Font / Line Focus menus. Opening a menu in the background is
   refused.
+
+## Build 47 feedback, round 2 (2026-11-28)
+
+The owner's second pass over the same build. Decided items, with Claude's small calls marked.
+
+### iPhone
+- **File name tag:** at most 3/4 of the page width, then it truncates (the tag above the text and
+  the mode switch's name). The menu's status line keeps the name on one line.
+- **Auto-name (Claude's call):** at most 32 characters, cut at a word boundary, with trailing
+  punctuation dropped (no "Notes from today." file names).
+- **Find:** "…" hides while iOS's find bar is up. The bar's end is polled (every 0.25 s once it
+  has settled), because UIKit sends no end notification for Done; after it the caret goes right
+  after the current match with the keyboard up.
+- **"…" above the keyboard:** always `bottomChromeSpacing` (12 pt) above whatever is under it: the
+  format row, or the bare software keyboard when the row is hidden. It is lifted by the measured
+  keyboard overlap and ignores SwiftUI's own keyboard inset: right after a sheet (Themes) closed,
+  that inset counted the format row twice and "…" floated 50 pt high until the next keystroke.
+- **After the AI card closes** the format row comes back for the caret or selection.
+- **Review underline (Claude's call):** drawn by its own layer 4 pt below the line, trimmed to the
+  inserted words (no stub under a leading space). The review overlay copies the editor's inset
+  behaviour; it had been adjusted for the safe area twice and sat 62 pt below the page.
+- **AI bar after Accept:** 1.5 pt (was 3), both apps.
+- **The split:** the card takes 60 % at rest and 70 % while the writer types to the AI. After Send
+  or Accept the keyboard goes down and the input stays; a tap on the input brings it back. No
+  scale-back of the page while the card moves (Claude's call).
+- **Sheet pulled up:** the page card keeps its own colour and round corners above the sheet (no
+  square black corners, no mismatched grey). Verified in Black, Quiet and light (Listening, white).
+- **Change navigator** sits on the card's surface (it floated with no backing).
+- **Black tint seam (Claude's call):** `#3A3A3C`, a lighter grey than the page, so the two cards
+  read apart. Quiet keeps black, light themes keep `#D9DADD`.
+- **Read Aloud eye:** the word highlight is on by default (`ReadingProfile.wordHighlightEnabled`).
+
+### Convert to Markdown (both apps)
+- **Where:** iPhone, a small text pill ("Convert to Markdown", blue text, no icon, the Reset to
+  Default style) under the menu's file row. Mac, Format ▸ Convert to Markdown, greyed out when it
+  does not apply.
+- **When it is offered:** the note has words and none of the writer's own Markdown (headings,
+  quotes, emphasis, code, links, images, tables, rules, task boxes), and converting would change
+  something. Plain `- ` / `* ` / `1. ` list markers do not count as Markdown (Claude's call:
+  that is how anyone jots notes). It is read from the text every time, so old files get it too,
+  and once converted it is not offered again.
+- **What it does** (`NotesToMarkdown`): a short first line becomes `# Title`; a short `Label:` line
+  becomes `## Label`; typographic bullets become `- ` (indented ones nest); `1)` / `1:` / `1 -`
+  become `1. `; `[ ]` / `[x]` become task boxes; each plain line becomes its own paragraph. One
+  undo step on both apps. The Mac offers it up to 100,000 UTF-16 units (the check runs as the
+  text changes).
+
+### Verified
+- iPhone (simulator, light and dark): name cap, menu name, "…" hidden in find and back after
+  Done, "…" after the Themes sheet, format row after the card closes, underline position, Accept
+  (keyboard down, input kept, navigator backed, thin bar), 70/30 while typing, send dismisses the
+  keyboard, Convert to Markdown pill, Black seam, sheet pull-up in Black, Quiet and light (Listening, white).
+- Mac: Format ▸ Convert to Markdown is listed (new build).
+
+### Not verified live
+- Mac: choosing Convert to Markdown. Like View ▸ Present it follows the key window, and a Debug
+  app driven in the background has none, so it shows greyed out there. The rule is unit-tested
+  (`NotesToMarkdownTests`).
+- Mac: the 1.5 pt AI bar needs an accepted AI change; the connected ChatGPT key wasn't used.

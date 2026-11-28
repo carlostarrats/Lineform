@@ -104,8 +104,13 @@ struct AIChangeNavigator: View {
             button("chevron.up", AIChangeNavigatorPresentation.previousTitle) { selection.showAIChange(step: -1) }
             button("chevron.down", AIChangeNavigatorPresentation.nextTitle) { selection.showAIChange(step: 1) }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 36)
+        .padding(.leading, 14)
+        .padding(.trailing, 2)
+        .frame(height: 40)
+        // A backing of its own, so the bar reads as one control on the card (owner, 2026-11-28:
+        // it floated).
+        .background(Capsule().fill(ink.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(ink.opacity(0.08), lineWidth: 0.5))
         .accessibilityElement(children: .contain)
     }
 
@@ -143,14 +148,26 @@ enum AISplitMetrics {
     /// While typing in a conversation, this much of its end stays in view above the box, with the
     /// same 14 pt between them as around the box.
     static let typingTalk: CGFloat = 150 + 14
-    /// How much of the screen the page keeps in the split.
-    static let pageShare: CGFloat = 0.52
+    /// How much of the screen the page keeps in the split: the card, where the writer works, gets
+    /// the larger share (owner, 2026-11-28: 50/50 left the chat too small).
+    static let pageShare: CGFloat = 0.40
+    /// While typing in a conversation the page keeps at most this share, so more of the talk shows.
+    static let typingPageShare: CGFloat = 0.30
     /// The seam (owner, 2026-11-28, replacing the all-black pick of 2026-11-26): grey (#D9DADD)
     /// on a light theme, black on a dark one (Quiet, night mode, the black tint).
     static let seamLight = UIColor(red: 0xD9 / 255, green: 0xDA / 255, blue: 0xDD / 255, alpha: 1)
     static let seamDark = UIColor.black
+    /// On a black page (the Black tint, high contrast) a black seam hides the cards' shapes: a
+    /// lighter grey shows them (owner, 2026-11-28).
+    static let seamOnBlack = UIColor(red: 0x3A / 255, green: 0x3A / 255, blue: 0x3C / 255, alpha: 1)
     static func seam(for theme: Theme) -> Color {
-        Color(uiColor: theme.usesDarkChrome ? seamDark : seamLight)
+        guard theme.usesDarkChrome else { return Color(uiColor: seamLight) }
+        return Color(uiColor: isBlackPage(theme) ? seamOnBlack : seamDark)
+    }
+    static func isBlackPage(_ theme: Theme) -> Bool {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard theme.backgroundColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return false }
+        return max(red, green, blue) < 0.06
     }
 
     static func split(screenHeight: CGFloat) -> CGFloat { (screenHeight * (1 - pageShare)).rounded() }
@@ -159,7 +176,8 @@ enum AISplitMetrics {
     /// The card's height while typing: the grabber strip, the end of the conversation (when there
     /// is one), the input area, and the keyboard less the card's own inset, never above the sheet.
     static func typing(inputArea: CGFloat, keyboard: CGFloat, hasTalk: Bool, screenHeight: CGFloat) -> CGFloat {
-        let height = typingHead + (hasTalk ? typingTalk : 0) + inputArea + max(0, keyboard - inset)
+        var height = typingHead + (hasTalk ? typingTalk : 0) + inputArea + max(0, keyboard - inset)
+        if hasTalk { height = max(height, (screenHeight * (1 - typingPageShare)).rounded() - inset) }
         return min(height, sheet(screenHeight: screenHeight))
     }
 
@@ -368,11 +386,15 @@ struct AISplit: ViewModifier {
         // Only the writer's Ask puts the keyboard away. A request or review that brings the card
         // back leaves the focus alone: the review overlay records whether the editor had it and
         // hands it back when the review ends.
-        if selection.aiController.state == .idle {
+        // After an earlier answer or message the controller is not idle, but that is still the
+        // writer's Ask (owner, 2026-11-28: closing the card then left the selection with no
+        // keyboard and no format row).
+        switch selection.aiController.state {
+        case .running, .reviewing:
+            editorHadKeyboard = false
+        case .idle, .marking, .message, .answer:
             editorHadKeyboard = selection.editor?.isFirstResponder == true
             selection.editor?.resignFirstResponder()
-        } else {
-            editorHadKeyboard = false
         }
         rest = AISplitMetrics.split(screenHeight: screen.height)
         if height < AISplitMetrics.pill {
@@ -467,17 +489,19 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
         let w = screen.width, h = screen.height
         let inset = AISplitMetrics.inset
         let ee = min(AISplitMetrics.opened(height), AISplitMetrics.smooth(separation))
-        let te = AISplitMetrics.sheetness(height, screenHeight: h)
         let cardHeight = AISplitMetrics.pill + (max(AISplitMetrics.pill, height) - AISplitMetrics.pill) * ee
         let cardTop = h - inset - cardHeight
         let cardRadius = 22 + (AISplitMetrics.radius - 22) * ee
         let gap = AISplitMetrics.gap * ee
         let splitPage = h + (cardTop - gap - h) * ee
-        let pageHeight = max(110, splitPage + (h - splitPage) * te)
-        let scale = 1 - 0.08 * te
-        let shift = 14 * te
+        // Towards the sheet the card only grows: the page keeps the top of the screen, behind the
+        // status bar too, in its own colour (owner, 2026-11-28: the scaled-back page left black or
+        // mismatched greys above it, with square corners).
+        let pageHeight = max(110, splitPage)
+        let scale: CGFloat = 1
+        let shift: CGFloat = 0
         let bottomRadius = AISplitMetrics.radius * ee
-        let topRadius = 40 * te
+        let topRadius: CGFloat = 0
         let melting = active && ee > 0.001 && ee < 0.999
         // The page on screen (scaled about its frame's centre, then moved down). It is never
         // clipped — a clip moves the editor's text up under the mode switch — so everything
@@ -495,8 +519,6 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
             .overlay {
                 if active {
                     ZStack {
-                        // Dimmed towards the sheet.
-                        pageShape.fill(Color.black.opacity(0.28 * te))
                         // The seam: everything but the page.
                         OutsidePage(screen: screenRect, page: pageShape)
                             .fill(seamColor, style: FillStyle(eoFill: true))

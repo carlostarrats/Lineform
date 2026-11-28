@@ -188,7 +188,9 @@ final class SelectionController: NSObject, ObservableObject {
     @Published var isShowingAISheet = false {
         didSet {
             editor?.setShowsSelectionWithoutFocus(isShowingAISheet)
-            if oldValue, !isShowingAISheet { sheetDidClose() }
+            // Closed with the writer's selection still there: its row comes back with the keyboard
+            // (owner, 2026-11-28: it stayed gone until another file was opened).
+            if oldValue, !isShowingAISheet { sheetDidClose(); scheduleCaretRefresh() }
         }
     }
     /// Bumped whenever the format row shows afresh: it opens, or it changes between a caret's row
@@ -1240,6 +1242,7 @@ final class SelectionController: NSObject, ObservableObject {
         let animation = EditorMotionPolicy.animation(.easeOut(duration: duration),
                                                      reduceMotion: UIAccessibility.isReduceMotionEnabled)
         let wasSoftware = keyboard.overlap >= Self.minimumSoftwareKeyboardOverlap
+        keyboard.windowBottomInset = editor?.window?.safeAreaInsets.bottom ?? keyboard.windowBottomInset
         withAnimation(duration > 0 ? animation : nil) {
             if keyboard.overlap != overlap { keyboard.overlap = overlap }
             if keyboard.pageOverlap != pageOverlap { keyboard.pageOverlap = pageOverlap }
@@ -1282,6 +1285,9 @@ final class SelectionKeyboardTracker: ObservableObject {
     /// The part the page makes room for (`KeyboardClearance`): the overlap while the keyboard is
     /// the editor's (`SelectionController.editorOwnsKeyboard`), 0 for any other field's keyboard.
     @Published fileprivate(set) var pageOverlap: CGFloat = 0
+    /// The window's bottom safe area (the home indicator's band), read with each keyboard change:
+    /// the part of `overlap` the bottom buttons already stand clear of.
+    fileprivate(set) var windowBottomInset: CGFloat = 0
 }
 
 extension UIResponder {

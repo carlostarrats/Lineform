@@ -6,10 +6,13 @@ import Foundation
 /// characters a file system or the Files app rejects become spaces, a leading dot cannot hide the
 /// file, and a long line is cut to a readable length without splitting a character.
 public enum DocumentNaming {
-    /// The longest base name, in characters (grapheme clusters).
-    static let maximumBaseNameLength = 60
+    /// The longest base name, in characters (grapheme clusters). Short enough that a name such as
+    /// "The birds came early this year" stays on one line in the phone's menu (2026-11-28).
+    static let maximumBaseNameLength = 32
     /// How far back from the cut a word boundary may fall and still be used.
-    static let wordBoundaryWindow = 15
+    static let wordBoundaryWindow = 12
+    /// Punctuation dropped from the end of a name, so a sentence gives "…year.md", never "…year..md".
+    private static let trailingPunctuation: Set<Character> = [".", ",", ";", "-", "–", "—", "…"]
     /// The longest base name in UTF-8 bytes. File names are limited to 255 bytes; this leaves room
     /// for a " N" suffix and the ".md" extension, so a line of emoji still gives a name that saves.
     static let maximumBaseNameBytes = 200
@@ -38,6 +41,7 @@ public enum DocumentNaming {
         name = collapsingWhitespace(in: name)
         name = String(name.drop { $0 == "." }).trimmingCharacters(in: .whitespaces)
         name = truncated(name)
+        name = droppingTrailingPunctuation(from: name)
         return name.isEmpty ? untitledBaseName : name
     }
 
@@ -116,6 +120,14 @@ public enum DocumentNaming {
             let isControl = character.unicodeScalars.contains { $0.properties.generalCategory == .control }
             return unsafeCharacters.contains(character) || isControl ? " " : character
         })
+    }
+
+    private static func droppingTrailingPunctuation(from name: String) -> String {
+        var result = name
+        while let last = result.last, trailingPunctuation.contains(last) || last.isWhitespace {
+            result.removeLast()
+        }
+        return result
     }
 
     private static func collapsingWhitespace(in name: String) -> String {

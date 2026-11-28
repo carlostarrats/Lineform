@@ -35,25 +35,25 @@ final class DocumentNamingTests: XCTestCase {
     }
 
     func testLongLineCutsAtWordBoundary() throws {
-        // 80 characters: words of 9 letters + a space, so a boundary falls in the last 15.
+        // 80 characters: words of 9 letters + a space, so a boundary falls in the last 12.
         let line = String(repeating: "abcdefghi ", count: 8)
         XCTAssertEqual(line.count, 80)
         let name = try XCTUnwrap(DocumentNaming.baseName(fromText: line))
-        XCTAssertLessThanOrEqual(name.count, 60)
-        XCTAssertGreaterThanOrEqual(name.count, 45)
+        XCTAssertLessThanOrEqual(name.count, DocumentNaming.maximumBaseNameLength)
+        XCTAssertGreaterThanOrEqual(name.count, DocumentNaming.maximumBaseNameLength - 12)
         XCTAssertTrue(line.hasPrefix(name + " "), "cut must land on a word boundary: \(name)")
     }
 
     func testLongLineWithoutBoundaryCutsHard() throws {
         let name = try XCTUnwrap(DocumentNaming.baseName(fromText: String(repeating: "a", count: 80)))
-        XCTAssertEqual(name, String(repeating: "a", count: 60))
+        XCTAssertEqual(name, String(repeating: "a", count: DocumentNaming.maximumBaseNameLength))
     }
 
     func testEmojiIsNotSplit() throws {
         let thumb: Character = "👍🏽"
         let name = try XCTUnwrap(DocumentNaming.baseName(fromText: String(repeating: thumb, count: 70)))
         XCTAssertFalse(name.isEmpty)
-        XCTAssertLessThanOrEqual(name.count, 60)
+        XCTAssertLessThanOrEqual(name.count, DocumentNaming.maximumBaseNameLength)
         XCTAssertTrue(name.allSatisfy { $0 == thumb }, "a cluster was split")
         XCTAssertEqual(name.unicodeScalars.count, name.count * 2)
     }
@@ -64,6 +64,13 @@ final class DocumentNamingTests: XCTestCase {
         XCTAssertLessThanOrEqual(name.utf8.count, DocumentNaming.maximumBaseNameBytes)
         let unique = DocumentNaming.uniqueFileName(base: name, existingNames: [])
         XCTAssertLessThanOrEqual(unique.utf8.count + " 999".utf8.count, 255)
+    }
+
+    func testSentenceNameIsShortAndDropsItsPeriod() throws {
+        let line = "The birds came early this year. They sat on the wire and waited for the frost."
+        XCTAssertEqual(try XCTUnwrap(DocumentNaming.baseName(fromText: line)), "The birds came early this year")
+        XCTAssertEqual(try XCTUnwrap(DocumentNaming.baseName(fromText: "Notes for today.")), "Notes for today")
+        XCTAssertEqual(try XCTUnwrap(DocumentNaming.baseName(fromText: "Wait...")), "Wait")
     }
 
     func testUniqueFileNameIgnoresCase() {

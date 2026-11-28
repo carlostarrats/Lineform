@@ -85,10 +85,11 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
         set { storedLineFocus = newValue == .off ? nil : newValue }
     }
 
-    /// The read-aloud word highlight in Read; off when none.
+    /// The read-aloud word highlight; ON when none (owner, 2026-11-28: the spoken word shows by
+    /// default, and the eye turns it off). A stored `true` from before still reads as on.
     public var wordHighlightEnabled: Bool {
-        get { storedWordHighlight ?? false }
-        set { storedWordHighlight = newValue ? true : nil }
+        get { storedWordHighlight ?? true }
+        set { storedWordHighlight = newValue ? nil : false }
     }
 
     mutating func applyTheme(_ themeID: ThemeID) {

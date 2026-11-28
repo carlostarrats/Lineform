@@ -103,6 +103,8 @@ struct DocumentScreen: View {
     @State private var presentedAnnouncement: Announcement?
     /// The keyboard is up: no announcement sheet comes up over typing.
     @State private var isKeyboardUp = false
+    /// The page's find bar is up: the ⋯ button steps aside until it closes (owner, 2026-11-28).
+    @State private var isFindBarUp = false
     /// The page name's Rename… (`DocumentNameTag`), shown with Files' own alerts.
     @State private var pageFileActions = FilesItemActions()
     /// Files' + ▸ Scan: the camera, the reading and the new note (iPhone only).
@@ -314,7 +316,7 @@ struct DocumentScreen: View {
             // these float just above it, so ⋯ stays reachable. A message or Find's marks leave
             // these reachable: that card sits above them (`SelectionBottomChrome`). History's
             // card replaces them all, the ⋯ button included, so nothing sits behind its Done.
-            if !isHistoryModeActive,
+            if !isHistoryModeActive, !isFindBarUp,
                SelectionController.showsBottomButtons(phase: selection.phase, aiState: selection.aiState) {
                 // The bottom row's glass (←, Read aloud's pill, the link button, ⋯) renders as one
                 // set; a spacing of 0 keeps each piece its own shape (none blends into another).
@@ -812,7 +814,8 @@ struct DocumentScreen: View {
             guard let find = view.findInteraction else { return }
             find.searchText = query
             find.presentFindNavigator(showingReplace: false)
-            PageFindEnd.watch(view)
+            isFindBarUp = true
+            PageFindEnd.watch(view) { isFindBarUp = false }
         }
     }
 
@@ -1178,41 +1181,79 @@ private struct ThemeChromeScheme: ViewModifier {
     }
 }
 
-/// The bottom-trailing buttons' lift while the format row is on screen: only while it shows AND
-/// the keyboard (which carries it) is up, so a row left behind by a keyboard going down never
-/// holds the buttons off their margin.
+/// The bottom-trailing buttons sit `bottomChromeSpacing` above whatever is under them while a
+/// keyboard is up: the format row, or the software keyboard itself when the row is hidden (the
+/// edit menu, a composing input method). The same gap every time (owner, 2026-11-28: ⋯ floated
+/// higher above a bare keyboard). A row left behind by a keyboard going down never holds the
+/// buttons off their margin.
 private struct SelectionRowClearance: ViewModifier {
     @ObservedObject var keyboard: SelectionKeyboardTracker
     var rowShows: Bool
 
+    private var lifted: Bool {
+        (rowShows && keyboard.overlap > 0) || keyboard.overlap >= SelectionController.minimumSoftwareKeyboardOverlap
+    }
+
     func body(content: Content) -> some View {
-        content.padding(.bottom, rowShows && keyboard.overlap > 0 ? DocumentScreen.selectionRowClearance : 0)
+        content
+            .padding(.bottom, (lifted ? DocumentScreen.selectionRowClearance : 0)
+                + max(0, keyboard.overlap - keyboard.windowBottomInset))
+            // The lift is the measured overlap above; SwiftUI's own keyboard inset is ignored.
+            // Right after a sheet closed, SwiftUI's inset counted the format row twice and ⋯
+            // floated about 50 pt high until the next keystroke (owner, 2026-11-28).
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .ignoresSafeArea(.keyboard)
     }
 }
 
-/// The page's find bar closing (Done, or a tap in the text): its field stops editing and the
-/// bar is gone. In Write the keyboard comes back with the caret where the search left it.
+/// The page's find bar closing (Done, or a tap in the text): the bar is gone. In Write the
+/// keyboard comes back with the caret where the search left it. Two signals, whichever comes
+/// first: the bar's field stops editing, or (Done with no field editing, as after a hardware
+/// keyboard) the navigator is simply no longer visible, checked a few times a second while it is.
 @MainActor
 enum PageFindEnd {
     private static var observer: NSObjectProtocol?
+    private static var poll: Timer?
+    private static weak var view: UITextView?
+    private static var onEnd: (@MainActor () -> Void)?
 
-    static func watch(_ view: UITextView) {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
+    static func watch(_ view: UITextView, onEnd: @escaping @MainActor () -> Void) {
+        stop()
+        Self.view = view
+        Self.onEnd = onEnd
         observer = NotificationCenter.default.addObserver(
             forName: UITextField.textDidEndEditingNotification, object: nil, queue: .main
-        ) { [weak view] _ in
-            MainActor.assumeIsolated {
-                DispatchQueue.main.async {
-                    guard let view, view.findInteraction?.isFindNavigatorVisible != true else { return }
-                    if let observer { NotificationCenter.default.removeObserver(observer) }
-                    observer = nil
-                    // The search leaves the current match selected: the caret goes after it.
-                    let match = view.selectedRange
-                    if view.isEditable, !view.isFirstResponder { _ = view.becomeFirstResponder() }
-                    if view.isEditable { view.selectedRange = NSRange(location: NSMaxRange(match), length: 0) }
-                    view.scrollRangeToVisible(match)
-                }
+        ) { _ in
+            MainActor.assumeIsolated { DispatchQueue.main.async { endIfClosed() } }
+        }
+        // The navigator appears a moment after it is asked for: polling starts after that.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard observer != nil, poll == nil else { return }
+            poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+                MainActor.assumeIsolated { endIfClosed() }
             }
         }
+    }
+
+    private static func endIfClosed() {
+        guard let view else { return stop() }
+        guard view.findInteraction?.isFindNavigatorVisible != true else { return }
+        let onEnd = onEnd
+        stop()
+        onEnd?()
+        // The search leaves the current match selected: the caret goes after it.
+        let match = view.selectedRange
+        if view.isEditable, !view.isFirstResponder { _ = view.becomeFirstResponder() }
+        if view.isEditable { view.selectedRange = NSRange(location: NSMaxRange(match), length: 0) }
+        view.scrollRangeToVisible(match)
+    }
+
+    private static func stop() {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        poll?.invalidate()
+        poll = nil
+        view = nil
+        onEnd = nil
     }
 }

@@ -39,7 +39,7 @@ extension LineformTextView {
         let aiPath = CGMutablePath()
         for rect in aiLines {
             aiPath.addRoundedRect(in: CGRect(x: inset.x - Self.aiChangeBarGap, y: inset.y + rect.minY,
-                                             width: QuoteBarLayout.width, height: rect.height),
+                                             width: QuoteBarLayout.aiWidth, height: rect.height),
                                   cornerWidth: 1, cornerHeight: 1)
         }
         let theme = Theme.theme(for: profile)

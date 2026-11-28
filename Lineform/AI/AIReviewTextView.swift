@@ -123,8 +123,9 @@ final class AIReviewTextView: NSTextView {
         // marks), the same for every pending change — on the text's own ink, so nothing needs
         // re-inking. Accepted ones are plain text.
         let underline = ChangeMarkPalette.aiUnderline(for: theme)
+        let text = textStorage.string as NSString
         for range in composition.replacementRanges.values.joined() {
-            let clamped = NSIntersectionRange(range, whole)
+            let clamped = ChangeMarkPalette.underlineRange(NSIntersectionRange(range, whole), in: text)
             guard clamped.length > 0 else { continue }
             layoutManager.addTemporaryAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue,
                                                   .underlineColor: underline],

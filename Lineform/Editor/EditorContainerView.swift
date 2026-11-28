@@ -69,6 +69,8 @@ struct EditorContainerView: View {
     @State private var documentStatistics = DocumentStatistics(text: "")
     /// The note has two or more slides (View ▸ Present), worked out with the other derived state.
     @State private var noteHasSlides = false
+    /// Format ▸ Convert to Markdown applies: the note has text and no Markdown of its own.
+    @State private var noteOffersMarkdown = false
     @State private var windowNumber: Int?
     @State private var currentFileURL: URL?
     @StateObject private var reloadController = DocumentReloadController()
@@ -546,6 +548,7 @@ struct EditorContainerView: View {
         .modifier(PresentMenuHandlers(
             windowNumber: windowNumber,
             noteHasSlides: noteHasSlides,
+            noteOffersMarkdown: noteOffersMarkdown,
             isKeyWindow: { activeWindow?.isKeyWindow == true },
             present: presentSlides,
             endPresentation: endPresentationOfThisWindow
@@ -740,6 +743,7 @@ struct EditorContainerView: View {
             documentStatistics = DocumentStatistics(text: document.text)
             outlineItems = MarkdownOutlineParser().items(in: document.text)
             noteHasSlides = MarkdownSlides.isPresentable(document.text)
+            noteOffersMarkdown = Self.offersConvertToMarkdown(document.text)
             // Registration fallback: covers a view recreated with windowNumber already set
             // (no nil→value transition) — e.g. the detail hierarchy rebuild that fires when
             // tabStore.shouldShowTabBar toggles (see the onChange below) tears down and
@@ -2580,10 +2584,18 @@ struct EditorContainerView: View {
     // move the caret/scroll. This is load-bearing now that recomputeDerivedNow reuses this on
     // reload and format-conversion, whose own caret placement and scroll preservation must be
     // left untouched (a `true` here would hijack the selection on those paths).
+    /// The longest note (UTF-16) checked for Convert to Markdown; quick notes are far shorter.
+    static let convertToMarkdownLimit = 100_000
+
+    static func offersConvertToMarkdown(_ text: String) -> Bool {
+        (text as NSString).length <= convertToMarkdownLimit && NotesToMarkdown.isOffered(for: text)
+    }
+
     private func recomputeDerived(from text: String) {
         documentStatistics = DocumentStatistics(text: text)
         outlineItems = MarkdownOutlineParser().items(in: text)
         noteHasSlides = MarkdownSlides.isPresentable(text)
+        noteOffersMarkdown = Self.offersConvertToMarkdown(text)
         // A presentation of this note follows the change (same slide, clamped).
         if let presentation = PresentationWindowController.current,
            windowNumber != nil, presentation.documentWindowNumber == windowNumber {
@@ -3599,6 +3611,8 @@ private struct HistoryMenuHandlers: ViewModifier {
 private struct PresentMenuHandlers: ViewModifier {
     let windowNumber: Int?
     let noteHasSlides: Bool
+    /// Also keeps Format ▸ Convert to Markdown's enabled state for the key window.
+    let noteOffersMarkdown: Bool
     let isKeyWindow: () -> Bool
     let present: () -> Void
     let endPresentation: () -> Void
@@ -3613,15 +3627,22 @@ private struct PresentMenuHandlers: ViewModifier {
             .onChange(of: noteHasSlides, initial: true) { _, hasSlides in
                 if isKeyWindow() { LineformPresentMenuState.shared.setCanPresent(hasSlides) }
             }
+            .onChange(of: noteOffersMarkdown, initial: true) { _, offers in
+                if isKeyWindow() { LineformTextFormatMenuState.shared.setCanConvertNotes(offers) }
+            }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
                 guard let number = windowNumber, (notification.object as? NSWindow)?.windowNumber == number else { return }
                 LineformPresentMenuState.shared.setCanPresent(noteHasSlides)
+                LineformTextFormatMenuState.shared.setCanConvertNotes(noteOffersMarkdown)
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
                 guard let window = notification.object as? NSWindow, let number = windowNumber,
                       window.windowNumber == number else { return }
                 endPresentation()
-                if window.isKeyWindow { LineformPresentMenuState.shared.setCanPresent(false) }
+                if window.isKeyWindow {
+                    LineformPresentMenuState.shared.setCanPresent(false)
+                    LineformTextFormatMenuState.shared.setCanConvertNotes(false)
+                }
             }
     }
 }

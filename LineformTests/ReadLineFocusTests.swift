@@ -107,7 +107,8 @@ final class ReadSpokenWordTests: XCTestCase {
             return presets[try XCTUnwrap(order.firstIndex(of: name))].profile
         }
         XCTAssertEqual(try preset("Dyslexia").lineFocus, .one)
-        XCTAssertFalse(try preset("Dyslexia").wordHighlightEnabled)
+        // The highlight is on by default in every profile (2026-11-28).
+        XCTAssertTrue(try preset("Dyslexia").wordHighlightEnabled)
         let listening = try preset("Listening")
         XCTAssertEqual(listening.lineFocus, .one)
         XCTAssertTrue(listening.wordHighlightEnabled)

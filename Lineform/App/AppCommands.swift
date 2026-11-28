@@ -185,6 +185,7 @@ enum AppMenuConfiguration {
         "PDF",
         "Styled PDF",
         "Rich Text (.rtf)",
+        "Plain Text",
         "Rename...",
         "Delete...",
         "Jump to File…",
@@ -231,6 +232,7 @@ enum AppMenuConfiguration {
         "Convert to Markdown",
         // View menu
         "Mode",
+        "Present",
         // EditorDisplayMode.title — the Mode picker's rows.
         "Write",
         "Read",
@@ -249,7 +251,7 @@ enum AppMenuConfiguration {
     static func formatCommandTitles(for textFormat: LineformTextFormat) -> [String] {
         switch textFormat {
         case .markdown:
-            return markdownFormattingCommandTitles + [conversionCommandTitle(for: textFormat)]
+            return markdownFormattingCommandTitles + [NotesToMarkdown.title, conversionCommandTitle(for: textFormat)]
         case .plainText:
             return [conversionCommandTitle(for: textFormat)]
         }
@@ -288,6 +290,16 @@ final class LineformTextFormatMenuState: ObservableObject {
 
     init(textFormat: LineformTextFormat = .markdown) {
         self.textFormat = textFormat
+    }
+
+    /// Format ▸ Convert to Markdown is enabled: the key window's note has text and no Markdown of
+    /// the writer's own (`NotesToMarkdown.isOffered`).
+    @Published private(set) var canConvertNotes = false
+
+    func setCanConvertNotes(_ canConvert: Bool) {
+        guard canConvertNotes != canConvert else { return }
+        canConvertNotes = canConvert
+        NSApp.mainMenu?.update()
     }
 
     func setTextFormat(_ textFormat: LineformTextFormat) {
@@ -714,6 +726,11 @@ struct AppCommands: Commands {
 
             switch activeTextFormat {
             case .markdown:
+                Button(NotesToMarkdown.title) {
+                    NSApp.sendAction(#selector(LineformTextView.convertNotesToMarkdown(_:)), to: nil, from: nil)
+                }
+                .disabled(!textFormatMenuState.canConvertNotes)
+
                 Button(AppMenuConfiguration.conversionCommandTitle(for: .markdown)) {
                     LineformAppNotification.convertTextFormat.post(
                         object: LineformAppNotification.activeWindowPayload(value: LineformTextFormat.plainText.rawValue)

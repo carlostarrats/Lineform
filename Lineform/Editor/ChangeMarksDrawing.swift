@@ -278,7 +278,7 @@ extension LineformTextView {
         ChangeMarkPalette.aiUnderline(for: theme).setFill()
         for bar in bars {
             NSBezierPath(roundedRect: NSRect(x: origin.x - Self.aiChangeBarGap, y: origin.y + bar.minY,
-                                             width: QuoteBarLayout.width, height: bar.height),
+                                             width: QuoteBarLayout.aiWidth, height: bar.height),
                          xRadius: 1, yRadius: 1).fill()
         }
     }
