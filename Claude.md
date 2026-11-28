@@ -42,6 +42,7 @@ Core product principles:
 - Read/Preview rendering of Mermaid diagrams, LaTeX math (`$…$`/`$$…$$` and the AI-tool `\(…\)`/`\[…\]` spellings), GFM tables, task checkboxes, GitHub-style callouts, code-language syntax highlighting with a copy button, and local (never remote) inline images.
 - Save As retargets the Markdown file; File ▸ Export As writes a copy as HTML, PDF, Styled PDF, or Rich Text (.rtf), plus Print (⌘P). Exported HTML is one-to-one with the source — image paths and link URLs are emitted exactly as written.
 - Read-aloud of the rendered text (Edit ▸ Speech), skipping code, math, and diagrams.
+- Slides: View ▸ Present (⌥⌘P) shows the note full screen, one `---` section per slide (`MarkdownSlides.split` is the one definition; only `-` rules, never inside code, math or front matter); offered only with two or more slides. Read-only: presenting never changes the note.
 - Change marks: text an agent, another app or another device changed while the file was open is drawn orange (cleared by editing it or closing the tab); a file changed since you last opened it gets an amber dot in the Files sidebar; words accepted from an AI suggestion are in lighter ink; the AI review underlines insertions in purple. Your own edits are never marked (save fingerprints, synced through your iCloud key-value store). Markdown Basics ends with "What the marks mean".
 - History: right-click a selection ▸ Add to History keeps per-passage versions (Paragraph · Sentence · Word); the sidebar's History tab (shown only when the document has history) or View ▸ History (⌘Y) enters a read-only History mode that steps them. Stored in the app container, or for documents in the Lineform iCloud folder in the container's hidden `History/` folder, shared with the user's other devices; never in the file; 30-day cleanup; Settings ▸ Clear Version History removes every kept version (never a document).
 - Bring your own AI: Lineform ▸ Connect Your AI… connects Claude, ChatGPT, Google or an OpenAI-compatible server with the user's key (Keychain); a model per provider from a curated list, cheapest first and the cheapest by default, shown by name ("Claude Sonnet 5.5"; stored as the model ID); the Connect button says "Connect" with what is sent and to whom in small text under it; the AI drawer (right side, in Reading Experience's inspector slot; Edit ▸ Ask AI…, the toolbar's AI icon, the selection toolbar's Ask) holds a session-only conversation: quick actions, typed instructions whose curated words (`AIPromptLexicon`) get a dotted underline and an options card, plain answers to questions, Accept / Reject / Try Again with versions, and blanks. Right-click Rewrite / Proofread / Find still work and open the drawer. Each suggestion is reviewed as a read-only overlay in the editor. Write mode only; absent (not disabled) when nothing is connected.
@@ -338,7 +339,7 @@ A few pure-looking files still stay in the app (`AIActionController`, `AISentenc
 The iPhone app is the `LineformiOS` target in `Lineform.xcodeproj`, with its sources in
 `LineformiOS/` and tests in `LineformiOSTests/`. It shares the Mac's App Store listing, bundle
 identifier (`com.lineform.app`), version and build, and links `LineformCore`. Minimum iOS 26.0,
-iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/iphone-app.md`.
+iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGate`). Details: `docs/architecture/iphone-app.md`.
 
 - **Scheme and tests.** The shared `LineformiOS` scheme runs `LineformiOS.xctestplan` by default:
   `xcodebuild test -project Lineform.xcodeproj -scheme LineformiOS -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'`.
@@ -489,6 +490,7 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   pop-up; Scan reads the pages on the phone (Vision `RecognizeDocumentsRequest`), never writes a
   photo, and saves one basic Markdown note in that folder through the New Note path, opened in
   Read. Details: `docs/architecture/iphone-app.md`, "Scan (the + pop-up)".
+- **Slides.** ⋯ ▸ Present (after Read Aloud, listed from `SlidesAvailability`'s cached background answer: nothing on the menu's open path walks the text) opens `SlidesView` full screen; it may turn sideways. `OrientationGate` is the one rule for orientation: Read and slides turn, the word menu and all its pages, first run and every other sheet stay upright.
 - **Export, print, share, read aloud.** Same content as the Mac (`ExportContent`); `PhonePageLayout`
   paginates, and a line taller than the page never ends pagination or drops content (pictures are
   scaled to the page; any other tall line gets its own scaled page). UIKit calls

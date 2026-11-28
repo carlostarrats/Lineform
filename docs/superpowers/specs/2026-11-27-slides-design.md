@@ -355,3 +355,28 @@ Repo gates: `LocalizationSourceSweepTests` and `LocalizationCatalogTests` in eve
 6. The screen stays awake while presenting, on both apps.
 7. External display: the Mac presents on the document window's screen; the iPhone uses normal
    screen mirroring.
+8. (Build 6) A front-matter header with nothing under it before the first `---` is a title slide
+   of its own (the header alone); with no shown keys, an empty first slide is dropped as usual.
+9. (Build 6) A slide's range trims blank lines at both ends, so centring is on the content.
+10. (Build 6) Wide tables fit the slide's column (the export path's fitted columns) instead of
+    Read's sideways-scroll box: a slide is a display surface, and the box's machinery is Read's.
+11. (Build 6) Size: body and heading boosts scale together with the slide area's width
+    (`SlideRendering.scale`, width ÷ 620, held between 1.25 and 2.6); side margins 12 % on the
+    Mac and 9 % on the iPhone (the mockup's), never less than the safe area plus 16 pt.
+12. (Build 6) iPhone taps: left third back, middle third Done, right third forward (the mockup
+    moves on the left third / the rest; the spec adds "tap the middle for Done").
+13. (Build 6) A move is a 0.2 s cross-fade on iPhone (none under Reduce Motion); the Mac switches
+    at once.
+14. (Build 6) The starting slide is the slide holding the TOP VISIBLE line in every mode on both
+    apps (Write included), not the caret's line: the same position the mode switch keeps.
+15. (Build 6) iPhone VoiceOver hint for Present: "Closes the menu and shows the note as slides."
+    Mac menu symbol `play.rectangle`; the item sits after View ▸ History.
+16. (Build 6) The Mac presentation ends when its document window closes OR its tab switches to
+    another document (the note it shows is gone either way).
+17. (Build 6) The overview draws each card at 1280 × 800 and scales it into the card, only while
+    the grid is up; arrows do nothing while it is up (Esc or G closes it, a click picks).
+18. (Build 6) iPhone dots: the current dot in the theme's ink, the others in the 3:1 control-edge
+    ink (`PhoneInk.controlEdge`). The Mac count is plain numerals ("3 / 8"), not a localized format.
+19. (Build 6) The orientation gate's "other sheet" is the announcement sheet, the Reconnect picker,
+    the scan camera and the open-failure alert. Share and export sheets open from the word menu,
+    which already holds portrait.

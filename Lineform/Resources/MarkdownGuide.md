@@ -17,7 +17,7 @@ Lineform edits real Markdown files. The app keeps the source visible so the file
 - `> Quote`
 - `[Link](https://example.com)`
 - `![Image](picture.png)`
-- `---` for a horizontal rule
+- `---` for a horizontal rule (it also starts a new slide when you present)
 
 Return after a bullet, numbered item, task checkbox, or quote starts the next one, and numbering
 keeps counting. Return again on an empty marker ends the list instead of leaving a stray marker

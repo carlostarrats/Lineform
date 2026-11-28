@@ -460,23 +460,23 @@ adaptor), `DocumentScreen.swift`, `Menu/WordMenuItem.swift`, `WordMenu.swift`, n
 `MarkdownGuide.md`.
 
 **Tasks:**
-- [ ] 6.1 `MarkdownSlides.split`: `markdownSourceLines` + `markdownBlocks`, only `-` rules, fences
+- [x] 6.1 `MarkdownSlides.split`: `markdownSourceLines` + `markdownBlocks`, only `-` rules, fences
   and math/mermaid skipped, setext not a break, front matter via Build 2's helper, empty slides
   dropped, ranges from `lineRanges`, offered only with two or more slides, start-slide lookup.
-- [ ] 6.2 Per-slide rendering with neighbours, through `MarkdownPreviewRenderer`, read-only (no
+- [x] 6.2 Per-slide rendering with neighbours, through `MarkdownPreviewRenderer`, read-only (no
   pills, no Reconnect, checkboxes inert), vertically centred, long slides scroll.
-- [ ] 6.3 Mac: View ▸ Present (⌥⌘P, re-check with `LINEFORM_DUMP_MAIN_MENU=1`), disabled under
+- [x] 6.3 Mac: View ▸ Present (⌥⌘P, re-check with `LINEFORM_DUMP_MAIN_MENU=1`), disabled under
   two slides; presentation window, key-capable, theme appearance forced (never
   `NSApp.appearance`), full screen on the document window's screen; keys, click zones, fading
   controls (not while VoiceOver runs), overview grid, display-sleep activity, re-split on change.
-- [ ] 6.4 iPhone: ⋯ ▸ Present after Read Aloud, listed from a cached background answer (nothing
+- [x] 6.4 iPhone: ⋯ ▸ Present after Read Aloud, listed from a cached background answer (nothing
   on the menu's open path walks text); full-screen cover; swipe/side taps/middle tap Done; dots;
   hardware keys; idle timer off; VoiceOver actions and "Slide 3 of 8".
-- [ ] 6.5 `OrientationGate`: Info.plist lists Portrait + both Landscapes (comment kept and
+- [x] 6.5 `OrientationGate`: Info.plist lists Portrait + both Landscapes (comment kept and
   updated); app delegate returns the gate's mask; pure `mask(for:)` — Read and slides turn, the
   Themes sheet over Read turns, everything else upright, **the word menu and all its pages
   upright**; `requestGeometryUpdate(.portrait)` when the mask drops landscape while sideways.
-- [ ] 6.6 Landscape Read chrome positions checked; CLAUDE.md's "portrait only" line becomes
+- [x] 6.6 Landscape Read chrome positions checked; CLAUDE.md's "portrait only" line becomes
   "portrait, except Read and slides".
 
 **Tests while building:** `MarkdownSlidesTests`, `OrientationGateTests`, `SlidesTests`,
