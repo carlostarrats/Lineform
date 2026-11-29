@@ -57,7 +57,8 @@ struct ExportPrintSection: View {
     // MARK: - Body
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.exportPrint.title, startsWithRows: true) {
+        WordMenuPageScaffold(title: WordMenuItem.exportPrint.title) {
+            // Starts with a label ("File name"), so it sits where every page's first label does.
             // What everything below acts on: "File name", then the open document's name as a
             // button. A tap opens a wheel of the documents in place (iCloud or On My iPhone first,
             // when both exist), so a long list scrolls fast. Select chooses what the rows below act

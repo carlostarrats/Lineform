@@ -227,7 +227,8 @@ struct FilesSection: View {
     static var iCloudHeading: String { String(localized: "iCloud") }
 
     /// A root's heading and its icon: iCloud with a cloud, On My iPhone with a phone, a Workspace
-    /// Folder with a folder and its own name.
+    /// Folder with a folder and its own name. A root's icon never changes when it opens (owner,
+    /// 2026-11-28): only folders inside a root open and close.
     static func heading(for root: FilesRoot) -> (title: String, systemImage: String) {
         switch root.id {
         case .icloud: (iCloudHeading, "icloud")
@@ -623,12 +624,12 @@ struct FilesSection: View {
     private func rootSection(_ root: FilesRoot) -> some View {
         // Each root is a card holding its rows; a tap on its heading collapses it, so a long root
         // does not have to be scrolled past (owner review 4). No motion: it opens and closes at once.
-        let heading = Self.heading(for: root)
         // An empty root (scanned, nothing in it) has nothing to show: no chevron, nothing to
         // expand; its "+" still works (owner review 6).
         let isUnavailable = root.state == .unavailable
         let isEmpty = !isUnavailable && root.hasScanned && root.items.isEmpty
         let collapsed = isEmpty || isCollapsed(root.id)
+        let heading = Self.heading(for: root)
         let shape = RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius + 4, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {

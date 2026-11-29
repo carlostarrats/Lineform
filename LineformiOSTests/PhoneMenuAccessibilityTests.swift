@@ -15,8 +15,15 @@ final class PhoneMenuAccessibilityTests: XCTestCase {
     private var defaults: UserDefaults!
     private var suiteName: String!
     private var host: PhoneAccessibilityHost?
+    /// Files keeps which roots are collapsed in the app's own defaults (`@AppStorage`), which the
+    /// test host shares with the app: a root collapsed on this simulator hid the folders under
+    /// test. Cleared for each test and put back after.
+    private static let collapsedRootsKey = "Lineform.files.collapsedRoots"
+    private var savedCollapsedRoots: Any?
 
     override func setUpWithError() throws {
+        savedCollapsedRoots = UserDefaults.standard.object(forKey: Self.collapsedRootsKey)
+        UserDefaults.standard.removeObject(forKey: Self.collapsedRootsKey)
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("menu-a11y-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -29,6 +36,7 @@ final class PhoneMenuAccessibilityTests: XCTestCase {
         host = nil
         defaults.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: folder)
+        UserDefaults.standard.set(savedCollapsedRoots, forKey: Self.collapsedRootsKey)
     }
 
     // MARK: - Spoken text

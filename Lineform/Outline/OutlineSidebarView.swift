@@ -2376,6 +2376,7 @@ private struct OutlineFileBrowserView: View {
                 usesDarkChrome: usesDarkChrome,
                 toggleCollapsed: { toggle(root.id) },
                 location: store.workspaceLocation(forRootID: root.id),
+                isPrimaryWorkspace: root.id == store.workspaceRoot.id,
                 chooseWorkspaceFolder: store.chooseWorkspaceFolder
             )
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2538,6 +2539,10 @@ private struct OutlineFileRootRow: View {
     var toggleCollapsed: () -> Void
     /// Where a workspace lives ("Dropbox"), drawn after its name in the secondary ink.
     var location: String? = nil
+    /// The first workspace keeps the tray; each Workspace Folder added after it is a plain folder,
+    /// as on the iPhone (owner, 2026-11-28). Neither icon changes when the root opens; only the
+    /// folders inside it open and close.
+    var isPrimaryWorkspace = true
     var chooseWorkspaceFolder: () -> Void
 
     var body: some View {
@@ -2652,7 +2657,7 @@ private struct OutlineFileRootRow: View {
                 .accessibilityHidden(true)
         } else if OutlineFileBrowserStore.isWorkspaceRootID(root.id), root.state != .unavailable {
             // This denotes the selected workspace rather than a folder in its file tree.
-            Image(systemName: "tray.full")
+            Image(systemName: isPrimaryWorkspace ? "tray.full" : "folder")
                 .font(.system(size: 13, weight: .medium))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(OutlineSidebarView.primaryTextColor(usesDarkChrome: usesDarkChrome))

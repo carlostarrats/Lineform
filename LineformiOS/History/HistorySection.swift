@@ -1,8 +1,8 @@
 import LineformCore
 import SwiftUI
 
-/// The word menu's History, like the Mac's History sidebar tab: one line saying what it is, then
-/// the passages that have earlier versions, as grey cards in text order (the passage's text, its
+/// The word menu's History, like the Mac's History sidebar tab: one short line saying what to do,
+/// then the passages that have earlier versions, as grey cards in text order (the passage's text, its
 /// version count, when it last changed). Tapping one closes the menu and enters History mode on
 /// that passage (`PhoneHistoryController.showPassage`). The word is listed only while the document
 /// has history.
@@ -13,12 +13,14 @@ struct HistorySection: View {
 
     @Environment(\.wordMenuPalette) private var palette
 
+    /// Only what to do (owner, 2026-11-28: the longer explanation was more than the page needs).
     static var explanation: String {
-        String(localized: "Earlier versions of passages you changed in this document. Your file only ever holds the current text.")
+        String(localized: "Tap a passage to see its earlier versions.")
     }
 
+    /// With no history the page says only this, in the note's place: no explanation above it.
     static var emptyText: String {
-        String(localized: "No earlier versions yet. When you change a passage with Replace With… or accept an AI suggestion, its earlier versions appear here.")
+        String(localized: "No earlier versions yet.")
     }
 
     /// "3 versions · 2 hr. ago".
@@ -30,14 +32,8 @@ struct HistorySection: View {
 
     var body: some View {
         WordMenuPageScaffold(title: WordMenuItem.history.title) {
-            WordMenuNote(text: Self.explanation)
             let summaries = history?.passageSummaries(text: text) ?? []
-            if summaries.isEmpty {
-                Text(Self.emptyText)
-                    .font(.subheadline)
-                    .foregroundStyle(palette.color(palette.secondary))
-                    .padding(.horizontal, 4)
-            }
+            WordMenuNote(text: summaries.isEmpty ? Self.emptyText : Self.explanation)
             ForEach(summaries) { summary in
                 Button {
                     onShow(summary.id)

@@ -539,9 +539,12 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
     let card: AnyView
     let head: AnyView
 
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(height, AnimatablePair(separation, wobble)) }
-        set { height = newValue.first; separation = newValue.second.first; wobble = newValue.second.second }
+    /// The wobble is NOT part of this: it animates in its own views (`EdgeBendView`). Sharing one
+    /// animatable value, the wobble's spring also drove the height, so the card trailed the finger
+    /// and felt sticky (owner, 2026-11-28).
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(height, separation) }
+        set { height = newValue.first; separation = newValue.second }
     }
 
     func body(content: Content) -> some View {
@@ -589,12 +592,10 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
                                       pageRadius: bottomRadius, cardRadius: cardRadius)
                                 .mask { OutsidePage(screen: screenRect, page: pageShape).fill(style: FillStyle(eoFill: true)) }
                         }
-                        if abs(wobble) > 0.005 {
-                            // Below the page: a lens of page colour (sag) or of seam (give).
-                            PageEdgeBend(pageRect: pageRect, cornerRadius: bottomRadius,
-                                         amount: -wobble * AISplitMetrics.wobbleReach * AISplitMetrics.pageWobbleShare)
-                                .fill(wobble < 0 ? pageColor : seamColor)
-                        }
+                        // Below the page: a lens of page colour (sag) or of seam (give).
+                        EdgeBendView(edge: .pageBottom(pageRect), cornerRadius: bottomRadius,
+                                     amount: -wobble * AISplitMetrics.wobbleReach * AISplitMetrics.pageWobbleShare,
+                                     outward: pageColor, inward: seamColor)
                     }
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -630,10 +631,10 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
             .overlay {
                 // Over the card (a dip must cut into it): a lens of card colour (bulge) or of
                 // seam (dip) at its top edge.
-                if active && abs(wobble) > 0.005 {
-                    CardEdgeBend(cardRect: CGRect(x: inset, y: cardTop, width: w - 2 * inset, height: cardHeight),
-                                 cornerRadius: cardRadius, amount: wobble * AISplitMetrics.wobbleReach)
-                        .fill(wobble > 0 ? cardColor : seamColor)
+                if active {
+                    EdgeBendView(edge: .cardTop(CGRect(x: inset, y: cardTop, width: w - 2 * inset, height: cardHeight)),
+                                 cornerRadius: cardRadius, amount: wobble * AISplitMetrics.wobbleReach,
+                                 outward: cardColor, inward: seamColor)
                         .ignoresSafeArea()
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -642,40 +643,47 @@ private struct AISplitLayout: ViewModifier, @preconcurrency Animatable {
     }
 }
 
-/// The card's top edge bent by `amount` points (positive bulges up out of the card, negative dips
-/// into it), between its corners: drawn as the lens between the straight edge and the curve.
-private struct CardEdgeBend: Shape {
-    var cardRect: CGRect
-    var cornerRadius: CGFloat
+/// One edge bent by `amount` points between its corners, drawn as the lens between the straight
+/// edge and the curve. Positive bends outward (the card's top up into the seam, the page's bottom
+/// down into it), filled with the edge's own colour; negative gives way inward, filled with the
+/// seam. Animatable on its own, so the wobble's spring never touches the card's height, and it
+/// stays in place at rest (nothing drawn at 0) so the spring back past flat shows.
+private struct EdgeBendView: View, @preconcurrency Animatable {
+    enum Edge { case cardTop(CGRect), pageBottom(CGRect) }
+    let edge: Edge
+    let cornerRadius: CGFloat
     var amount: CGFloat
+    let outward: Color
+    let inward: Color
 
-    func path(in _: CGRect) -> Path {
-        let top = cardRect.minY
-        let left = cardRect.minX + cornerRadius * 0.6
-        let right = cardRect.maxX - cornerRadius * 0.6
-        var path = Path()
-        path.move(to: CGPoint(x: left, y: top))
-        // A quadratic's peak is half its control's offset.
-        path.addQuadCurve(to: CGPoint(x: right, y: top), control: CGPoint(x: cardRect.midX, y: top - amount * 2))
-        path.closeSubpath()
-        return path
+    var animatableData: CGFloat {
+        get { amount }
+        set { amount = newValue }
+    }
+
+    var body: some View {
+        if abs(amount) > 0.15 {
+            EdgeBendShape(edge: edge, cornerRadius: cornerRadius, amount: amount)
+                .fill(amount > 0 ? outward : inward)
+        }
     }
 }
 
-/// The page's bottom edge bent by `amount` points (positive sags down into the seam, negative
-/// gives way up into the page), between its corners: the lens between the edge and the curve.
-private struct PageEdgeBend: Shape {
-    var pageRect: CGRect
-    var cornerRadius: CGFloat
-    var amount: CGFloat
+private struct EdgeBendShape: Shape {
+    let edge: EdgeBendView.Edge
+    let cornerRadius: CGFloat
+    let amount: CGFloat
 
     func path(in _: CGRect) -> Path {
-        let bottom = pageRect.maxY
-        let left = pageRect.minX + cornerRadius * 0.6
-        let right = pageRect.maxX - cornerRadius * 0.6
+        let rect: CGRect, y: CGFloat, control: CGFloat
+        switch edge {
+        case .cardTop(let r): rect = r; y = r.minY; control = y - amount * 2
+        case .pageBottom(let r): rect = r; y = r.maxY; control = y + amount * 2
+        }
         var path = Path()
-        path.move(to: CGPoint(x: left, y: bottom))
-        path.addQuadCurve(to: CGPoint(x: right, y: bottom), control: CGPoint(x: pageRect.midX, y: bottom + amount * 2))
+        path.move(to: CGPoint(x: rect.minX + cornerRadius * 0.6, y: y))
+        // A quadratic's peak is half its control's offset.
+        path.addQuadCurve(to: CGPoint(x: rect.maxX - cornerRadius * 0.6, y: y), control: CGPoint(x: rect.midX, y: control))
         path.closeSubpath()
         return path
     }

@@ -283,3 +283,10 @@ file. Fixed and checked in the simulator:
   the page sags while the card's top dips; push up and the card bulges while the page gives way.
   The card's bend is drawn over the card (a dip under it was hidden). Low-damped spring back on
   release; none under Reduce Motion.
+
+## Evening review 3 (2026-11-28)
+
+- **History page:** with no history it says only "No earlier versions yet."; with history the one grey line is "Tap a passage to see its earlier versions." (the "your file only ever holds the current text" sentence is gone).
+- **One place for the first line of content on every menu page.** A grey note or group label sits where Markdown Basics' first label sits; a page that starts with rows (Settings, About, Outline with headings) puts its first row where Basics' first card sits (`WordMenuMetrics.titleBottom` plus a hidden label's room, so it holds at every text size). Outline's empty text is a left-aligned grey note in that place; Export & Print's "File name" label sits there too.
+- **AI split drag no longer sticks:** the edge wobble and the card height shared one animated value, so the wobble's spring dragged the height behind the finger. The wobble now animates in its own views (`EdgeBendView`).
+- **Files root icons never change when a root opens** (owner). Only folders inside a root open and close (the Mac's tree already does; on iPhone a folder opens as its own page). On the Mac, the first workspace keeps the tray icon and each Workspace Folder added after it is a plain folder, matching the iPhone. iCloud and On My iPhone keep their icons on both apps.

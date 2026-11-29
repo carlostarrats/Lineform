@@ -223,8 +223,9 @@ enum WordMenuMetrics {
     static let minimumTarget: CGFloat = 44
     /// The round bottom-right button (⋯, ✕, ←).
     static let cornerButtonDiameter: CGFloat = 48
-    /// The extra room between a title and rows that follow it directly.
-    static let titleToRowsExtra: CGFloat = 12
+    /// Below a page's title. With `rowSpacing` it puts a page's first group label (or grey note)
+    /// in the same place on every page; a page that starts with rows leaves a label's room on top.
+    static let titleBottom: CGFloat = 14
     /// Room below a page's last row for the corner button.
     static let bottomClearance: CGFloat = 110
 }
@@ -257,7 +258,15 @@ struct WordMenuPageScaffold<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, WordMenuMetrics.titleInset - WordMenuMetrics.pageInset)
                     .padding(.top, WordMenuMetrics.headerTop)
-                    .padding(.bottom, startsWithRows ? 8 + WordMenuMetrics.titleToRowsExtra : 8)
+                    .padding(.bottom, WordMenuMetrics.titleBottom)
+                if startsWithRows {
+                    // Room for a group label, so the first row lands exactly where Markdown
+                    // Basics' first card does, at every text size (owner, 2026-11-28: one place
+                    // for every page's first line of content).
+                    WordMenuGroupLabel(title: " ", isTight: true)
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
                 content()
             }
             .padding(.horizontal, WordMenuMetrics.pageInset)

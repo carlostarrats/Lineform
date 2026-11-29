@@ -359,42 +359,82 @@
         }
       }
     },
-    "No earlier versions yet. When you change a passage with Replace With… or accept an AI suggestion, its earlier versions appear here." : {
+    "No earlier versions yet." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Noch keine früheren Versionen. Wenn du eine Passage mit „Ersetzen durch …“ änderst oder einen KI-Vorschlag annimmst, erscheinen ihre früheren Versionen hier."
+            "value" : "Noch keine früheren Versionen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No earlier versions yet. When you change a passage with Replace With… or accept an AI suggestion, its earlier versions appear here."
+            "value" : "No earlier versions yet."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aún no hay versiones anteriores. Cuando cambies un pasaje con Reemplazar por… o aceptes una sugerencia de la IA, sus versiones anteriores aparecerán aquí."
+            "value" : "Aún no hay versiones anteriores."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune version antérieure pour l’instant. Quand vous modifiez un passage avec Remplacer par… ou acceptez une suggestion de l’IA, ses versions antérieures apparaissent ici."
+            "value" : "Aucune version antérieure pour l’instant."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以前のバージョンはまだありません。「置き換え…」で文章を変更するか、AIの提案を受け入れると、以前のバージョンがここに表示されます。"
+            "value" : "以前のバージョンはまだありません。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "还没有早期版本。用“替换为…”更改段落或接受 AI 建议后，它的早期版本会显示在这里。"
+            "value" : "还没有早期版本。"
+          }
+        }
+      }
+    },
+    "Tap a passage to see its earlier versions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Passage, um ihre früheren Versionen zu sehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a passage to see its earlier versions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca un pasaje para ver sus versiones anteriores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un passage pour voir ses versions antérieures."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文章をタップすると、以前のバージョンが表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点段落即可查看它的早期版本。"
           }
         }
       }
@@ -7488,40 +7528,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "创建"
-          }
-        }
-      }
-    },
-    "Earlier versions of passages you changed in this document. Your file only ever holds the current text." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frühere Versionen von Passagen, die du in diesem Dokument geändert hast. Deine Datei enthält immer nur den aktuellen Text."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versiones anteriores de los pasajes que has cambiado en este documento. Tu archivo solo contiene el texto actual."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versions précédentes des passages que vous avez modifiés dans ce document. Votre fichier ne contient que le texte actuel."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この書類で変更した箇所の以前のバージョンです。ファイルには常に現在のテキストだけが保存されます。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你在此文稿中更改过的段落的早期版本。你的文件只保存当前文本。"
           }
         }
       }
