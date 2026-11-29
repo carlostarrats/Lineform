@@ -343,9 +343,8 @@ struct WordMenu: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    statusLine
+                    header
                         .padding(.top, WordMenuMetrics.headerTop)
-                    convertToMarkdownButton
                     Spacer(minLength: 24)
                     words
                         .padding(.bottom, WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 24)
@@ -360,6 +359,42 @@ struct WordMenu: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .onAppear { WordMenuTiming.wordListAppeared() }
+    }
+
+    /// The status line and the Convert pill, in a block whose height never changes (owner,
+    /// 2026-11-28: "Everything files and below should not move"). A hidden template — three status
+    /// lines and the pill — sets the height, so "Untitled" alone, the save state arriving, the
+    /// counts arriving and the pill coming or going all happen inside the same space.
+    private var header: some View {
+        let secondary = palette.color(palette.secondary)
+        let template = VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: Self.fileName(for: document.url))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                Text(verbatim: "Saved")
+                Text(verbatim: "0 words")
+            }
+            .font(.subheadline)
+            .padding(.trailing, MenuSlideOverMotion.strip)
+            Button {} label: {
+                Text(verbatim: NotesToMarkdown.title).font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .padding(.top, 12)
+        }
+        return template
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    statusLine
+                    convertToMarkdownButton
+                }
+                .foregroundStyle(secondary)
+            }
     }
 
     /// The status line. The counts walk the whole text (about 70 ms for 1 MB in the simulator,

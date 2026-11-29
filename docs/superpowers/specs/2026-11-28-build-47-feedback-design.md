@@ -334,3 +334,19 @@ unchanged, byte for byte. Used by `HistoryPalette.opaqueFill`, `HighlighterSelec
 `ChangeMarkPalette.orangeFill` (still capped at AA), `PhoneInk.flatten`, the iPhone find highlights
 and reading ruler, and the Mac's find highlights and reading ruler (Mac parity). Checked in the
 simulator on Black: History mode, selection, the format row, the AI split and review.
+
+## Word menu header never moves the list (build 50)
+
+Owner, TestFlight build 49: on a brand-new note, ⋯ showed "Untitled", then the save state and
+counts arrived and pushed Files and everything below down. "Everything files and below should not
+move."
+
+The status block (name, save state, counts) and the Convert to Markdown pill now sit in one
+block of fixed height. A hidden template (three status lines and the pill) sets the height, and
+the visible lines are drawn on top of it. "Untitled" alone, the save state, the counts and the
+pill coming or going all change inside that space.
+
+Verified on video, frame by frame: the Files row's top is at the same y in every menu-open frame.
+States covered: a saved note, a new empty note ("Untitled"), a note right after typing with the
+keyboard up (Saved, counts and pill), and after Convert (pill gone). Each was opened 3 or more
+times.
