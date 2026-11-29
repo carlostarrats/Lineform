@@ -36,6 +36,12 @@ extension NSAttributedString.Key {
     /// span's LENGTH bounds the sub-line offset the reader adds, so a position inside a multi-line
     /// block can never overshoot past the block (which would mis-restore and mis-bold the outline).
     public static let sourceSpan = NSAttributedString.Key("lineform.sourceSpan")
+
+    /// Attached to a rendered link's text (`[text](url)`, `<url>`, or a bare `https://…`/`www.…`
+    /// URL); value is the `URL` a tap or click opens. Only web and mail links carry it
+    /// (`MarkdownPreviewRenderer.openableURL`). A custom key, not `.link`, so the text view never
+    /// restyles the run or opens it on its own — Read opens it only on a tap the app handles.
+    public static let lineformLinkURL = NSAttributedString.Key("lineform.linkURL")
 }
 
 @MainActor
@@ -1351,7 +1357,15 @@ public struct MarkdownPreviewRenderer {
             earliest: &earliest
         )
         consider(
-            inlineToken(regex: MarkdownInlineSyntax.link, kind: .link, in: line, nsLine: nsLine, from: location),
+            linkToken(in: line, nsLine: nsLine, from: location),
+            earliest: &earliest
+        )
+        consider(
+            autolinkToken(in: line, nsLine: nsLine, from: location),
+            earliest: &earliest
+        )
+        consider(
+            bareURLToken(in: line, nsLine: nsLine, from: location),
             earliest: &earliest
         )
 
@@ -1375,6 +1389,61 @@ public struct MarkdownPreviewRenderer {
         }
 
         return InlineToken(kind: kind, text: nsLine.substring(with: match.range(at: 1)), range: match.range)
+    }
+
+    /// `[text](url)`: the text, carrying the destination when it is a web or mail link.
+    private func linkToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = MarkdownInlineSyntax.link.firstMatch(in: line, range: searchRange) else { return nil }
+        let destination = nsLine.substring(with: match.range(at: 2))
+        return InlineToken(
+            kind: .link,
+            text: nsLine.substring(with: match.range(at: 1)),
+            range: match.range,
+            url: Self.openableURL(destination)
+        )
+    }
+
+    /// A CommonMark autolink `<https://…>`: drawn as the URL without its angle brackets.
+    private func autolinkToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = Self.autolink.firstMatch(in: line, range: searchRange) else { return nil }
+        let address = nsLine.substring(with: match.range(at: 1))
+        guard let url = Self.openableURL(address) else { return nil }
+        return InlineToken(kind: .link, text: address, range: match.range, url: url)
+    }
+
+    /// A GFM bare URL (`https://…` or `www.…`), drawn as written. Never starts inside a word.
+    private func bareURLToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = Self.bareURL.firstMatch(in: line, range: searchRange) else { return nil }
+        let address = nsLine.substring(with: match.range)
+        guard let url = Self.openableURL(address) else { return nil }
+        return InlineToken(kind: .link, text: address, range: match.range, url: url)
+    }
+
+    private static let autolink = try! NSRegularExpression(pattern: #"(?<!\\)<((?:https?://|mailto:)[^<>\s]+)>"#)
+    /// `MarkdownStructureMap`'s bare-URL rule, not starting inside a word or right after `(`/`<`.
+    private static let bareURL = try! NSRegularExpression(
+        pattern: #"(?<![\w/(<@.])(?:https?://|www\.)[^\s<]*[^\s<?!.,:*_~)\]'"]"#,
+        options: [.caseInsensitive]
+    )
+
+    /// The URL a tap may open for a link destination as written: `http`, `https` and `mailto`
+    /// only (a `www.` address gets `https://`); anything else (a relative path, a file, a script
+    /// scheme) opens nothing.
+    nonisolated public static func openableURL(_ destination: String) -> URL? {
+        var address = destination.trimmingCharacters(in: .whitespaces)
+        // A title after the destination (`url "Title"`) is not part of it.
+        if let space = address.firstIndex(of: " ") { address = String(address[..<space]) }
+        if address.hasPrefix("<"), address.hasSuffix(">") { address = String(address.dropFirst().dropLast()) }
+        if address.lowercased().hasPrefix("www.") { address = "https://" + address }
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased() else { return nil }
+        switch scheme {
+        case "http", "https": return url.host?.isEmpty == false ? url : nil
+        case "mailto": return address.count > 7 ? url : nil
+        default: return nil
+        }
     }
 
     /// An `![alt](url)` image rendered as a quiet, file-free, network-free placeholder: a small
@@ -1580,6 +1649,7 @@ private struct InlineToken {
     var kind: Kind
     var text: String
     var range: NSRange
+    var url: URL? = nil
 
     func attributes(_ base: [NSAttributedString.Key: Any], _ profile: ReadingProfile) -> [NSAttributedString.Key: Any] {
         var attributes = base
@@ -1602,6 +1672,7 @@ private struct InlineToken {
             attributes[.foregroundColor] = PlatformColor.lineformLink
         case .link:
             attributes[.foregroundColor] = PlatformColor.lineformLink
+            if let url { attributes[.lineformLinkURL] = url }
         }
         return attributes
     }

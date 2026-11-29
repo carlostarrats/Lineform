@@ -933,7 +933,8 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === state.checkboxTap {
-            return checkboxSourceRange(at: gestureRecognizer.location(in: self)) != nil
+            let point = gestureRecognizer.location(in: self)
+            return checkboxSourceRange(at: point) != nil || linkURL(at: point) != nil
         }
         if gestureRecognizer === state.lineFocusTap {
             return lineFocusTapApplies(at: gestureRecognizer.location(in: self))
@@ -942,7 +943,22 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
     }
 
     @objc private func handleCheckboxTap(_ recognizer: UITapGestureRecognizer) {
-        activateCheckbox(at: recognizer.location(in: self))
+        let point = recognizer.location(in: self)
+        if activateCheckbox(at: point) { return }
+        if let url = linkURL(at: point) { UIApplication.shared.open(url) }
+    }
+
+    /// The web or mail address of the link whose text `point` (view coordinates) lands on, or nil.
+    /// The tap must fall inside the tapped glyph's rect, so empty space after a link opens nothing.
+    func linkURL(at point: CGPoint) -> URL? {
+        guard textStorage.length > 0 else { return nil }
+        let containerPoint = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
+        let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
+        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
+        guard glyphRect.insetBy(dx: -4, dy: -6).contains(containerPoint) else { return nil }
+        let characterIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
+        guard characterIndex < textStorage.length else { return nil }
+        return textStorage.attribute(.lineformLinkURL, at: characterIndex, effectiveRange: nil) as? URL
     }
 
     @objc private func handleLineFocusTap(_ recognizer: UITapGestureRecognizer) {

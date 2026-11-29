@@ -151,7 +151,7 @@ extension LineformReadView {
         let containerPoint = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
         let glyph = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
         let character = layoutManager.characterIndexForGlyph(at: glyph)
-        if character < textStorage.length, textStorage.attribute(.link, at: character, effectiveRange: nil) != nil { return false }
+        if character < textStorage.length, textStorage.attribute(.link, at: character, effectiveRange: nil) != nil || textStorage.attribute(.lineformLinkURL, at: character, effectiveRange: nil) != nil { return false }
         return true
     }
 

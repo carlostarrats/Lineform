@@ -782,7 +782,9 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertEqual(controller.keyboard.pageOverlap, 0)
         XCTAssertTrue(editor.becomeFirstResponder())
         controller.editorFocusDidChange()
-        try await spin { controller.keyboard.pageOverlap == 300 }
+        // The page makes room again: at least the keyboard's frame, or the format row's measured
+        // top when the row sits higher (the simulator's own keyboard carries it here).
+        try await spin { controller.keyboard.pageOverlap >= 300 && controller.keyboard.pageOverlap == controller.keyboard.overlap }
         field.removeFromSuperview()
     }
 

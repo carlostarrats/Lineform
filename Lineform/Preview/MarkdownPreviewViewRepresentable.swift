@@ -971,6 +971,10 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             onCheckboxToggle(range)
             return
         }
+        if event.clickCount == 1, let url = linkURL(at: point) {
+            NSWorkspace.shared.open(url)
+            return
+        }
         super.mouseDown(with: event)
         // A click, not a drag that selected: Line focus moves that line into the band.
         if selectedRange().length == 0 { moveClickedLineIntoFocus(at: point) }
@@ -994,6 +998,35 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             return nil
         }
         return value.rangeValue
+    }
+
+    /// The web or mail address of the link whose text `point` lands on, or nil (inside the
+    /// glyph's rect only, like a checkbox).
+    private func linkURL(at point: NSPoint) -> URL? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
+        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
+        guard glyphRect.contains(containerPoint) else { return nil }
+        let charIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
+        guard charIndex < textStorage.length else { return nil }
+        return textStorage.attribute(.lineformLinkURL, at: charIndex, effectiveRange: nil) as? URL
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
+        let visibleGlyphs = layoutManager.glyphRange(forBoundingRect: visibleRect, in: textContainer)
+        let visibleCharacters = layoutManager.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
+        textStorage.enumerateAttribute(.lineformLinkURL, in: visibleCharacters) { value, range, _ in
+            guard value != nil else { return }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer
+            ) { rect, _ in
+                self.addCursorRect(rect.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y), cursor: .pointingHand)
+            }
+        }
     }
 
     // MARK: - Rotors

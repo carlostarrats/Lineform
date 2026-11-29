@@ -31,6 +31,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
 
     /// Files where no literal is ever drawn.
     private static let exemptFiles: [String: String] = [
+        "NotesToMarkdown.swift":
+            "Convert to Markdown's heading keywords (\"things to know\", \"to do\"…) are matched against the writer's own English text, never shown; its two UI strings use String(localized:).",
         "SystemMenuItemTitles.swift":
             "Generated table OF Apple's translations, keyed by English; regenerate with packaging/extract-system-menu-titles.py. Lineform never draws these.",
         "MainMenuIconDecorator.swift":

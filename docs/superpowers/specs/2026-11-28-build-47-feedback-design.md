@@ -186,6 +186,30 @@ The owner's second pass over the same build. Decided items, with Claude's small 
   become `1. `; `[ ]` / `[x]` become task boxes; each plain line becomes its own paragraph. One
   undo step on both apps. The Mac offers it up to 100,000 UTF-16 units (the check runs as the
   text changes).
+- **It reads the note's context** (owner, 2026-11-28, later the same day): a heading's words say
+  what its lines are (`NotesToMarkdown.sectionKind`). To do, tasks, shopping, groceries, packing,
+  errands, chores, reminders → every line below gets a checkbox (`- [ ]`). Things to know, tips,
+  ideas, notes, key points, facts, links, ingredients → bullets. Top 10 / best 5 / "5 things",
+  steps, instructions, directions, how to → numbered 1, 2, 3. Code, snippet, script, command, or a
+  language name → one fenced block, but only when the lines hold code (so "Code review" over prose
+  stays prose). Quotes → blockquotes. Math, equations, formulas, physics → display math. A plain
+  `Label:` over two or more short lines also makes bullets. A heading without a colon counts when
+  it names one of these, has six words or fewer, and does not read as a sentence ("I need to do…").
+  The section ends at the first blank line after its lines.
+- **Anywhere in a note:** a clearly-code line (`$ npm install`, `def f():`, `function f() {`,
+  `import Foundation`, an HTML tag, a SQL statement…) starts a fenced block that runs while the
+  lines still read as code, with the language guessed (`CodeGuess`; prose such as "let me know" or
+  "go to the store" never counts). A whole line in quotation marks becomes `> …`, and a `— Name` /
+  `- Name` after it stays with the quote as its attribution. An equation line (`E = mc²`,
+  `a² + b² = c²`) becomes `$$…$$` with ×, ÷, √, π, ², ≤ written as LaTeX (`MathGuess`). Tables
+  are not made (owner: nobody writes them in notes).
+- **Links are clickable** (owner: "If you have a link, it should be clickable"): in Read and
+  Preview on both apps, `[text](url)`, `<url>`, and bare `https://…` / `www.…` addresses carry
+  the address (`.lineformLinkURL`, a custom key so the text view never restyles or opens it on its
+  own) and open in the browser on a tap (iPhone) or click (Mac, with a pointing-hand cursor). Only
+  `http`, `https` and `mailto` open (`MarkdownPreviewRenderer.openableURL`); a relative path or a
+  script scheme opens nothing. Write mode is unchanged: a tap there places the caret. Converted
+  notes keep links exactly as written.
 
 ### Verified
 - iPhone (simulator, light and dark): name cap, menu name, "…" hidden in find and back after
@@ -194,7 +218,14 @@ The owner's second pass over the same build. Decided items, with Claude's small 
   keyboard, Convert to Markdown pill, Black seam, sheet pull-up in Black, Quiet and light (Listening, white).
 - Mac: Format ▸ Convert to Markdown is listed (new build).
 
+- iPhone: a mixed note (to do, things to know, a link, top 3, a quoted line with its author, an
+  equation, a shell command) converted with the keyboard up; Read showed checkboxes (one toggled),
+  bullets, the blue link (tapped: Safari opened lineform.app), 1–3, the quote, rendered math and
+  the code block with its copy button.
+
 ### Not verified live
+- Mac: clicking a link in Read. The background driver can only move the caret, not send a real
+  click; the link draws in link colour, and the click path is the checkbox click's.
 - Mac: choosing Convert to Markdown. Like View ▸ Present it follows the key window, and a Debug
   app driven in the background has none, so it shows greyed out there. The rule is unit-tested
   (`NotesToMarkdownTests`).
