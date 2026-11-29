@@ -23,6 +23,8 @@ struct StylingPresetCard: View {
     @ScaledMetric(relativeTo: .caption) private var scaledTitleSize = StylingPresetCard.titleFontSize
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     static let selectedStrokeWidth: CGFloat = 2
+    /// A drawn line sits on its clear system-font line's baseline.
+    static let baseline = Alignment(horizontal: .center, vertical: .lastTextBaseline)
     static let unselectedStrokeWidth: CGFloat = 1
 
     private var theme: Theme { Theme.theme(for: preset.profile) }
@@ -34,20 +36,40 @@ struct StylingPresetCard: View {
         let ink = Color(uiColor: theme.textColor)
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         Button(action: apply) {
+            // Every card's "Aa" and title sit on the same lines (owner, 2026-11-29: Dyslexia's sat
+            // lower than Low Vision's and Listening's). Each line is laid out in the system font,
+            // drawn clear, and the preset's own face is drawn over it on the same baseline, so a
+            // face with tall line metrics (OpenDyslexic) can't move anything.
             VStack(spacing: 2) {
                 Text(verbatim: "Aa")
-                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * scale))
-                    .foregroundStyle(ink)
+                    .font(.system(size: scaledSpecimenSize))
                     .lineLimit(1)
+                    .foregroundStyle(.clear)
+                    .overlay(alignment: Self.baseline) {
+                        Text(verbatim: "Aa")
+                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * scale))
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 Text(preset.title)
-                    .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * scale))
-                    .foregroundStyle(ink)
-                    // One line, as on the Mac; at the accessibility sizes the title wraps instead
-                    // of shrinking or truncating.
+                    .font(.system(size: scaledTitleSize))
+                    .foregroundStyle(.clear)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: Self.baseline) {
+                        Text(preset.title)
+                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * scale))
+                            .foregroundStyle(ink)
+                            // One line, as on the Mac; at the accessibility sizes the title wraps
+                            // instead of shrinking or truncating.
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.8)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
             }
             .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 6 : 0)
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
