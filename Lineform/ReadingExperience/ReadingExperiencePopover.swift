@@ -463,25 +463,58 @@ struct ReadingPresetCard: View {
         Theme.theme(for: preset.profile)
     }
 
-    /// OpenDyslexic draws big: its "Aa" and title are scaled to match the other cards optically,
-    /// the same scale its body text draws at (`FontOption.drawnSizeScale`).
-    private var scale: CGFloat {
-        FontOption.drawnSizeScale(for: preset.profile.fontID)
-    }
+    /// OpenDyslexic draws big and wide: its "Aa" and title are scaled to match the other cards
+    /// optically (measured on screen against Low Vision and Listening; the body text's 0.86 left
+    /// them visibly bigger). The iPhone card uses the same scales (`StylingPresetCard`).
+    private var isDyslexic: Bool { preset.profile.fontID == .openDyslexic }
+    private var specimenScale: CGFloat { isDyslexic ? 0.8 : 1 }
+    private var titleScale: CGFloat { isDyslexic ? 0.8 : 1 }
+    /// OpenDyslexic's own wide spacing reads looser at the title's small size than at the "Aa"'s,
+    /// so the title is tightened more (owner, 2026-11-29: spacing relative to the smaller text).
+    /// Fractions of the drawn size; the other faces are untouched. Same values on the Mac and iPhone.
+    private var specimenTracking: CGFloat { isDyslexic ? -0.08 : 0 }
+    private var titleTracking: CGFloat { isDyslexic ? -0.12 : 0 }
+    /// A drawn line sits on its clear system-font line's baseline.
+    private static let baseline = Alignment(horizontal: .center, vertical: .lastTextBaseline)
 
     var body: some View {
+        let ink = Color(nsColor: theme.textColor)
+        let specimenSize = ReadingExperienceInspector.presetSpecimenFontSize
         Button(action: apply) {
+            // Every card's "Aa" and title sit on the same lines: each line is laid out in the
+            // system font, drawn clear, and the preset's own face is drawn over it on the same
+            // baseline, so a face with tall line metrics (OpenDyslexic) can't move anything
+            // (owner, 2026-11-29: Dyslexia sat lower and drew bigger than the others).
             VStack(spacing: 2) {
-                Text("Aa")
-                    .font(previewFont(size: ReadingExperienceInspector.presetSpecimenFontSize * scale))
-                    .foregroundStyle(Color(nsColor: theme.textColor))
+                Text(verbatim: "Aa")
+                    .font(.system(size: specimenSize))
                     .lineLimit(1)
+                    .foregroundStyle(.clear)
+                    .overlay(alignment: Self.baseline) {
+                        Text(verbatim: "Aa")
+                            .font(previewFont(size: specimenSize * specimenScale))
+                            .tracking(specimenSize * specimenScale * specimenTracking)
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
 
                 Text(preset.title)
-                    .font(previewFont(size: 12 * scale))
-                    .foregroundStyle(Color(nsColor: theme.textColor))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.clear)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: Self.baseline) {
+                        Text(preset.title)
+                            .font(previewFont(size: 12 * titleScale))
+                            .tracking(12 * titleScale * titleTracking)
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            // Its own line height, as on iPhone: squeezed into the clear line's
+                            // height, OpenDyslexic's tall line shrank the title.
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
             }
             .opacity(ReadingExperienceInspector.unselectedPresetContentOpacity)
             .frame(maxWidth: .infinity, minHeight: 82)

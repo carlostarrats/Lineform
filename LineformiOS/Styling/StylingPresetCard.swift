@@ -33,8 +33,13 @@ struct StylingPresetCard: View {
     /// 28 % wider and 10 % taller than Low Vision's and Listening's on screen (owner, build 52:
     /// "the Aa is bigger than the other Aas", the title "too big").
     private var isDyslexic: Bool { preset.profile.fontID == .openDyslexic }
-    private var specimenScale: CGFloat { isDyslexic ? 0.75 : 1 }
-    private var titleScale: CGFloat { isDyslexic ? 0.72 : 1 }
+    private var specimenScale: CGFloat { isDyslexic ? 0.8 : 1 }
+    private var titleScale: CGFloat { isDyslexic ? 0.8 : 1 }
+    /// OpenDyslexic's own wide spacing reads looser at the title's small size than at the "Aa"'s,
+    /// so the title is tightened more (owner, 2026-11-29: spacing relative to the smaller text).
+    /// Fractions of the drawn size; the other faces are untouched. Same values on the Mac and iPhone.
+    private var specimenTracking: CGFloat { isDyslexic ? -0.08 : 0 }
+    private var titleTracking: CGFloat { isDyslexic ? -0.12 : 0 }
 
     var body: some View {
         let ink = Color(uiColor: theme.textColor)
@@ -52,6 +57,7 @@ struct StylingPresetCard: View {
                     .overlay(alignment: Self.baseline) {
                         Text(verbatim: "Aa")
                             .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * specimenScale))
+                            .tracking(scaledSpecimenSize * specimenScale * specimenTracking)
                             .foregroundStyle(ink)
                             .lineLimit(1)
                             .fixedSize()
@@ -66,6 +72,7 @@ struct StylingPresetCard: View {
                     .overlay(alignment: Self.baseline) {
                         Text(preset.title)
                             .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * titleScale))
+                            .tracking(scaledTitleSize * titleScale * titleTracking)
                             .foregroundStyle(ink)
                             // One line, as on the Mac; at the accessibility sizes the title wraps
                             // instead of shrinking or truncating.

@@ -263,7 +263,7 @@ struct AIConversationMetrics {
     #if os(macOS)
     static let current = AIConversationMetrics(
         bodySize: 13, noteSize: 11.5, noteWidth: 240, startSpacing: 14, sidePadding: 14, quickSize: 13,
-        quickPadding: 9, pillSize: 12, pillPadding: 6, inputSize: 13, inputMinHeight: 62, inputMaxHeight: 180,
+        quickPadding: 9, pillSize: 12, pillPadding: 6, inputSize: 13, inputMinHeight: 36, inputMaxHeight: 180,
         inputInset: 10, inputBottom: 10, sendSide: 28, chipSize: 12.5, chipPaddingV: 6, chipPaddingH: 12,
         applyHeight: 30, applyFullWidth: false, closeSide: 24, versionButtonSide: 18, cardInset: 10, minimumTarget: 0)
     #else
@@ -745,20 +745,21 @@ private struct AIInputBox: View {
     var body: some View {
         let metrics = AIConversationMetrics.current
         let canSend = conversation.canSend
+        #if os(macOS)
+        // One line with the button beside it, centred; as the text wraps the box grows upward and
+        // the button stays bottom right. The text never runs under the button (owner, 2026-11-29:
+        // "like Codex", one clean line, expands up when there is more).
+        HStack(alignment: .bottom, spacing: 0) {
+            promptText(minHeight: minHeight ?? metrics.inputMinHeight)
+            sendButton(canSend: canSend, side: metrics.sendSide)
+                .padding((metrics.inputMinHeight - metrics.sendSide) / 2)
+        }
+        .modifier(AIGlassSurface(cornerRadius: metrics.inputMinHeight / 2, fill: style.page, line: style.line,
+                                 shadow: .black.opacity(style.isDark ? 0.25 : 0.06), shadowRadius: 6, shadowY: 2))
+        .accessibilityActions { wordActions }
+        #else
         ZStack(alignment: .bottomTrailing) {
-            AIPromptTextView(conversation: conversation, style: style, height: $height)
-                .frame(height: min(max(height, minHeight ?? metrics.inputMinHeight), metrics.inputMaxHeight))
-                .overlay(alignment: .topLeading) {
-                    if conversation.draft.isEmpty {
-                        Text(AIConversationPresentation.placeholder)
-                            .font(.system(size: metrics.inputSize))
-                            .foregroundStyle(style.secondaryInk)
-                            .padding(.top, AIPromptTextMetrics.inset.height)
-                            .padding(.leading, AIPromptTextMetrics.inset.width + AIPromptTextMetrics.placeholderNudge)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+            promptText(minHeight: minHeight ?? metrics.inputMinHeight)
             sendButton(canSend: canSend, side: metrics.sendSide)
                 // Drawn 7 pt in from the corner, tapped at least at the platform's minimum.
                 .padding(7 - max(0, metrics.minimumTarget - metrics.sendSide) / 2)
@@ -766,11 +767,32 @@ private struct AIInputBox: View {
         // Round, a capsule at its single line (owner, 2026-11-28: "more round, not a squircle").
         .modifier(AIGlassSurface(cornerRadius: min((minHeight ?? metrics.inputMinHeight) / 2, 22), fill: style.page, line: style.line,
                                  shadow: .black.opacity(style.isDark ? 0.25 : 0.06), shadowRadius: 6, shadowY: 2))
-        .accessibilityActions {
-            ForEach(Array(uniqueMatches.enumerated()), id: \.offset) { _, match in
-                if let word = conversation.word(for: match) {
-                    Button(conversation.question(for: match) ?? word.question) { conversation.openWord(match) }
+        .accessibilityActions { wordActions }
+        #endif
+    }
+
+    private func promptText(minHeight: CGFloat) -> some View {
+        let metrics = AIConversationMetrics.current
+        return AIPromptTextView(conversation: conversation, style: style, height: $height)
+            .frame(height: min(max(height, minHeight), metrics.inputMaxHeight))
+            .overlay(alignment: .topLeading) {
+                if conversation.draft.isEmpty {
+                    Text(AIConversationPresentation.placeholder)
+                        .font(.system(size: metrics.inputSize))
+                        .foregroundStyle(style.secondaryInk)
+                        .padding(.top, AIPromptTextMetrics.inset.height)
+                        .padding(.leading, AIPromptTextMetrics.inset.width + AIPromptTextMetrics.placeholderNudge)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
+            }
+    }
+
+    @ViewBuilder
+    private var wordActions: some View {
+        ForEach(Array(uniqueMatches.enumerated()), id: \.offset) { _, match in
+            if let word = conversation.word(for: match) {
+                Button(conversation.question(for: match) ?? word.question) { conversation.openWord(match) }
             }
         }
     }
@@ -1001,13 +1023,15 @@ private struct AIFlowLayout: Layout {
 
 enum AIPromptTextMetrics {
     #if os(macOS)
-    static let inset = CGSize(width: 10, height: 9)
+    /// 10 pt above and below one 16 pt line of 13 pt text: the 36 pt one-line box.
+    static let inset = CGSize(width: 12, height: 10)
     static let placeholderNudge: CGFloat = 0
     #else
     static let inset = CGSize(width: 10, height: 10)
     static let placeholderNudge: CGFloat = 0
     #endif
-    /// Room kept for the send button at the trailing edge.
+    /// Room kept for the send button at the trailing edge (iPhone; on the Mac the button sits
+    /// beside the text).
     static let trailingRoom: CGFloat = 42
 }
 
@@ -1073,9 +1097,6 @@ struct AIPromptTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let text = scroll.documentView as? PromptNSTextView else { return }
-        // Room for the send button.
-        text.textContainer?.size = NSSize(width: max(40, scroll.contentSize.width - AIPromptTextMetrics.trailingRoom),
-                                          height: .greatestFiniteMagnitude)
         if text.string != conversation.draft, !text.hasMarkedText() {
             text.string = conversation.draft
         }
