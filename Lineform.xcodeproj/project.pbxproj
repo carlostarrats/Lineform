@@ -331,6 +331,7 @@
 		1F0000E1000000000000000E /* PhoneStylingSelectionAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E1000000000000000D /* PhoneStylingSelectionAccessibilityTests.swift */; };
 		1F0000E10000000000000010 /* PhoneAIHistoryAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E1000000000000000F /* PhoneAIHistoryAccessibilityTests.swift */; };
 		1F0000E20000000000000004 /* PhoneAccessibilityAuditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E20000000000000001 /* PhoneAccessibilityAuditUITests.swift */; };
+		1F0000E2000000000000A002 /* PhoneTransitionCaptureUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000E2000000000000A001 /* PhoneTransitionCaptureUITests.swift */; };
 		5DE600000000000000000011 /* OrientationGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000001 /* OrientationGate.swift */; };
 		5DE600000000000000000012 /* SlidesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000002 /* SlidesView.swift */; };
 		5DE600000000000000000013 /* OrientationGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000003 /* OrientationGateTests.swift */; };
@@ -711,6 +712,7 @@
 		1F0000400000000000000094 /* PhoneExportFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneExportFormat.swift; sourceTree = "<group>"; };
 		1F0000400000000000000095 /* PhoneExportWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneExportWriter.swift; sourceTree = "<group>"; };
 		1F0000E20000000000000001 /* PhoneAccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAccessibilityAuditUITests.swift; sourceTree = "<group>"; };
+		1F0000E2000000000000A001 /* PhoneTransitionCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTransitionCaptureUITests.swift; sourceTree = "<group>"; };
 		1F0000E20000000000000002 /* LineformiOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LineformiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
  /* End PBXFileReference section */
 
@@ -1198,6 +1200,7 @@
 			isa = PBXGroup;
 			children = (
 				1F0000E20000000000000001 /* PhoneAccessibilityAuditUITests.swift */,
+				1F0000E2000000000000A001 /* PhoneTransitionCaptureUITests.swift */,
 			);
 			path = LineformiOSUITests;
 			sourceTree = "<group>";
@@ -2004,6 +2007,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1F0000E20000000000000004 /* PhoneAccessibilityAuditUITests.swift in Sources */,
+				1F0000E2000000000000A002 /* PhoneTransitionCaptureUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
