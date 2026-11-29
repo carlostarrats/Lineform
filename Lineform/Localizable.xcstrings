@@ -12676,36 +12676,36 @@
         }
       }
     },
-    "Dark Mode shows the page dark. Choose Quiet or Black, or turn off Automatic Dark Mode in Settings to see a light page." : {
+    "In Dark Mode the page stays dark." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Dunkelmodus ist die Seite dunkel. Wähle „Still“ oder „Schwarz“ oder deaktiviere „Automatischer Dunkelmodus“ in den Einstellungen, um eine helle Seite zu sehen."
+            "value" : "Im Dunkelmodus bleibt die Seite dunkel."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El modo oscuro muestra la página oscura. Elige Sosiego o Negro, o desactiva el modo oscuro automático en Ajustes para ver una página clara."
+            "value" : "En el modo oscuro, la página se mantiene oscura."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le mode sombre affiche la page en sombre. Choisissez Silence ou Noir, ou désactivez le mode sombre automatique dans les réglages pour voir une page claire."
+            "value" : "En mode sombre, la page reste sombre."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ダークモードではページが暗く表示されます。「静寂」か「ブラック」を選ぶか、設定で「自動ダークモード」をオフにすると明るいページになります。"
+            "value" : "ダークモードではページは暗いままです。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "深色模式下页面显示为深色。请选择“静谧”或“黑色”，或在设置中关闭“自动深色模式”以查看浅色页面。"
+            "value" : "深色模式下页面保持深色。"
           }
         }
       }

@@ -51,7 +51,9 @@ struct WordMenu: View {
     /// A word opened its page: the screen slides the card back over the words, showing it.
     var onPageOpened: () -> Void = {}
     /// ← left the first page: the screen slides the card out to the words again.
-    var onBackToWords: () -> Void = {}
+    /// ← from the last section: the screen slides the card out, then calls `leave` (which takes
+    /// the section off the stack) once it is out.
+    var onBackToWords: (_ leave: @escaping () -> Void) -> Void = { $0() }
 
     /// The menu is a slide-over (owner, 2026-11-26): the page card shrinks and moves right to
     /// show the words behind it, and a section opens INSIDE the card, which slides back.
@@ -323,11 +325,22 @@ struct WordMenu: View {
     /// ← inside a page: back one page; from the first page, back to the words (the screen
     /// slides the card out again).
     private func back() {
-        if !navigation.back() { return onClose() }
+        if navigation.isOnWordList { return onClose() }
+        if navigation.stack.count == 1 {
+            // Back to the words: the section stays in the card and fades as the card slides out,
+            // and leaves the stack once the card is out. Taken off at once, the bare page showed
+            // full screen for a moment before the slide (owner, build 52: "flashes").
+            let session = currentSession
+            onBackToWords {
+                session.navigation.back()
+                session.scrollOffsets = session.scrollOffsets.filter { $0.key <= 0 }
+            }
+            return
+        }
+        navigation.back()
         // The page left is gone: a page opened at its depth later starts at the top.
         let depth = navigation.stack.count
         currentSession.scrollOffsets = currentSession.scrollOffsets.filter { $0.key <= depth }
-        if navigation.isOnWordList { onBackToWords() }
     }
 
     private func open(_ page: WordMenuPage) {
@@ -353,12 +366,28 @@ struct WordMenu: View {
                         .padding(.trailing, MenuSlideOverMotion.strip)
                 }
                 .padding(.horizontal, WordMenuMetrics.wordInset)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: Self.restingListHeight ?? proxy.size.height, alignment: .topLeading)
             }
-            .defaultScrollAnchor(.bottom)
+            // Laid out from the top, always. Anchored to the bottom, a list taller than the screen
+            // (a smaller phone, larger text) followed the scroll view's bottom edge, and the
+            // keyboard going down as the menu opened moved every word down (owner, 2026-11-29).
+            .defaultScrollAnchor(.top)
             .scrollBounceBehavior(.basedOnSize)
+            // The page's keyboard is still going down as the menu opens: it must never reach the
+            // list, as an inset or a shorter frame.
+            .ignoresSafeArea(.keyboard)
         }
         .onAppear { WordMenuTiming.wordListAppeared() }
+    }
+
+    /// The height the word list is laid out in: the window's, less its top and bottom safe areas,
+    /// which the keyboard never changes. The list's own frame shrank while the page's keyboard
+    /// went down as the menu opened, and every word (laid out from the bottom of that frame)
+    /// dropped once it was gone (owner, 2026-11-29, on every phone).
+    static var restingListHeight: CGFloat? {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
+        return window.bounds.height - window.safeAreaInsets.top - window.safeAreaInsets.bottom
     }
 
     /// The status line and the Convert pill, in a block whose height never changes (owner,
@@ -486,14 +515,6 @@ struct WordMenu: View {
             Color.clear.frame(height: 14)
             ForEach(items.filter { $0.style == .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
-            }
-            // Present's space is kept when it is not listed, so the words sit at the same height
-            // on every note (they are laid out from the bottom of the screen).
-            if !showsSlides {
-                WordMenuWordButton(item: .present) {}
-                    .hidden()
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
             }
         }
         // Not known yet (the screen's check had not run for this text): off the open path.
@@ -800,6 +821,8 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
     /// caret until the app was restarted).
     var isClosing: Bool = false
     var showsPage: Bool
+    /// ← from a section to the words: the section fades out as the card slides out.
+    var isLeavingPage: Bool = false
     var cardColor: Color
     /// What shows round the card's corners: the words' wash (the card is never clipped — a clip
     /// moves the editor's text up under the mode switch — so its corners are covered instead).
@@ -842,7 +865,9 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
             .allowsHitTesting(!isActive || isClosing)
             .overlay {
                 if isActive && showsPage {
-                    page.transition(.opacity)
+                    page
+                        .opacity(isLeavingPage ? 1 - k : 1)
+                        .transition(.opacity)
                 }
             }
             .overlay {
@@ -890,6 +915,20 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                         .scaleEffect(scale, anchor: .leading)
                         .offset(x: offset)
                         .accessibilityHidden(true)
+                    if showsPage {
+                        // A section inside the card (Files, Outline…): the card is the menu's
+                        // wash edge to edge. The section's own wash stops at the safe area, so the
+                        // band behind the clock showed the page colour until the card landed, then
+                        // snapped to the wash: a flash at every section (owner, build 52).
+                        cornerFill
+                            .mask {
+                                Path(roundedRect: cardRect, cornerRadius: MenuSlideOverMotion.cornerRadius * k, style: .continuous)
+                            }
+                            .opacity(isLeavingPage ? 1 - k : 1)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
             .background {

@@ -44,7 +44,7 @@ struct ReadingExperienceInspector: View {
     static let pageTintTitle = String(localized: "Page tint")
     /// Under the tint row while Automatic Dark Mode draws a light theme or tint dark (iPhone's
     /// note; owner TestFlight review: a light colour seemed to do nothing in Dark Mode).
-    static let darkModeTintNote = String(localized: "Dark Mode shows the page dark. Choose Quiet or Black, or turn off Automatic Dark Mode in Settings to see a light page.")
+    static let darkModeTintNote = String(localized: "In Dark Mode the page stays dark.")
     /// A tint circle's drawn diameter, smaller than the mockup's, with more space between.
     static let tintCircleDiameter: CGFloat = 24
     /// The preset card's "Aa": smaller than the iPhone's 30 pt, because the Mac's cards are

@@ -23,6 +23,11 @@ final class ModePositionKeeper {
     weak var reader: LineformReadView? {
         didSet {
             guard reader !== oldValue else { return }
+            // Made by a switch into Read: hidden until the kept place lands, so it never shows
+            // the note's start first.
+            if let reader, currentMode == .read, pendingTarget != nil || awaitedRestore?.target != nil {
+                reader.hideUntilPositioned()
+            }
             focusAdoptedReaderIfNeeded()
             applyAwaitedRestore()
         }

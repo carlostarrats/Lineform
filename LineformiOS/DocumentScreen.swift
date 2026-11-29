@@ -53,6 +53,8 @@ struct DocumentScreen: View {
     @State private var isShowingMenu = false
     /// A close has begun and not yet finished (`closeWordMenu`): the page already takes touches.
     @State private var isMenuClosing = false
+    /// ← from a section to the words: the section fades as the card slides out.
+    @State private var isLeavingMenuPage = false
     /// The slide-over: 0 the page fills the screen, 1 the card sits at the strip with the words
     /// out (`MenuSlideOver`).
     @State private var menuReveal: CGFloat = 0
@@ -392,6 +394,7 @@ struct DocumentScreen: View {
             isActive: isShowingMenu,
             isClosing: isMenuClosing,
             showsPage: !menuSession.navigation.isOnWordList,
+            isLeavingPage: isLeavingMenuPage,
             cardColor: Color(uiColor: Theme.theme(for: profile).backgroundColor),
             cornerFill: AnyView(WordMenuPalette.forTheme(Theme.theme(for: profile)).wash),
             words: wordMenu(.words),
@@ -669,6 +672,7 @@ struct DocumentScreen: View {
         menuSession = WordMenuSession()
         menuMotion += 1
         isMenuClosing = false
+        isLeavingMenuPage = false
         isShowingMenu = true
         MenuSlideOverMotion.bump()
         // The words are built in this pass with the card still full screen; the slide starts on
@@ -695,6 +699,7 @@ struct DocumentScreen: View {
         menuMotion += 1
         menuReveal = 0
         isMenuClosing = false
+        isLeavingMenuPage = false
         isShowingMenu = true
     }
 
@@ -743,6 +748,12 @@ struct DocumentScreen: View {
     /// beat where ⋯ came back and nothing moved before the sheet rose (owner TestFlight
     /// review, 2026-11-27: "going to themes… things need to be better").
     private func closeWordMenu(overlapping: Bool = false, then action: (() -> Void)? = nil) {
+        // Closed while a ← was still sliding the card out: that section is left now, so it never
+        // comes back into the card on the way to the page.
+        if isLeavingMenuPage {
+            isLeavingMenuPage = false
+            menuSession.navigation.back()
+        }
         // A card or search result opened a document: the ← offers the way back.
         if menuSession.openedDocument {
             WordMenuTiming.end(.openCard)
@@ -820,8 +831,17 @@ struct DocumentScreen: View {
                 MenuSlideOverMotion.bump()
                 withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 0 }
             },
-            onBackToWords: {
-                withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
+            onBackToWords: { leave in
+                menuMotion += 1
+                let motion = menuMotion
+                isLeavingMenuPage = true
+                withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) {
+                    menuReveal = 1
+                } completion: {
+                    guard motion == menuMotion, isLeavingMenuPage else { return }
+                    leave()
+                    isLeavingMenuPage = false
+                }
             }
         )
         .environment(\.scanFlow, scanFlow)

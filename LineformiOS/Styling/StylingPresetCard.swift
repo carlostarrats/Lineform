@@ -28,9 +28,13 @@ struct StylingPresetCard: View {
     static let unselectedStrokeWidth: CGFloat = 1
 
     private var theme: Theme { Theme.theme(for: preset.profile) }
-    /// OpenDyslexic draws big: its "Aa" and title are scaled to match the other cards optically,
-    /// the same scale its body text draws at (`FontOption.drawnSizeScale`).
-    private var scale: CGFloat { FontOption.drawnSizeScale(for: preset.profile.fontID) }
+    /// OpenDyslexic draws big and wide: its "Aa" and title are scaled to match the other cards
+    /// optically. The body text's scale (`FontOption.drawnSizeScale`, 0.86) left the card's "Aa"
+    /// 28 % wider and 10 % taller than Low Vision's and Listening's on screen (owner, build 52:
+    /// "the Aa is bigger than the other Aas", the title "too big").
+    private var isDyslexic: Bool { preset.profile.fontID == .openDyslexic }
+    private var specimenScale: CGFloat { isDyslexic ? 0.75 : 1 }
+    private var titleScale: CGFloat { isDyslexic ? 0.72 : 1 }
 
     var body: some View {
         let ink = Color(uiColor: theme.textColor)
@@ -47,7 +51,7 @@ struct StylingPresetCard: View {
                     .foregroundStyle(.clear)
                     .overlay(alignment: Self.baseline) {
                         Text(verbatim: "Aa")
-                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * scale))
+                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledSpecimenSize * specimenScale))
                             .foregroundStyle(ink)
                             .lineLimit(1)
                             .fixedSize()
@@ -61,7 +65,7 @@ struct StylingPresetCard: View {
                     .frame(maxWidth: .infinity)
                     .overlay(alignment: Self.baseline) {
                         Text(preset.title)
-                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * scale))
+                            .font(Self.previewFont(for: preset.profile.fontID, size: scaledTitleSize * titleScale))
                             .foregroundStyle(ink)
                             // One line, as on the Mac; at the accessibility sizes the title wraps
                             // instead of shrinking or truncating.

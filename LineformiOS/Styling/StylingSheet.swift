@@ -20,7 +20,7 @@ struct StylingSheet: View {
 
     /// Under the tint row while Automatic Dark Mode hides a light page.
     static var darkModeTintNote: String {
-        String(localized: "Dark Mode shows the page dark. Choose Quiet or Black, or turn off Automatic Dark Mode in Settings to see a light page.")
+        String(localized: "In Dark Mode the page stays dark.")
     }
 
     static let detents: Set<PresentationDetent> = [.medium, .large]

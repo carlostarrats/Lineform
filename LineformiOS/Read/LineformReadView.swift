@@ -85,6 +85,8 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         var onVisibleTopSourceLocationChanged: ((Int) -> Void)?
         var lastReportedVisibleTop: Int?
         var pendingScrollSourceLocation: Int?
+        /// Made by a switch into Read: kept invisible until the kept place is scrolled to.
+        var revealsOnPosition = false
         /// An offset set from code while the layout below it may still grow `contentSize`; the
         /// next layout pass sets it once more (UITextView can put a scroll past the laid-out
         /// content back while it grows).
@@ -1238,7 +1240,31 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         state.isRestoringPosition = true
         defer { state.isRestoringPosition = false }
         performScrollToSourceLocation(target)
+        revealIfHeld()
     }
+
+    /// A switch into Read makes this view over the editor and scrolls it to the kept place a
+    /// tick later: drawn before that, it showed the note's start for a frame or two, then jumped
+    /// (owner, build 52: "everything jumps and flashes"). It stays invisible, with Write still
+    /// showing under it, until the place lands; never longer than `positionWaitLimit`.
+    func hideUntilPositioned() {
+        guard !state.revealsOnPosition else { return }
+        state.revealsOnPosition = true
+        alpha = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.positionWaitLimit) { [weak self] in
+            self?.revealIfHeld()
+        }
+    }
+
+    /// Shows a view `hideUntilPositioned` hid.
+    func revealIfHeld() {
+        guard state.revealsOnPosition else { return }
+        state.revealsOnPosition = false
+        alpha = 1
+    }
+
+    /// The longest a switch into Read keeps the new view hidden while its render and place land.
+    static let positionWaitLimit: TimeInterval = 0.6
 
     private func performScrollToSourceLocation(_ target: Int) {
         // `ModePositionKeeper.pageTop`: the page's very top.
