@@ -201,7 +201,8 @@ struct PhoneInk {
         var gr: CGFloat = 0, gg: CGFloat = 0, gb: CGFloat = 0, ga: CGFloat = 0
         ink.getRed(&ir, green: &ig, blue: &ib, alpha: &ia)
         ground.getRed(&gr, green: &gg, blue: &gb, alpha: &ga)
-        let a = alpha * ia
+        // Stronger on the Black page, where the usual share of ink cannot be seen.
+        let a = LineformColors.washAlpha(alpha, over: ground) * ia
         return UIColor(red: gr + (ir - gr) * a, green: gg + (ig - gg) * a, blue: gb + (ib - gb) * a, alpha: 1)
     }
 }

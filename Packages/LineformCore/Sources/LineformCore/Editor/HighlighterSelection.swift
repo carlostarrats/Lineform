@@ -150,7 +150,8 @@ public enum HighlighterSelection {
             red: CGFloat(ink.red) / 255,
             green: CGFloat(ink.green) / 255,
             blue: CGFloat(ink.blue) / 255,
-            alpha: opacity(usesDarkChrome: theme.usesDarkChrome, increasedContrast: increasedContrast)
+            alpha: LineformColors.washAlpha(opacity(usesDarkChrome: theme.usesDarkChrome, increasedContrast: increasedContrast),
+                                            over: theme.backgroundColor, boost: LineformColors.blackPageSelectionBoost)
         )
     }
 }

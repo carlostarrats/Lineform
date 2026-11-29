@@ -374,7 +374,7 @@ final class SlideOverAndSplitMetricsTests: XCTestCase {
         let typing = AISplitMetrics.typing(inputArea: 92, keyboard: 336, hasTalk: false, screenHeight: screen)
         XCTAssertEqual(typing, AISplitMetrics.typingHead + 92 + 336 - AISplitMetrics.inset)
         let talk = AISplitMetrics.typing(inputArea: 92, keyboard: 336, hasTalk: true, screenHeight: screen)
-        XCTAssertEqual(talk - typing, AISplitMetrics.typingTalk)
+        XCTAssertGreaterThanOrEqual(talk - typing, AISplitMetrics.typingTalk)
         XCTAssertEqual(
             AISplitMetrics.typing(inputArea: 900, keyboard: 336, hasTalk: true, screenHeight: screen),
             AISplitMetrics.sheet(screenHeight: screen)

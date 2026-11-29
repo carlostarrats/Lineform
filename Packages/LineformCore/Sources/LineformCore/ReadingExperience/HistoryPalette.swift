@@ -211,8 +211,10 @@ public enum HistoryPalette {
     /// always sits on exactly page + hover — the pair the 4.5:1 test measures.
     public static func opaqueFill(_ tint: PlatformColor, for theme: Theme) -> PlatformColor {
         let top = tint.lineformSRGBComponentsOrOwn
-        let page = resolved(theme.backgroundColor, for: theme).lineformSRGBComponentsOrOwn
-        let alpha = top.alpha
+        let pageColor = resolved(theme.backgroundColor, for: theme)
+        let page = pageColor.lineformSRGBComponentsOrOwn
+        // Stronger on the Black page, where the usual share of ink cannot be seen.
+        let alpha = LineformColors.washAlpha(top.alpha, over: pageColor)
         func blend(_ base: CGFloat, _ over: CGFloat) -> CGFloat { base + (over - base) * alpha }
         return PlatformColor.lineformSRGB(
             red: blend(page.red, top.red),

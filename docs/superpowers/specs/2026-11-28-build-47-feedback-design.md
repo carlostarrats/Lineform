@@ -290,3 +290,16 @@ file. Fixed and checked in the simulator:
 - **One place for the first line of content on every menu page.** A grey note or group label sits where Markdown Basics' first label sits; a page that starts with rows (Settings, About, Outline with headings) puts its first row where Basics' first card sits (`WordMenuMetrics.titleBottom` plus a hidden label's room, so it holds at every text size). Outline's empty text is a left-aligned grey note in that place; Export & Print's "File name" label sits there too.
 - **AI split drag no longer sticks:** the edge wobble and the card height shared one animated value, so the wobble's spring dragged the height behind the finger. The wobble now animates in its own views (`EdgeBendView`).
 - **Files root icons never change when a root opens** (owner). Only folders inside a root open and close (the Mac's tree already does; on iPhone a folder opens as its own page). On the Mac, the first workspace keeps the tray icon and each Workspace Folder added after it is a plain folder, matching the iPhone. iCloud and On My iPhone keep their icons on both apps.
+
+## Black page visibility (owner, 2026-11-28, build 48)
+
+On the pure Black page tint, faint washes vanished: History passage washes and the selected
+passage, the "Version 2/2" bar, the text selection, find highlights, the Read Aloud pill, the
+comment field, change marks and the reading ruler. Quiet's grey page and the menus were fine.
+
+Decision: one rule, `LineformColors.washAlpha(_:over:)`. A page is Black when every sRGB channel is
+below 0.06; on it a wash's alpha doubles (selection 1.5×), capped at 1. Every other page is
+unchanged, byte for byte. Used by `HistoryPalette.opaqueFill`, `HighlighterSelection.fillColor`,
+`ChangeMarkPalette.orangeFill` (still capped at AA), `PhoneInk.flatten`, the iPhone find highlights
+and reading ruler, and the Mac's find highlights and reading ruler (Mac parity). Checked in the
+simulator on Black: History mode, selection, the format row, the AI split and review.

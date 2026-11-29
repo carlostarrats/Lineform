@@ -1593,8 +1593,8 @@ final class LineformTextView: NSTextView {
         for range in rangesToDraw {
             let isActive = range == activeSearchHighlightRange
             let color = isActive
-                ? NSColor.controlAccentColor.withAlphaComponent(0.22)
-                : NSColor.systemYellow.withAlphaComponent(0.28)
+                ? NSColor.controlAccentColor.withAlphaComponent(LineformColors.washAlpha(0.22, over: backgroundColor))
+                : NSColor.systemYellow.withAlphaComponent(LineformColors.washAlpha(0.28, over: backgroundColor))
             color.setFill()
 
             for rect in rectsForCharacterRange(range) {
@@ -1648,7 +1648,7 @@ final class LineformTextView: NSTextView {
             return
         }
 
-        NSColor.controlAccentColor.withAlphaComponent(Self.readingRulerFillOpacity).setFill()
+        NSColor.controlAccentColor.withAlphaComponent(LineformColors.washAlpha(Self.readingRulerFillOpacity, over: backgroundColor)).setFill()
         rect.insetBy(dx: -6, dy: -2).fill()
     }
 

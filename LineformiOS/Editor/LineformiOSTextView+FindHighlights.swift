@@ -39,7 +39,8 @@ extension LineformTextView {
         let theme = Theme.theme(for: profile)
         view.isHidden = false
         view.found.path = found
-        view.found.fillColor = theme.textColor.withAlphaComponent(theme.usesDarkChrome ? 0.22 : 0.12).cgColor
+        view.found.fillColor = theme.textColor.withAlphaComponent(
+            LineformColors.washAlpha(theme.usesDarkChrome ? 0.22 : 0.12, over: theme.backgroundColor)).cgColor
         view.current.path = current
         view.current.fillColor = UIColor.systemYellow.withAlphaComponent(theme.usesDarkChrome ? 0.5 : 0.6).cgColor
     }

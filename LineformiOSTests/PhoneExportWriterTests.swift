@@ -28,11 +28,11 @@ final class PhoneExportWriterTests: XCTestCase {
 
     func testFormatsMatchTheApprovedMockup() throws {
         try skipUnlessEnglishInterface()
-        XCTAssertEqual(PhoneExportFormat.allCases, [.pdf, .html, .markdown])
-        XCTAssertEqual(PhoneExportFormat.allCases.map(\.fileExtension), ["pdf", "html", "md"])
-        XCTAssertEqual(PhoneExportFormat.allCases.map(\.usesPaper), [true, false, false])
+        XCTAssertEqual(PhoneExportFormat.allCases, [.pdf, .html, .markdown, .plainText])
+        XCTAssertEqual(PhoneExportFormat.allCases.map(\.fileExtension), ["pdf", "html", "md", "txt"])
+        XCTAssertEqual(PhoneExportFormat.allCases.map(\.usesPaper), [true, false, false, false])
         // pinned-en: the mockup's rows.
-        XCTAssertEqual(PhoneExportFormat.allCases.map(\.title), ["Export PDF…", "Export HTML…", "Export Markdown…"])
+        XCTAssertEqual(PhoneExportFormat.allCases.map(\.title), ["Export PDF…", "Export HTML…", "Export Markdown…", "Export Plain Text…"])
     }
 
     func testMarkdownExportIsTheTextAsIs() throws {

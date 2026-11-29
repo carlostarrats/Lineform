@@ -42,7 +42,8 @@ public enum ChangeMarkPalette {
         let dark = theme.usesDarkChrome
         let rgb = dark ? orangeDark : orangeLight
         let red = CGFloat(rgb.red) / 255, green = CGFloat(rgb.green) / 255, blue = CGFloat(rgb.blue) / 255
-        var alpha = orangeOpacity(usesDarkChrome: dark, increasedContrast: increasedContrast ?? theme.increasesContrast)
+        // A Black page swallows a faint fill, so it is boosted there (still capped at AA below).
+        var alpha = LineformColors.washAlpha(orangeOpacity(usesDarkChrome: dark, increasedContrast: increasedContrast ?? theme.increasesContrast), over: theme.backgroundColor)
         let page = theme.backgroundColor.lineformSRGBComponentsOrOwn
         func ground(_ alpha: CGFloat) -> PlatformColor {
             .lineformSRGB(red: page.red + (red - page.red) * alpha, green: page.green + (green - page.green) * alpha,

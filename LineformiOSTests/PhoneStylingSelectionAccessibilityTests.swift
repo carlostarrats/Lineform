@@ -14,7 +14,7 @@ final class PhoneStylingSelectionAccessibilityTests: XCTestCase {
     private var suites: [String] = []
     private var window: UIWindow?
     private static let sizes: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
-    private static let tallSheet = CGSize(width: 402, height: 3600)
+    private static let tallSheet = CGSize(width: 402, height: 4400)
 
     override func tearDown() {
         window?.isHidden = true
@@ -53,6 +53,8 @@ final class PhoneStylingSelectionAccessibilityTests: XCTestCase {
                 // accessibility sizes.
                 StylingSheet.resetTitle,
                 fontPickerLabel,
+                // Line Focus is the same menu-style picker as Font (about 34 pt at the default size).
+                "\(StylingSheet.lineFocusTitle), Off",
             ])
             host.assertLabelsAreNotTruncated()
         }
