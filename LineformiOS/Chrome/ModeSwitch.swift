@@ -359,6 +359,9 @@ final class DocumentNameTag: UIButton {
     /// The last name shown, so a text-size change can redraw it in the new size.
     private var shown: (name: String, ink: UIColor, canRename: Bool)?
 
+    /// The name and ink last shown; nil before the first `update`.
+    var shownNameAndInk: (name: String, ink: UIColor)? { shown.map { ($0.name, $0.ink) } }
+
     /// How far below the text's baseline the dashes run.
     static let dashOffset: CGFloat = 3
 

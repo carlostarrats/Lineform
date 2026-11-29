@@ -47,6 +47,8 @@ final class AIReviewOverlayTextView: UITextView {
         var underlineLayer: CAShapeLayer?
         /// What the drawn underline was made for; nil: draw again.
         var underlineKey: [Int]?
+        /// The editor's name line, copied so the name stays on the page during a review.
+        var nameTag: DocumentNameTag?
     }
 
     private var stateStorage: State?
@@ -279,12 +281,31 @@ final class AIReviewOverlayTextView: UITextView {
             textContainer.lineFragmentPadding = editor.textContainer.lineFragmentPadding
         }
         backgroundColor = editor.backgroundColor
+        matchNameTag(of: editor)
+    }
+
+    /// The page's name stays where it was while the review covers the editor (it vanished during
+    /// every review). A copy that is never tappable: renaming waits until the review ends.
+    private func matchNameTag(of editor: LineformTextView) {
+        guard let shown = editor.state.nameTag?.shownNameAndInk else {
+            reviewState.nameTag?.removeFromSuperview()
+            reviewState.nameTag = nil
+            return
+        }
+        let tag = reviewState.nameTag ?? {
+            let made = DocumentNameTag.make()
+            addSubview(made)
+            reviewState.nameTag = made
+            return made
+        }()
+        tag.update(name: shown.name, ink: shown.ink, canRename: false)
     }
 
     override func layoutSubviews() {
         // The editor's side insets follow its width (`EditorReadingLayout`); the overlay has the same.
         if let editor = reviewState.editor { matchGeometry(of: editor) }
         super.layoutSubviews()
+        layoutDocumentNameTag(reviewState.nameTag, top: LineformTextView.verticalInset)
         redrawUnderlinesIfNeeded()
     }
 
