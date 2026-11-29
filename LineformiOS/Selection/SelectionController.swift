@@ -440,6 +440,10 @@ final class SelectionController: NSObject, ObservableObject {
                            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWillHide(_:)),
                            name: UIResponder.keyboardWillHideNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidSettle(_:)),
+                           name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidSettle(_:)),
+                           name: UIResponder.keyboardDidShowNotification, object: nil)
     }
 
     // MARK: - Which buttons
@@ -1222,7 +1226,36 @@ final class SelectionController: NSObject, ObservableObject {
             overlap = 0
         }
         notifiedKeyboardOverlap = overlap
+        // The row moves with the keyboard: its last measurement is stale until it settles.
+        if overlap >= Self.minimumSoftwareKeyboardOverlap { formatBarOverlap = 0 }
         setKeyboardOverlap(effectiveOverlap, notification: notification)
+    }
+
+    /// The keyboard finished moving: the format row's real place on screen is checked against the
+    /// notified frame. A keyboard frame that leaves the row out (after the find bar closes and
+    /// the row comes back as the accessory, owner 2026-11-28) put ⋯ half behind the row; the row's
+    /// measured top always wins, so ⋯ sits above it in every keyboard state.
+    @objc private func keyboardDidSettle(_ notification: Notification) {
+        measureFormatBarNow()
+        // The accessory can come back a moment after the keyboard settles: check once more.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            MainActor.assumeIsolated { self?.measureFormatBarNow() }
+        }
+    }
+
+    /// The format row's overlap with the window right now, applied when it reaches higher than the
+    /// keyboard's notified frame.
+    private func measureFormatBarNow() {
+        let bar = formatBar
+        var measured: CGFloat = 0
+        if let window = bar.window, !bar.isHidden, bar.alpha > 0.01, bar.bounds.height > 0 {
+            let frame = bar.convert(bar.bounds, to: window)
+            measured = max(0, window.bounds.maxY - frame.minY)
+        }
+        formatBarOverlap = measured
+        let target = effectiveOverlap
+        guard abs(target - keyboard.overlap) > 0.5 else { return }
+        setKeyboardOverlap(target, duration: 0.2)
     }
 
     /// The keyboard's overlap as its frame notification gave it: the one source for "a software
@@ -1237,12 +1270,12 @@ final class SelectionController: NSObject, ObservableObject {
     /// the notification alone left ⋯ and ← behind the row.
     private var formatBarOverlap: CGFloat = 0
 
-    /// The overlap the page and the bottom buttons keep clear of: the notification's, or the
-    /// format row's own while no software keyboard is up.
+    /// The overlap the page and the bottom buttons keep clear of: the notification's or the format
+    /// row's own measured top, whichever reaches higher.
     private var effectiveOverlap: CGFloat {
-        notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
-            ? notifiedKeyboardOverlap
-            : max(notifiedKeyboardOverlap, formatBarOverlap)
+        // With a software keyboard the notified frame normally includes the row (its accessory);
+        // when it does not, the row's measured top wins (`keyboardDidSettle`).
+        max(notifiedKeyboardOverlap, formatBarOverlap)
     }
 
     /// The format row laid out (it shows, hides, or changed height): measure it on screen.
@@ -1254,8 +1287,9 @@ final class SelectionController: NSObject, ObservableObject {
         }
         guard measured != formatBarOverlap else { return }
         formatBarOverlap = measured
-        guard notifiedKeyboardOverlap < Self.minimumSoftwareKeyboardOverlap else { return }
-        setKeyboardOverlap(effectiveOverlap, duration: 0.25)
+        let target = effectiveOverlap
+        guard abs(target - keyboard.overlap) > 0.5 else { return }
+        setKeyboardOverlap(target, duration: 0.25)
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {

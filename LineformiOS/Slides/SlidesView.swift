@@ -16,6 +16,11 @@ enum SlidesAvailability {
         return last.isPresentable
     }
 
+    /// The last answer worked out, for whatever text it was. The menu shows it while the new text
+    /// is checked, so a save or a keystroke never adds or removes a row as the menu opens (owner,
+    /// 2026-11-28: the words jumped).
+    static var lastAnswer: Bool? { last?.isPresentable }
+
     /// Splits `text` in the background and keeps the answer.
     static func check(_ text: String) async {
         if cached(for: text) != nil { return }

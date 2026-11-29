@@ -100,6 +100,10 @@ final class SearchController {
     @ObservationIgnored private var inDocumentRows: [SearchRow] = []
     @ObservationIgnored private var nameRows: [SearchRow] = []
     @ObservationIgnored private var contentRows: [SearchRow] = []
+    /// The query the files are being read for, and the one whose read has finished: rows are held
+    /// until they match, so every result (this document's card included) appears in one frame.
+    @ObservationIgnored private var fileQueryInFlight: String?
+    @ObservationIgnored private var fileQueryDone: String?
     @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
 
     /// - Parameters:
@@ -131,6 +135,12 @@ final class SearchController {
             .sink { [weak self] searching in
                 guard let self, isSearchingFiles != searching else { return }
                 isSearchingFiles = searching
+                // The held rows land together once every file has been read. (`@Published` sends
+                // before the value changes, so the model is not read here.)
+                if !searching {
+                    fileQueryDone = fileQueryInFlight
+                    rebuildRows()
+                }
             }
             .store(in: &subscriptions)
         fileSearch.$skippedNotDownloaded
@@ -353,6 +363,8 @@ final class SearchController {
         guard searchesFiles, files != nil, !trimmedQuery.isEmpty else {
             fileSearch.reset()
             pendingFileSearch = nil
+            fileQueryInFlight = nil
+            fileQueryDone = nil
             nameRows = []
             contentRows = []
             rebuildRows()
@@ -380,8 +392,12 @@ final class SearchController {
         nameRows = QuickOpenIndex.search(entries, query: query).map { entry in
             SearchRow(id: "name-\(entry.id)", kind: .fileName, url: entry.url, detail: entry.directoryDisplayPath, indicator: entry.name)
         }
-        rebuildRows()
+        // Start the file read FIRST so `isSearching` holds these name rows back: the open
+        // document's card and the name matches no longer appear before the content matches
+        // (owner, 2026-11-28: results arrive all at once).
+        fileQueryInFlight = trimmedQuery
         pendingFileSearch = fileSearch.search(query: query, entries: entries)
+        rebuildRows()
     }
 
     private func fileResultsChanged(_ results: [CrossFileSearchResult]) {
@@ -425,6 +441,8 @@ final class SearchController {
         if !trimmedQuery.isEmpty {
             if searchesDocument { built += inDocumentRows }
             if searchesFiles { built += nameRows + contentRows }
+            // While files are still read, keep what is on screen: every result appears in one frame.
+            if searchesFiles, files != nil, fileQueryDone != trimmedQuery { return }
         }
         if built != rows { rows = built }
     }

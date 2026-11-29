@@ -406,10 +406,11 @@ struct WordMenu: View {
                 .truncationMode(.middle)
             Text(verbatim: saveState)
                 .foregroundStyle(Self.isSaved(document) ? palette.color(palette.saved) : secondary)
-            if let statistics {
-                Text(verbatim: Self.countText(statistics))
-                    .foregroundStyle(secondary)
-            }
+            // The counts line is always laid out (empty until counted), so its arrival never
+            // moves anything (owner, 2026-11-28: the menu jumped after Return).
+            Text(verbatim: statistics.map(Self.countText) ?? " ")
+                .foregroundStyle(secondary)
+                .accessibilityHidden(statistics == nil)
         }
         .font(.subheadline)
         .multilineTextAlignment(.leading)
@@ -433,7 +434,9 @@ struct WordMenu: View {
         _ = slidesGeneration
         let text = document.text
         let hasSlides = SlidesAvailability.cached(for: text)
-        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: hasSlides == true)
+        // Until this text is checked, the last answer stands: rows never come and go as it opens.
+        let showsSlides = hasSlides ?? SlidesAvailability.lastAnswer ?? false
+        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: showsSlides)
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(items.filter { $0.style != .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
@@ -741,6 +744,11 @@ enum MenuSlideOverMotion {
 struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Animatable {
     var reveal: CGFloat
     var isActive: Bool
+    /// The menu is closing: the page takes touches again at once (it is at its final frame), and
+    /// nothing on the words or the strip does. The page never waits on the close animation's
+    /// completion to be usable (owner, 2026-11-28: after ⋯ → menu → back, taps stopped placing the
+    /// caret until the app was restarted).
+    var isClosing: Bool = false
     var showsPage: Bool
     var cardColor: Color
     /// What shows round the card's corners: the words' wash (the card is never clipped — a clip
@@ -777,18 +785,18 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
         let centreY = outsets.top + (height - outsets.top - outsets.bottom) / 2
         let cardRect = CGRect(x: offset, y: centreY * (1 - scale), width: width * scale, height: height * scale)
         content
-            .accessibilityHidden(isActive)
+            .accessibilityHidden(isActive && !isClosing)
             // While the menu is up the page takes no touches: a tap on the words during the open
             // reached the editor under them (it is hit-tested at its final frame, not the drawn one)
-            // and raised the keyboard over the menu.
-            .allowsHitTesting(!isActive)
+            // and raised the keyboard over the menu. Closing, it takes them again at once.
+            .allowsHitTesting(!isActive || isClosing)
             .overlay {
                 if isActive && showsPage {
                     page.transition(.opacity)
                 }
             }
             .overlay {
-                if out {
+                if out && !isClosing {
                     Button(action: onStripTap) {
                         Color.clear.contentShape(Rectangle())
                     }
@@ -840,7 +848,7 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                         .offset(x: -MenuSlideOverMotion.wordsTravel * (1 - k))
                         .scaleEffect(MenuSlideOverMotion.wordsScale(reveal), anchor: .center)
                         .opacity(showsPage && k < 0.001 ? 0 : MenuSlideOverMotion.wordsOpacity(reveal))
-                        .allowsHitTesting(out && !showsPage)
+                        .allowsHitTesting(out && !showsPage && !isClosing)
                         .accessibilityHidden(showsPage && !out)
                 }
             }

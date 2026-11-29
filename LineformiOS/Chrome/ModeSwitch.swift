@@ -380,8 +380,12 @@ final class DocumentNameTag: UIButton {
         let path = UIBezierPath()
         path.move(to: CGPoint(x: text.minX, y: y))
         path.addLine(to: CGPoint(x: text.maxX, y: y))
+        // A standalone layer animates every change by default: the dashes faded in after the name.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         dashLayer.frame = bounds
         dashLayer.path = path.cgPath
+        CATransaction.commit()
     }
 
     static func make() -> DocumentNameTag {
@@ -413,12 +417,22 @@ final class DocumentNameTag: UIButton {
             .foregroundColor: ink,
         ]
         let title = NSAttributedString(string: name, attributes: attributes)
-        if attributedTitle(for: .normal) != title { setAttributedTitle(title, for: .normal) }
+        if attributedTitle(for: .normal) != title {
+            // A system button fades a new title in: opening another file showed its text first and
+            // the name a moment later (owner, 2026-11-28). The name changes with the text, at once.
+            UIView.performWithoutAnimation {
+                setAttributedTitle(title, for: .normal)
+                layoutIfNeeded()
+            }
+        }
         shown = (name, ink, canRename)
         // The dashes are drawn, not a text underline, so they sit a little below the letters
         // (owner review 5: the text underline sat too tight).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         dashLayer.strokeColor = ink.withAlphaComponent(0.6).cgColor
         dashLayer.isHidden = !canRename
+        CATransaction.commit()
         setNeedsLayout()
         isUserInteractionEnabled = canRename
         accessibilityLabel = name

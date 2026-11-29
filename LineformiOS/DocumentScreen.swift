@@ -51,6 +51,8 @@ struct DocumentScreen: View {
         )
     }
     @State private var isShowingMenu = false
+    /// A close has begun and not yet finished (`closeWordMenu`): the page already takes touches.
+    @State private var isMenuClosing = false
     /// The slide-over: 0 the page fills the screen, 1 the card sits at the strip with the words
     /// out (`MenuSlideOver`).
     @State private var menuReveal: CGFloat = 0
@@ -388,6 +390,7 @@ struct DocumentScreen: View {
         .modifier(MenuSlideOver(
             reveal: menuReveal,
             isActive: isShowingMenu,
+            isClosing: isMenuClosing,
             showsPage: !menuSession.navigation.isOnWordList,
             cardColor: Color(uiColor: Theme.theme(for: profile).backgroundColor),
             cornerFill: AnyView(WordMenuPalette.forTheme(Theme.theme(for: profile)).wash),
@@ -663,6 +666,7 @@ struct DocumentScreen: View {
         endResumeOffer()
         menuSession = WordMenuSession()
         menuMotion += 1
+        isMenuClosing = false
         isShowingMenu = true
         MenuSlideOverMotion.bump()
         // The words are built in this pass with the card still full screen; the slide starts on
@@ -688,8 +692,12 @@ struct DocumentScreen: View {
         // Straight back to the page the writer left, inside the card: no motion.
         menuMotion += 1
         menuReveal = 0
+        isMenuClosing = false
         isShowingMenu = true
     }
+
+    /// The latest a close ends, whether or not its animation reported completion.
+    static let menuCloseFallback: TimeInterval = 0.9
 
     /// How long the ← stays when it is not used.
     static let resumeButtonDuration: Duration = .seconds(4)
@@ -750,6 +758,17 @@ struct DocumentScreen: View {
         }
         let finish = {
             guard motion == menuMotion else { return }
+            isMenuClosing = false
+            isShowingMenu = false
+            runAction()
+        }
+        isMenuClosing = true
+        // The close animation's completion is the usual end; if it never comes (an interrupted
+        // spring, a drag on the strip in the same moment), the menu still ends, so the page is
+        // never left believing the menu is up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuCloseFallback) {
+            guard isMenuClosing, isShowingMenu else { return }
+            isMenuClosing = false
             isShowingMenu = false
             runAction()
         }
@@ -1256,26 +1275,63 @@ enum PageFindEnd {
         // The navigator appears a moment after it is asked for: polling starts after that.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             guard observer != nil, poll == nil else { return }
-            poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+            poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated { endIfClosed() }
             }
         }
     }
 
+    /// The match the find bar shows (its query and which occurrence), noted while it is up: the
+    /// bar highlights a match without selecting it, so the caret is placed from this.
+    private static var shown: (query: String, index: Int)?
+
     private static func endIfClosed() {
         guard let view else { return stop() }
-        guard view.findInteraction?.isFindNavigatorVisible != true else { return }
+        if let find = view.findInteraction, find.isFindNavigatorVisible {
+            if let session = find.activeFindSession, let query = find.searchText, !query.isEmpty {
+                shown = (query, session.highlightedResultIndex)
+            }
+            return
+        }
         let onEnd = onEnd
+        let shown = shown
         stop()
         onEnd?()
-        // The search leaves the current match selected: the caret goes after it.
-        let match = view.selectedRange
+        // The caret goes after the match the bar showed (else after the selection).
+        let match = shown.flatMap { Self.range(of: $0.query, occurrence: $0.index, in: view.text) } ?? view.selectedRange
+        // Tear the find session down fully (owner, 2026-11-28: after search + ✓ a single tap no
+        // longer placed the caret and the format row came back short): the found-text marks go,
+        // the interaction is switched off until the next search, and the editor's own accessory
+        // (the format row) is put back on the keyboard.
+        view.findInteraction?.dismissFindNavigator()
+        view.clearAllDecoratedFoundText()
+        view.isFindInteractionEnabled = false
+        view.reloadInputViews()
         if view.isEditable, !view.isFirstResponder { _ = view.becomeFirstResponder() }
         if view.isEditable { view.selectedRange = NSRange(location: NSMaxRange(match), length: 0) }
         view.scrollRangeToVisible(match)
     }
 
+    /// The `occurrence`-th match of `query` in `text`, matched as the find bar does (case and
+    /// diacritics ignored).
+    static func range(of query: String, occurrence: Int, in text: String) -> NSRange? {
+        guard occurrence >= 0 else { return nil }
+        let string = text as NSString
+        var searchStart = 0
+        var found = 0
+        while searchStart < string.length {
+            let hit = string.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
+                                   range: NSRange(location: searchStart, length: string.length - searchStart))
+            guard hit.location != NSNotFound else { return nil }
+            if found == occurrence { return hit }
+            found += 1
+            searchStart = NSMaxRange(hit)
+        }
+        return nil
+    }
+
     private static func stop() {
+        shown = nil
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         poll?.invalidate()
@@ -1284,3 +1340,4 @@ enum PageFindEnd {
         onEnd = nil
     }
 }
+
