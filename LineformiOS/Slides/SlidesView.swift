@@ -21,6 +21,20 @@ enum SlidesAvailability {
     /// 2026-11-28: the words jumped).
     static var lastAnswer: Bool? { last?.isPresentable }
 
+    /// The answer for `text` right now: kept, or worked out here when the note is short enough to
+    /// split in a fraction of a millisecond. Nil only for a long note not checked yet. The word
+    /// menu asks this as it opens, so it never shows the last note's answer and then changes.
+    static func answerNow(for text: String) -> Bool? {
+        if let known = cached(for: text) { return known }
+        guard text.utf8.count <= quickCheckLimit else { return nil }
+        let presentable = MarkdownSlides.isPresentable(text)
+        last = (text, presentable)
+        return presentable
+    }
+
+    /// The longest note (UTF-8 bytes) split on the menu's open path.
+    static let quickCheckLimit = 50_000
+
     /// Splits `text` in the background and keeps the answer.
     static func check(_ text: String) async {
         if cached(for: text) != nil { return }

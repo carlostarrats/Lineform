@@ -746,6 +746,16 @@ final class OpenDocument: ImageInsertionHost {
         return saveNow()
     }
 
+    /// Saves now, on this turn, when the folder is already known: the ⋯ menu calls it before it
+    /// opens, so the name, the save state and the rows are final before the menu shows (owner,
+    /// 2026-11-29: the name and "Saved" changed after the menu had opened). A new note whose
+    /// folder is not known yet keeps its normal autosave.
+    @discardableResult
+    func saveBeforeMenu() -> Bool {
+        guard url != nil || newDocumentFolder != nil || saveFolder != nil else { return false }
+        return saveNow()
+    }
+
     /// The synchronous part of `flush`, once the folder is known.
     @discardableResult
     private func saveNow() -> Bool {

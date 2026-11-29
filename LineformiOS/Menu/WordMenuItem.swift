@@ -173,6 +173,10 @@ final class WordMenuSession {
     @ObservationIgnored var scrollOffsets: [Int: CGFloat] = [:]
     /// A card or search result opened a document from this menu: the way back is offered.
     @ObservationIgnored private(set) var openedDocument = false
+    /// Whether the word list shows Present, decided once when this menu opens and kept until it
+    /// closes: a row that came or went while the menu was up moved every word in the list (owner,
+    /// 2026-11-29: "the stuff below… should not move").
+    @ObservationIgnored var showsPresent: Bool?
 
     /// A card, a search result or a match is opening a document (or a place in this one).
     func noteOpenedDocument() {

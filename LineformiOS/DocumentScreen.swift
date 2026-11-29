@@ -662,6 +662,8 @@ struct DocumentScreen: View {
     private func openWordMenu() {
         WordMenuTiming.tapped()
         positionKeeper.editor?.resignFirstResponder()
+        // Save first, so the name and "Saved" never change after the menu shows.
+        document.saveBeforeMenu()
         // ⋯ starts at the word list; the ← (if it showed) goes, and its session with it.
         endResumeOffer()
         menuSession = WordMenuSession()

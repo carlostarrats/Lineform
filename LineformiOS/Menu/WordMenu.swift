@@ -469,8 +469,15 @@ struct WordMenu: View {
         _ = slidesGeneration
         let text = document.text
         let hasSlides = SlidesAvailability.cached(for: text)
-        // Until this text is checked, the last answer stands: rows never come and go as it opens.
-        let showsSlides = hasSlides ?? SlidesAvailability.lastAnswer ?? false
+        // Present is decided once per open and then held: this note's own answer (worked out now
+        // for any normal-length note), else the last answer for a long note not checked yet. A
+        // row that came or went while the menu was up moved every word (owner, 2026-11-29).
+        let session = currentSession
+        let showsSlides = session.showsPresent
+            ?? SlidesAvailability.answerNow(for: text)
+            ?? SlidesAvailability.lastAnswer
+            ?? false
+        if session.showsPresent == nil { session.showsPresent = showsSlides }
         let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: showsSlides)
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(items.filter { $0.style != .small }) { item in
@@ -479,6 +486,14 @@ struct WordMenu: View {
             Color.clear.frame(height: 14)
             ForEach(items.filter { $0.style == .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
+            }
+            // Present's space is kept when it is not listed, so the words sit at the same height
+            // on every note (they are laid out from the bottom of the screen).
+            if !showsSlides {
+                WordMenuWordButton(item: .present) {}
+                    .hidden()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         // Not known yet (the screen's check had not run for this text): off the open path.
