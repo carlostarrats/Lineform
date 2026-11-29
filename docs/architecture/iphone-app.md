@@ -2056,3 +2056,33 @@ languages, every unit `translated`. Accessibility strings (labels, hints, action
 announcements) are app chrome and are localized like any other. A translation written for the
 iPhone rather than reused from the Mac is listed for the owner in
 `docs/notes/translations-to-review.md`.
+
+## Testing on the owner's iPhone
+
+When a problem only shows while something moves (a jump, a flash, a position that drifts),
+check it on the owner's own iPhone, not just in the simulator. The phone is paired with the Mac
+over Wi‑Fi; no cable is needed. `LineformiOSUITests/PhoneTransitionCaptureUITests` drives the app
+on the phone and takes screenshots back to back (about 12 a second) through the transitions the
+owner checks by eye: the word menu opening with the keyboard up, Files, ← back to the words, and
+Write ↔ Read in the middle of a long note, three rounds each. It asserts nothing; the screenshots
+come back in the result bundle and are measured frame by frame on the Mac. It runs only on a
+device, and only when asked:
+
+```sh
+xcodebuild build-for-testing -project Lineform.xcodeproj -scheme LineformiOS \
+  -testPlan LineformiOSRelease -destination 'id=<device id>' -derivedDataPath /tmp/lfdev \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=TV4QZT7A7X CODE_SIGN_STYLE=Automatic
+TEST_RUNNER_LINEFORM_DEVICE_CAPTURE=1 xcodebuild test-without-building \
+  -project Lineform.xcodeproj -scheme LineformiOS -testPlan LineformiOSRelease \
+  -destination 'id=<device id>' -derivedDataPath /tmp/lfdev \
+  -only-testing:LineformiOSUITests/PhoneTransitionCaptureUITests \
+  -resultBundlePath /tmp/capture.xcresult \
+  -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900
+xcrun xcresulttool export attachments --path /tmp/capture.xcresult --output-path /tmp/capture
+```
+
+`xcrun devicectl list devices` gives the device id. Ask the owner before each run (about two
+minutes; the phone must stay unlocked). The run installs a Debug copy over the TestFlight app
+(same bundle id, no iCloud): the owner reinstalls from TestFlight afterwards. The test makes one
+note, "Device check", in On My iPhone and reuses it on later runs. The ← and the page strip are
+tapped by their place on screen: hidden Esc buttons share the labels "Back" and "Close menu".
