@@ -49,6 +49,48 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
     public var highContrastEnabled: Bool
     var reduceMotionEnabled: Bool
     var adaptiveReadabilityEnabled: Bool
+    /// The page tint (`PageTint`). Optional so every profile saved before tints decodes, as the
+    /// theme's own; an unknown stored value decodes as the theme's own too. Read and written
+    /// through `pageTint`, which stores the theme's own as nil so a preset's pristine profile
+    /// still compares equal after a tint is chosen and cleared.
+    var storedPageTint: PageTint? = nil
+    /// Line focus in Read (`LineFocus`). Optional for the same reason; nil is off.
+    var storedLineFocus: LineFocus? = nil
+    /// The read-aloud word highlight in Read. Optional for the same reason; nil is off.
+    var storedWordHighlight: Bool? = nil
+    /// Increase Contrast, effective (the in-app row or the system setting). DISPLAY ONLY: set by
+    /// `displayProfile(…increaseContrast:)`, never persisted (it is a per-device setting, not a
+    /// preset value) and never set on a stored profile, so preset matching never sees it.
+    public var increasesContrast = false
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, fontID, themeID, fontSize, lineHeightMultiple, paragraphSpacing, letterSpacing
+        case columnWidth, marginWidth, insertionPointWidth, focusMode, typewriterModeEnabled
+        case readingRulerEnabled, reduceMarkdownNoise, highContrastEnabled, reduceMotionEnabled
+        case adaptiveReadabilityEnabled
+        case storedPageTint = "pageTint"
+        case storedLineFocus = "lineFocus"
+        case storedWordHighlight = "wordHighlightEnabled"
+    }
+
+    /// The page tint; `.themeOwn` when none.
+    public var pageTint: PageTint {
+        get { storedPageTint ?? .themeOwn }
+        set { storedPageTint = newValue == .themeOwn ? nil : newValue }
+    }
+
+    /// Line focus in Read; `.off` when none.
+    public var lineFocus: LineFocus {
+        get { storedLineFocus ?? .off }
+        set { storedLineFocus = newValue == .off ? nil : newValue }
+    }
+
+    /// The read-aloud word highlight; ON when none (owner, 2026-11-28: the spoken word shows by
+    /// default, and the eye turns it off). A stored `true` from before still reads as on.
+    public var wordHighlightEnabled: Bool {
+        get { storedWordHighlight ?? true }
+        set { storedWordHighlight = newValue ? nil : false }
+    }
 
     mutating func applyTheme(_ themeID: ThemeID) {
         self.themeID = themeID
@@ -56,21 +98,30 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
 
     // MARK: - Automatic Dark Mode
 
-    /// Themes that are already dark keep their own colors under Automatic Dark Mode.
+    /// Themes whose own page is already dark: with no tint they keep their own colors under
+    /// Automatic Dark Mode (the rule below decides by the drawn page, which agrees for them).
     static let automaticDarkModeExemptThemes: Set<ThemeID> = [.quiet, .night]
 
     /// The profile the editor and preview DRAW with. With Automatic Dark Mode on and the Mac in
-    /// Dark Mode, any light theme is swapped for Quiet — font, size, spacing and every other
-    /// field stay the preset's own. This is a display-time copy: the stored profile keeps the
-    /// user's theme (so the picker still shows their selection and Light Mode restores it), and
+    /// Dark Mode, a light DRAWN page — a light theme with no tint, or any light tint — is swapped
+    /// for Quiet; a page already dark (Quiet, Night, or their tints) is left alone. Font, size,
+    /// spacing and every other field stay the preset's own. `increaseContrast` is the effective
+    /// Increase Contrast (`IncreaseContrast.isEffective`), carried to every ink through
+    /// `Theme.theme(for:)`. This is a display-time copy: the stored profile keeps the user's theme
+    /// and tint (so the picker still shows their selection and Light Mode restores it), and
     /// export/print deliberately use the stored profile, never this one.
-    public func displayProfile(automaticDarkMode: Bool, systemIsDark: Bool) -> ReadingProfile {
-        guard automaticDarkMode, systemIsDark,
-              !Self.automaticDarkModeExemptThemes.contains(themeID) else {
-            return self
-        }
+    public func displayProfile(
+        automaticDarkMode: Bool,
+        systemIsDark: Bool,
+        increaseContrast: Bool = false
+    ) -> ReadingProfile {
         var profile = self
+        profile.increasesContrast = increaseContrast
+        guard automaticDarkMode, systemIsDark, !Theme.theme(for: self).usesDarkChrome else {
+            return profile
+        }
         profile.themeID = .quiet
+        profile.pageTint = .themeOwn
         return profile
     }
 

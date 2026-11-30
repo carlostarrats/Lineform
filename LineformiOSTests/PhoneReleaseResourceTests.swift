@@ -52,6 +52,17 @@ final class PhoneReleaseResourceTests: XCTestCase {
     /// only. If ATS ever needs loosening for that, the ONLY permitted key is
     /// `NSAllowsLocalNetworking`; arbitrary loads (in any form) would let every remote http
     /// address through and are a review flag.
+    /// The largest set the app ever uses: Read and slides turn sideways (`OrientationGate`
+    /// decides the live set). Never upside down.
+    func testInfoPlistListsPortraitAndBothLandscapes() throws {
+        let orientations = try XCTUnwrap(try info["UISupportedInterfaceOrientations"] as? [String])
+        XCTAssertEqual(Set(orientations), [
+            "UIInterfaceOrientationPortrait",
+            "UIInterfaceOrientationLandscapeLeft",
+            "UIInterfaceOrientationLandscapeRight",
+        ])
+    }
+
     func testATSAllowsAtMostLocalNetworking() throws {
         let info = try info
         guard let ats = info["NSAppTransportSecurity"] else { return }
@@ -63,12 +74,48 @@ final class PhoneReleaseResourceTests: XCTestCase {
         }
     }
 
-    /// No permission prompts. There is no photo picker (images arrive by paste or drop), and
-    /// `fileImporter`, the export document picker and the share sheet need no usage
-    /// description. A future feature that adds one must justify the key here, by name.
-    func testNoUsageDescriptionsAreDeclared() throws {
+    /// One permission prompt: the camera, for Files ▸ + ▸ Scan (Apple's document camera; the
+    /// photos are read on the phone and never kept). There is no photo picker (images arrive by
+    /// paste, drop or the system picker, which needs no key), and `fileImporter`, the export
+    /// document picker and the share sheet need no usage description. A future feature that adds
+    /// one must justify the key here, by name.
+    func testOnlyTheCameraUsageDescriptionIsDeclared() throws {
         let declared = try info.keys.filter { $0.hasPrefix("NS") && $0.hasSuffix("UsageDescription") }
-        XCTAssertEqual(declared.sorted(), [], "Usage descriptions need a reason in this test: \(declared.sorted())")
+        XCTAssertEqual(declared.sorted(), ["NSCameraUsageDescription"], "Usage descriptions need a reason in this test: \(declared.sorted())")
+        let english = try XCTUnwrap(try info["NSCameraUsageDescription"] as? String)
+        XCTAssertTrue(english.contains("camera"), english)
+    }
+
+    /// The camera's purpose string is compiled into every one of the six languages' InfoPlist.strings
+    /// (from `LineformiOS/InfoPlist.xcstrings`), each different from the English except English.
+    func testCameraUsageDescriptionIsLocalizedInSixLanguages() throws {
+        let english = try XCTUnwrap(try info["NSCameraUsageDescription"] as? String)
+        for language in ["en", "es", "fr", "de", "ja", "zh-Hans"] {
+            let path = try XCTUnwrap(
+                Bundle.main.path(forResource: "InfoPlist", ofType: "strings", inDirectory: nil, forLocalization: language),
+                "\(language).lproj/InfoPlist.strings is not in the app"
+            )
+            let strings = try XCTUnwrap(NSDictionary(contentsOfFile: path) as? [String: String], path)
+            let value = try XCTUnwrap(strings["NSCameraUsageDescription"], "\(language) has no camera string")
+            XCTAssertFalse(value.trimmingCharacters(in: .whitespaces).isEmpty)
+            if language == "en" {
+                XCTAssertEqual(value, english)
+            } else {
+                XCTAssertNotEqual(value, english, "\(language) is still English")
+            }
+        }
+    }
+
+    /// The Mac never uses the camera: no camera key in its Info.plist or its InfoPlist catalog.
+    func testTheMacDeclaresNoCamera() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let plist = try PropertyListSerialization.propertyList(
+            from: try Data(contentsOf: root.appendingPathComponent("Lineform/Info.plist")), options: [], format: nil
+        )
+        let mac = try XCTUnwrap(plist as? [String: Any])
+        XCTAssertNil(mac["NSCameraUsageDescription"])
+        let catalog = try String(contentsOf: root.appendingPathComponent("Lineform/InfoPlist.xcstrings"), encoding: .utf8)
+        XCTAssertFalse(catalog.contains("NSCameraUsageDescription"))
     }
 
     /// The bundled privacy manifest: no tracking, no collected data, and exactly the
@@ -186,5 +233,20 @@ final class PhoneReleaseResourceTests: XCTestCase {
                 .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         }
         return nil
+    }
+
+    /// Change marks (Build 4): Release syncs the save and seen fingerprints through the user's
+    /// iCloud key-value store, shared with the Mac (same bundle id); Debug carries no iCloud at all
+    /// (CLAUDE.md) and uses the in-memory store.
+    func testKeyValueStoreEntitlementIsReleaseOnly() throws {
+        func entitlements(_ name: String) throws -> [String: Any] {
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("LineformiOS/\(name)")
+            let plist = try PropertyListSerialization.propertyList(from: try Data(contentsOf: url), options: [], format: nil)
+            return try XCTUnwrap(plist as? [String: Any])
+        }
+        XCTAssertEqual(try entitlements("LineformiOS.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
+                       "$(TeamIdentifierPrefix)com.lineform.app")
+        XCTAssertNil(try entitlements("LineformiOSDebug.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"])
     }
 }

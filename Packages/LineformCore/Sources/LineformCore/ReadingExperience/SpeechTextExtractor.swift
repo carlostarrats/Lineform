@@ -17,46 +17,122 @@ public enum SpeechTextExtractor {
     private static let imageRegex = MarkdownInlineSyntax.image
     private static let linkRegex = MarkdownInlineSyntax.link
 
+    /// The spoken text of a whole document (or of a passage that does not start at the document's
+    /// beginning: its own front matter is never recognised, since only a document's first line
+    /// can open one).
     public static func spokenText(from markdown: String) -> String {
+        mapped(from: markdown).text
+    }
+
+    /// The spoken text of `range` of `document` (nil = the whole document) with its map back to
+    /// the document. The spoken words are exactly `spokenText(from:)`'s for the same source.
+    public static func mapped(from document: String, range: NSRange? = nil) -> SpokenTextMap {
+        let ns = document as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        let clamped = range.map { NSIntersectionRange($0, full) } ?? full
+        let isWhole = clamped.location == 0 && clamped.length == ns.length
+        let source = isWhole ? document : ns.substring(with: clamped)
+        return mapped(source: source, baseOffset: clamped.location)
+    }
+
+    private static func mapped(source markdown: String, baseOffset: Int) -> SpokenTextMap {
         // CR-stripped: read-aloud must skip a CRLF file's code fences, and an unclosed fence
         // would otherwise swallow (and silence) the rest of the document.
-        let lines = markdownSourceLines(in: markdown).lines
-        let blocks = markdownBlocks(in: lines)
-        var units: [String] = []
+        let split = markdownSourceLines(in: markdown)
+        let lines = split.lines
+        let lineRanges = split.ranges
+        // Only a document's own first line opens front matter: a passage starting at the caret
+        // is never read as one.
+        let blocks = markdownBlocks(in: lines, lineRanges: lineRanges, recognizesFrontMatter: baseOffset == 0)
+        var units = SpokenUnits(baseOffset: baseOffset)
+        var cursor = 0
+        // The front matter title shows once when the first heading repeats it (the renderer's
+        // rule), so it is spoken once too.
+        var skipHeadingMatching: MarkdownFrontMatter?
+
+        func lineRange(_ index: Int) -> NSRange {
+            lineRanges.indices.contains(index) ? lineRanges[index] : NSRange(location: 0, length: 0)
+        }
 
         for block in blocks {
+            let first = cursor
+            let last = block.lastLineIndex(totalLines: lines.count)
+            cursor = last + 1
             switch block {
             case .lines(let range):
-                appendLineRun(lines, range, into: &units)
+                appendLineRun(lines, range, ranges: lineRanges, skipHeadingMatching: &skipHeadingMatching, into: &units)
             case .blockquote(let quoteLines, _):
                 // Only recognized callouts become `.callout` blocks; a plain blockquote reaching here
                 // has no callout token, and an UNRECOGNIZED `[!type]` renders literally, so speak the
                 // text verbatim to match what's on screen.
-                for quote in quoteLines {
-                    append(quote.text, into: &units)
+                for (offset, quote) in quoteLines.enumerated() {
+                    units.append(stripInlineMarkers(quote.text), source: lineRange(first + offset))
                 }
             case .callout(_, let title, let body, _):
                 if let title {
-                    append(title, into: &units)
+                    units.append(stripInlineMarkers(title), source: lineRange(first))
                 }
-                for quote in body {
-                    append(quote.text, into: &units)
+                for (offset, quote) in body.enumerated() {
+                    units.append(stripInlineMarkers(quote.text), source: lineRange(first + 1 + offset))
                 }
             case .list(let items, _):
-                for item in items {
-                    append(item.text, into: &units)
+                for (offset, item) in items.enumerated() {
+                    units.append(stripInlineMarkers(item.text), source: lineRange(first + offset))
                 }
             case .table(let table, _):
-                appendRow(table.headers, into: &units)
-                for row in table.rows { appendRow(row, into: &units) }
+                units.append(rowText(table.headers), source: lineRange(first))
+                for (offset, row) in table.rows.enumerated() {
+                    units.append(rowText(row), source: lineRange(first + 2 + offset))
+                }
             case .image(let alt, let path, _, _):
-                appendRaw(imageSpokenText(alt: alt, path: path), into: &units)
+                units.append(imageSpokenText(alt: alt, path: path), source: lineRange(first))
+            case .frontMatter(let frontMatter, _):
+                // The header as Read shows it: the title, then the date and the author. Never the
+                // raw YAML, never a hidden key.
+                let start = lineRange(first).location
+                let span = NSRange(location: start, length: max(0, NSMaxRange(lineRange(last)) - start))
+                if let title = frontMatter.title {
+                    units.append(stripInlineMarkers(title), source: span)
+                    skipHeadingMatching = frontMatter
+                }
+                if let header = frontMatter.headerLine() {
+                    units.append(header, source: span)
+                }
             case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode:
                 break // skipped: not readable long-form prose (or, for fencedCode, source code)
             }
         }
 
-        return units.joined(separator: "\n")
+        return units.map
+    }
+
+    /// Spoken units joined by "\n", each recorded with its source range.
+    private struct SpokenUnits {
+        let baseOffset: Int
+        private var text = ""
+        private var length = 0
+        private var segments: [SpokenTextMap.Segment] = []
+
+        init(baseOffset: Int) { self.baseOffset = baseOffset }
+
+        /// Appends `text` trimmed, when anything is left.
+        mutating func append(_ raw: String, source: NSRange) {
+            let trimmed = raw.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return }
+            if !segments.isEmpty {
+                text += "\n"
+                length += 1
+            }
+            let unitLength = (trimmed as NSString).length
+            segments.append(SpokenTextMap.Segment(
+                spokenRange: NSRange(location: length, length: unitLength),
+                sourceRange: NSRange(location: source.location + baseOffset, length: source.length)
+            ))
+            text += trimmed
+            length += unitLength
+        }
+
+        var map: SpokenTextMap { SpokenTextMap(text: text, segments: segments, baseOffset: baseOffset) }
     }
 
     static func stripInlineMarkers(_ line: String) -> String {
@@ -94,7 +170,13 @@ public enum SpeechTextExtractor {
 
     // MARK: - Block helpers
 
-    private static func appendLineRun(_ lines: [String], _ range: Range<Int>, into units: inout [String]) {
+    private static func appendLineRun(
+        _ lines: [String],
+        _ range: Range<Int>,
+        ranges: [NSRange],
+        skipHeadingMatching: inout MarkdownFrontMatter?,
+        into units: inout SpokenUnits
+    ) {
         // A plain ``` / ~~~ code fence is now routed to its own `.fencedCode` block by
         // `markdownBlocks(in:)` before a `.lines` run is ever formed, so this should never see a
         // fence delimiter in practice. The guard is kept defensively (cheap, and matches the
@@ -114,30 +196,25 @@ public enum SpeechTextExtractor {
                 continue // the ``` / ~~~ delimiter itself is never spoken
             }
             if openFenceMarker != nil { continue } // fenced code contents are skipped
+            let source = ranges.indices.contains(index) ? ranges[index] : NSRange(location: 0, length: 0)
             if let heading = MarkdownHeadingParser.heading(in: line) {
-                append(heading.title, into: &units)
+                if let frontMatter = skipHeadingMatching {
+                    // Only the document's FIRST heading can repeat the title.
+                    skipHeadingMatching = nil
+                    if frontMatter.titleMatches(heading: heading.title) { continue }
+                }
+                units.append(stripInlineMarkers(heading.title), source: source)
             } else {
-                append(line, into: &units)
+                units.append(stripInlineMarkers(line), source: source)
             }
         }
     }
 
-    private static func appendRow(_ cells: [String], into units: inout [String]) {
-        let spoken = cells
+    private static func rowText(_ cells: [String]) -> String {
+        cells
             .map { stripInlineMarkers($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")
-        appendRaw(spoken, into: &units)
-    }
-
-    /// Strip inline markers from `text`, then append if non-empty after trimming.
-    private static func append(_ text: String, into units: inout [String]) {
-        appendRaw(stripInlineMarkers(text), into: &units)
-    }
-
-    private static func appendRaw(_ text: String, into units: inout [String]) {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if !trimmed.isEmpty { units.append(trimmed) }
     }
 
     /// A standalone `.image` block's spoken text: the alt text, stripped of inline markers, or —

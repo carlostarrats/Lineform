@@ -286,14 +286,22 @@ lives in a lazily made `State` object (`testFactoryPathHasEveryDefault`).
   table tab stops, then restores the anchor, again once in the next `layoutSubviews` because
   UITextView can pull the offset back while it grows `contentSize`. A profile change keeps the top
   passage by its source position.
-- **Tables** are the iOS tab-stop rows (`docs/architecture/rendering.md`, platform seam). The view
-  rescales their stops to `blockAttachmentFitWidth` on every render and width change, and draws
-  the hairline grid behind the text. The row lines end at that fit width, and the column edges are
-  the running sum of the renderer's column fractions (`.markdownTableColumnFractions`, from
-  `fitColumnPercentages`, the numbers the stops are placed with) times the fit width, so no edge
-  cuts a cell that fits its column, whatever the alignment.
-- **Checkboxes.** A tap recognizer begins only on a checkbox glyph rect (`checkboxSourceRange(at:)`,
-  the Mac's glyph hit test).
+- **Tables** are the shared row model (`rendering.md` § The Read drawing layer): natural-width
+  tab stops that never wrap, number columns right-aligned. `layoutTableGrid` draws the header rule
+  and row hairlines behind the text for tables in the overlay window, and puts a
+  `ReadTableScrollBox` (a `UIScrollView` with its own TextKit 1 text view and rule layers) over a
+  table wider than the column; vertical pans pass to the page and the box is hidden from VoiceOver.
+- **Checkboxes** are SF Symbol attachments. A tap recognizer begins only within 44 pt of a box
+  (`checkboxSourceRange(at:)`, clipped at the start of the item's words; the nearest box wins).
+- **Line focus** (Read only, `isReadMode`, which `ReadViewRepresentable` sets when there is no
+  linked scroll): `ReadLineFocusOverlay` washes all but the band, kept at the bounds on every
+  scroll; `scrollViewWillEndDragging` adjusts the target so a line top meets the band; a tap moves
+  a line in (not on a box, link, pill or table box); ↑ / ↓ on a hardware keyboard step a line; the
+  text container's bottom inset adds the room for the last line.
+- **Word highlight** (Read only): `PhoneReadSpokenWordHighlight.swift`, the Mac's behaviour
+  (`editor-behavior.md` § Read-aloud word highlight); `DocumentScreen` passes
+  `ExportCommands.speechForReading` only outside Preview. All of its state is in `State`
+  (`ReadSpokenWordState`); a drag stops following.
 - **Copy and Reconnect pills** are `UIButton` subviews in content coordinates (so a scroll carries
   them), placed with the Mac's values: Copy a 26 pt circle 8 pt inside the column's right edge;
   Reconnect 22 pt high, radius 11, an 11 pt medium label, 8 pt after its run while it fits inside
@@ -380,13 +388,18 @@ above the keyboard, split by a hairline (theme ink at 0.15 through `readableInk`
 Roadmap step 7 (plan `2026-11-22-iphone-styling-sheet.md` in the Lineform-mobile planning folder).
 
 - **Entry.** The word menu's Themes (the "Aa" button is gone): the menu closes and the sheet
-  opens over the page. Only the Mac's six presets show (Original, Quiet, Paper, Code, Calm, Focus),
+  opens over the page. The Mac's presets show in the same two groups: Themes (Original, Quiet,
+  Paper, Code, Calm, Focus) and Accessibility (Low vision, Dyslexia, Listening; next round, Build 1),
   and the card the profile matches is selected.
 - **Sheet.** Coloured from the DISPLAY theme (Automatic Dark Mode applied) and always a step
   apart from the page (`StylingSheet.surface(for:)`, owner review 4): on a light theme the page
   colour at 0.95 of its brightness, hue and saturation kept (white → #F2F2F2, Paper stays warm,
   Calm stays mint); on a dark theme #1F1F1F, with a white 0.26 edge on every preset card, so Quiet
-  never blends. Every ink on it comes from `StylingSheet.Inks`, measured on that surface (labels,
+  never blends. On a page darker than #1F1F1F (Night) the sheet is Quiet's grey instead, so a black
+  sheet never sits on a black page (owner, 2026-11-29). A preset whose own settings were changed
+  (`ReadingProfileStore.isEdited`, what Reset to Theme undoes) draws its card's outline dashed
+  (`ReadingExperienceControls.editedPresetDash`, short dashes, small gaps) and VoiceOver reads
+  "Edited"; the Mac's `ReadingPresetCard` reads the same two, so both apps match. Every ink on it comes from `StylingSheet.Inks`, measured on that surface (labels,
   values and descriptions 4.5:1; the Font menu's name and Reset in Lineform blue as text,
   #2F6BDE / #7FA6F5 made readable; the switches `WordMenuPalette.blueFill`, as Settings'), in
   every display theme (`StylingSheetTests.testEveryInkMeetsAAOnTheSheetInEveryDisplayTheme`). The
@@ -404,16 +417,22 @@ Roadmap step 7 (plan `2026-11-22-iphone-styling-sheet.md` in the Lineform-mobile
   so the Font menu follows the theme too. The sliders keep the system blue (`.tint(.systemBlue)`)
   now that the app's AccentColor is Lineform blue.
 - **Controls.** The Mac panel (`ReadingExperiencePopover.swift`), in its order and with its values:
-  header "Reading"; "Themes" with the six preset cards in three columns; Font (the available
+  header "Reading"; "Themes" with the six theme cards in three columns; "Accessibility" with the
+  three accessibility cards (one column at accessibility text sizes); "Page tint", eight circles
+  (Theme's own, Cream, Blue, Peach, Mint, Grey, Quiet, Night; 26 pt in 44 pt targets, two rows of
+  four when one row does not fit or at accessibility sizes); Font (the available
   grouped options, so Comic Sans, a Mac system font, never shows; a retired font shows the
   default); Font Size, Line Height, Block Spacing (Read / Preview), Letter Spacing and Column
-  Width sliders (continuous, no steps); Reading Ruler and Typewriter Mode with their
+  Width sliders (continuous, no steps); Line Focus (Off, 1, 3 or 5 lines; a menu picker), Word Highlight When Reading Aloud and
+  Increase Contrast (locked on, with the hint "On because Increase Contrast is on in Settings",
+  while the system's Increase Contrast is on), Reading Ruler and Typewriter Mode with their
   descriptions; Reset to Theme (the mockup's and §17's wording; the Mac's panel says Reset to
   Default; it resets only the current preset). The ranges, the value wording
   and the visible font id come from the package's `ReadingExperienceControls`, which the Mac's
   panel forwards to, so the two cannot drift.
 - **Not on the sheet.** The desktop panel has no separate theme picker, margins slider or High
-  Contrast toggle (each preset carries its theme), so the iPhone sheet has none either. Automatic
+  Contrast toggle (each preset carries its theme; a page tint changes only page and ink), so the
+  iPhone sheet has none either. Automatic
   Dark Mode is a Settings row. Column width keeps the Mac's 460–1200 range ("Full" from 1160): on
   a portrait phone the 40 pt margin governs, and the setting shows in landscape.
 - **Persistence.** Every control writes through `ReadingProfileStore` (`applyPreset`, `update`,
@@ -680,8 +699,10 @@ renderer arguments; see `export-and-print.md`). Only the page machinery is the i
 - **Print** (not an export) uses the Styled layout: the document rendered the way Read draws it
   (`ExportContent.styled`), with tables fitted to the page, monochrome code, and local images from
   the document's own folder. Two known differences from the Mac's Styled layout, both matching
-  iPhone Read: code blocks have no background, and the table grid is Read's hairline grid
-  (`LineformReadView.columnEdges`), so a line can cross wrapped cell text.
+  iPhone Read: code blocks have no background, and tables carry horizontal rules only (header in
+  full ink, hairlines between rows, none under the last row; `PhonePageLayout.drawTableGrid`). A
+  table wider than the page column wraps its cells by percentage tab stops once the type has
+  shrunk to the 0.7 floor (`rendering.md` § The Read drawing layer).
 
 The page is always white with the light ink, whatever the app's appearance: `PhonePageLayout`
 draws inside a light `UITraitCollection`, so a dynamic colour such as a link's resolves light in
@@ -769,7 +790,9 @@ reads the whole document. A caret with nothing to read after it (at the end, or 
 after it) reads the whole document from its start. An audio interruption (a call, an alarm)
 pauses reading and the pill shows Paused; its end leaves it paused, `.shouldResume` or not, and
 the pill's play sets the session up again. The rows are Start Speaking, then Pause Speaking or Resume Speaking, and
-Stop Speaking. Speech plays through a `.playback` / `.spokenAudio` audio session, released when
+Stop Speaking. The start keeps a `SpokenTextMap` (`lastReading`) for Read's word highlight; a tap
+on the pill's status area resumes following the voice (`resumeFollowingReading`, VoiceOver action
+"Follow reading"). Speech plays through a `.playback` / `.spokenAudio` audio session, released when
 speech goes idle.
 
 Speech stops whenever the document swaps. `OpenDocument.onDocumentSwap` is a single-subscriber
@@ -811,6 +834,27 @@ path; copy it into `LineformiOSTests/Fixtures/export-parity/` in its own commit.
 > every move, ≈0.2 s to open and ≈0.15 s for the rest (`MenuSlideOverMotion`, the mockup ×3),
 > none under Reduce Motion; a light `UIImpactFeedbackGenerator` bump at an open and at a choice.
 > The words have no ✕; Esc closes from the words.
+>
+> **2026-11-29 — the section stays in the card** (owner: "I never click to go to writing. So why
+> is the writing showing on the right-hand side?"). ← on a section's first page slides the card out
+> with that section STILL in it (`WordMenuNavigation.park()`), never the document. A tap or drag on
+> the card (or Esc on the words) slides it back over the words showing that section
+> (`returnToParkedMenuPage`); choosing a word shows that word's page (the same word keeps its
+> scroll). The strip reads "Back to Files" (or the section's name) while a section is parked.
+> Themes, Read Aloud and the other words that close the menu first fade the parked section out of
+> the card as it slides home (`leaveParked`), so the document is what lands.
+>
+> **The section's corners settle like the document's** (owner, 2026-11-29: "it should be
+> consistent"). A section page shows ← and the page button for `WordMenu.cornerSettleDelay` (4 s,
+> the document's `resumeButtonDuration`); then the ← fades (0.22 s) and the page button becomes ⋯,
+> which slides the words out with that page parked in the card. Every navigation change (a folder,
+> ←, the card tapped back in) brings the ← back. Never on a timer while VoiceOver runs; Esc still
+> goes back.
+>
+> **Menu icons match their text** (owner, 2026-11-29): every menu item's icon carries
+> `menuIconMatchesText(isDestructive:)` — the label's ink, or red beside a destructive item's red
+> text — instead of the AccentColor's blue. Rename and Move to Trash use the destructive role in
+> both the long-press menu and a card's ⋯.
 >
 > **Never clip the page card.** A `clipShape`/`mask` on the document screen breaks the
 > `UITextView`'s safe-area / `adjustedContentInset`: the text moved up under the mode switch and the
@@ -963,10 +1007,10 @@ puts the keyboard away first.
   container resolves and `Lineform.settings.showICloudInSidebar` is on (followed live), and **On My
   iPhone** (iphone icon), the on-device save folder, ALWAYS, beside iCloud too and even when
   empty, so a writer can keep documents on the device (it is one root only if iCloud resolves to
-  the same folder). Debug never resolves iCloud. Nothing else: the iPhone shows no Workspace
-  (`FilesSection.phoneRoots`; the store still models one, dormant, and Files' search skips it), no
-  Open from Files…, no New Document row and no New Folder (the Mac has none) — owner review
-  2026-11-24, matching `mockups/word-menu.html`.
+  the same folder). Debug never resolves iCloud. Then, while Settings › Workspace Folders is on,
+  each Workspace Folder in the order added (2026-11-27, below). Nothing else: no Open from Files…,
+  no New Document row and no New Folder (the Mac has none) — owner review 2026-11-24, matching
+  `mockups/word-menu.html`.
 - **Each root**: its heading (cloud or phone icon; On My iPhone's heading has the mockup's iCloud
   styling: 12 pt uppercase, tertiary ink, the icon beside it) with a **+** in Lineform blue — a
   blue round button with a white +, the New Document pill's blue (`WordMenuRoundButton`, 30 pt
@@ -1021,12 +1065,32 @@ puts the keyboard away first.
   main actor like OpenDocument's own writes. The open document follows a rename or move and lets go
   of a trashed file (`fileWasTrashed(at:)`). Trash is `FileManager.trashItem` only: a refusal shows
   "Couldn’t move “%@” to the Trash." and the file stays. There is no `removeItem` path.
-- **Workspace** (dormant: never shown on iPhone since 2026-11-24; the store code stays):
-  chosen with `.fileImporter(allowedContentTypes: [.folder])`; a plain bookmark under
-  `Lineform.outline.workspaceBookmark`, re-resolved at launch and refreshed when stale; "Workspace
-  folder unavailable" with Change when it is gone. The security scope is held for the store's
-  lifetime (`FilesStore.shared` lives as long as the app). An empty Workspace names the scanned
-  folder ("Scanned folder: %@").
+- **Workspace Folders** (2026-11-27, `docs/superpowers/specs/2026-11-27-workspace-folders-design.md`
+  §3). Settings › Files › **Workspace Folders**, after Sort folders by (`WorkspaceFoldersRows`): a
+  switch, off by default, whose explanation is its VoiceOver hint only (no visible caption; it
+  names Dropbox, Working Copy, Nextcloud and servers connected in Files, and says Google Drive and
+  OneDrive give single files only). While on: one row per folder (name, where it lives in the
+  secondary ink — `WorkspaceLocationLabel`, nil on iPhone unless the folder reports a container
+  name — and a round ×; one VoiceOver element "Notes, Dropbox" with Remove as its own button and
+  a custom action), then **Add Folder…** in Lineform blue, which opens
+  `.fileImporter(allowedContentTypes: [.folder])` (New Folder is built in). Clear Version History
+  stays last, on its own, with space above. The list is the package's `WorkspaceFolderList` (one
+  key, `Lineform.outline.workspaceFolders`, per device); an old build's
+  `Lineform.outline.workspaceBookmark` is moved in once (`migrateIfNeeded`, switch stored on).
+  `FilesRootID.workspace(UUID)`: each workspace's root id is its stable id (raw value
+  `workspace-<uuid>`, used by the collapsed-roots key and App Intents ids), never its path. Each
+  has its own plain bookmark (made while the scope is held, which on iOS carries the grant),
+  scope held for the store's lifetime, state (`.available` / `.unavailable`), monitor while Files
+  is on screen and latest-wins scan. Adding refuses (alert, nothing kept) the same folder twice, a
+  folder inside or holding another workspace, and Lineform's own folders (its iCloud folder, On My
+  iPhone), all on a component boundary through `FileIdentity`. × removes at once and touches
+  nothing on disk; when the open document lives inside, its scope is kept until that document is
+  replaced (`releaseUnusedWorkspaceScopes(keeping:)`, from `DocumentScreen`'s `document.url`
+  change). An unavailable workspace keeps its heading and says "Workspace folder unavailable".
+  Workspaces join Recent, Files' search (headings by name), Export & Print's chooser, Spotlight and
+  the App Intents entity list (`PhoneNoteLibrary.live()` reads `FilesStore.shared.libraryWorkspaces`
+  on the main actor). Moves between a workspace and iCloud / On My iPhone stay refused. While the
+  switch is off the list and its held scopes stay; nothing is listed, scanned or watched.
 - **Watching:** one `DocumentFolderMonitor` per visible root while Files is on screen.
 - **iCloud placeholders:** listed under their real names; opening one downloads it first. No
   Rename, Trash or move until downloaded (`.notDownloaded`, always with the store's notice, and the
@@ -1057,7 +1121,8 @@ is its own grey card (the soft fill, radius 14) under its small label (8 pt betw
 between one card and the next label. Exactly the mockup's groups and rows, by row identity
 (`BasicsSection.basicsGroupRowIDs`): **Headings** (Title, Section), **Emphasis** (Bold, Italic,
 Strikethrough, Code), **Lists** (Bullets, Numbers, Checkbox), **Links & images** (Link, Image) and
-**Blocks** (Quote, Table, Math, Diagram); the reference's other rows are not shown
+**Blocks** (Quote, Table, Math, Diagram), then the marks key, **What the marks mean** (see
+"Change marks"); the reference's other rows are not shown
 (`OutlineBasicsTests.testBasicsGroupsAreTheMockups`). A row is the mockup's three columns
 (1 : 1.2, then 36 pt): its short name ("Title", "Bold", "Bullets": `BasicsSection.name(for:)`),
 the Markdown in grey monospace, and the copy button (drawn 36 pt, a 44 pt target) that copies its
@@ -1074,8 +1139,8 @@ unchanged, byte for byte (`MarkdownReferenceSectionsTests.testIPhoneWordingSpeak
 ### Themes
 
 The word closes the menu and opens the Styling sheet (see "Styling sheet"): the Mac's Reading
-Experience panel, the Mac's six presets (Original, Quiet, Paper, Code, Calm, Focus), selecting the
-preset the profile matches. The sheet has no title (owner review 2): it starts with the small
+Experience panel, the Mac's presets (Themes: Original, Quiet, Paper, Code, Calm, Focus;
+Accessibility: Low vision, Dyslexia, Listening), selecting the preset the profile matches. The sheet has no title (owner review 2): it starts with the small
 "Themes" label (13 pt semibold, secondary ink, 27 pt below the top: the mockup's padding, grabber and
 gap) and the preset cards, then the controls (`word-menu.html` `openThemes()`). On a dark theme the sheet is a step darker than the page (#1F1F1F,
 `StylingSheet.surface(for:)`) and every preset card has a visible light edge (white at 0.26), so the
@@ -1102,7 +1167,7 @@ Mac or a sidebar (`SettingsTests.testNoMacOrSidebarWordingInIPhoneStrings`).
   not resolve, and after `NSUbiquityIdentityDidChange`; `SettingsSection.shownFilesRows`), so never
   in Debug, which has no iCloud entitlement. It is the first row of the Files group.
 - **Check spelling while typing** (`checksSpellingWhileTyping`).
-- **In-app notifications** (`checksForAnnouncements`): it gates the announcement request itself.
+- **Lineform announcements** (`checksForAnnouncements`): it gates the announcement request itself.
 - **Check Document Now** left Settings (owner review 2026-11-24): it is the format row's **Check
   Spelling** (see "The selection row and comment field").
 - **Files:** Show Hidden Folders (`FilesStore.setShowsHidden`, `Lineform.outline.showsHiddenFolders`)
@@ -1214,6 +1279,28 @@ picker (`SaveAsPicker`) is gone. `OpenDocument`'s two calls stay, tested (`Phone
 a file, its first save creates it in that folder (named from its first line, never replacing),
 instead of the save folder; a pasted image goes there too. The next New Document or open clears it.
 Scene restoration keeps working: a path outside the save folder is stored absolute.
+
+### Scan (the + pop-up)
+
+Where Apple's document camera works (`VNDocumentCameraViewController.isSupported`), every Files +
+(a root's round +, workspace roots included, and a folder's New Document pill) is a SwiftUI `Menu`
+(`NewDocumentChoices`, system glass, `.menuOrder(.fixed)`): Document (what + did before) and Scan.
+Elsewhere (the Simulator) the + makes a document at once. `ScanFlow` (`LineformiOS/Scan/`, owned by
+`DocumentScreen`, handed to Files through the `scanFlow` environment value) checks camera access
+(denied or restricted: an alert with the approved line and Settings), shows `DocumentCamera`
+(VisionKit) full screen over the menu, and on Save closes the menu to the page, where "Reading N
+pages…" shows with Cancel (`QuietNotice` with an action). Pages are read one at a time off main
+(`VisionScanTextRecognizer`: `RecognizeDocumentsRequest`, language detection plus the preferred
+languages as hints) inside a background-task assertion; each photo exists only inside its page's
+task and nothing is written but the note. The package's `ScanLayout` (title, headings by letter
+size, list items, paragraphs) and `ScanMarkdownBuilder` (joins, page continuation, escapes, never
+`---` first) make the note; it is saved like New Lineform Note (`newDocument(in:)`, `edit`,
+`flush`; the create records its fingerprint in `coordinatedWrite`), the screen switches to Read,
+and "Scanned N pages into “Title”" shows (`OpenDocument.showNotice`). If the open document cannot
+be put away, `saveNewNoteBeside(_:in:)` writes the note into the chosen folder; if that fails too
+the text is held in `ScanFlow.heldNote` and written once a save succeeds or the app becomes active.
+Cancel, a system end and an empty scan create nothing. Debug only: `-LineformScanPreview` shows the
+pop-up in the Simulator and feeds the mockup's two pages through everything after the camera.
 
 ### Editor commands
 
@@ -1517,8 +1604,9 @@ is ONE assignment, `aiHistory`: the document's `PhoneHistoryController`, set by 
 - **The overlay.** `AIReviewOverlayTextView`, a TextKit 1 `UITextView`, not editable or selectable,
   with its own EMPTY undo manager, laid over the editor (an overlay on `MarkdownEditor`: Write, or
   Preview's top pane; below the chrome) with the editor's text container inset, content inset,
-  padding and page colour. Its storage is its own, so the strike, receded ink, review tint and
-  re-inked runs are ordinary attributes there (the document's storage never sees them). It takes
+  padding and page colour. Its storage is its own, so the strike, receded ink and the insertions'
+  thin purple underline (`ChangeMarkPalette.aiUnderline`, change marks: no tint any more, so no
+  re-inking) are ordinary attributes there (the document's storage never sees them). It takes
   the editor's scroll position BY CHARACTER on make and hands it back on dismantle (the Mac's
   `topAnchor`); it scrolls on its own meanwhile. It takes the keyboard focus (the software keyboard
   goes down) and gives it back if the editor had it. Hardware `UIKeyCommand`s: Return accepts, Esc
@@ -1575,6 +1663,102 @@ Cancel puts the caret back. Send runs `AIActionController.runWholeDocument`, whi
 policy again before `resolvedConnection()`. The review is the same overlay and cards. Tests:
 `WholeDocumentAITests`. Details for both apps: `editor-behavior.md`, "Whole-document AI".
 
+## Change marks
+
+The marks that say what changed (change-marks spec, `docs/superpowers/specs/2026-11-27-change-marks-design.md`):
+orange for text a reload changed while the file was open, the lighter ink for text accepted from
+an AI suggestion, the amber dot on a card for a file changed since it was last opened here, and
+the key in Markdown Basics. None of it is ever in the text, the file or undo.
+
+**The model.** `DocumentChangeMarks` (`LineformiOS/PhoneChangeMarks.swift`), owned by
+`OpenDocument.changeMarks`: `changed` (orange) and `ai` (`AIAuthorshipMarks`), as ranges in the
+text of UTF-16 length `textLength`. Drawing asks `marks(forTextLength:)`, which answers nothing for
+any other length. The app's records (`ChangeMarkRecords`: last-seen, synced fingerprints, the dot
+scanner) are `PhoneChangeMarks.shared`, a `LazyChangeMarkRecords` made on FIRST USE (an open, a
+write, Files on screen), never at launch, under History's home (`NSHomeDirectory()` Application
+Support). The iCloud key-value store only in Release and never under XCTest; Debug and tests keep
+the fingerprints in memory. Tests inject `LazyChangeMarkRecords(records)` built on
+`InMemoryKeyValueSync` and `LastSeenStore(fileURL: nil)`; nil records nothing.
+
+**Reload.** `applyExternalChange` applies the text first (never held), then `markChanges(from:to:)`
+clears the marks and diffs old against new OFF the main thread (`ChangedRanges.marks`, earlier
+orange carried, AI ink carried with `ChangedRanges.carry`). The result lands only if
+`syncGeneration`, `documentGeneration` and the text (exact UTF-16) are still the ones it was
+started for; a newer reload cancels it (`changeMarksTask`). A change of only line endings or a BOM
+draws nothing. A read our own save overtook is dropped before it decides, so it marks nothing.
+`reconcileWithDisk` goes through the same path. One VoiceOver announcement after marks land,
+"Updated, N changes" (plural catalog entry, `OpenDocument.updatedAnnouncement`), never the editor's
+value.
+
+**Records.** `noteSeen` on open, after each applied reload, and in `closeCurrentDocument` (the
+outgoing text, before it goes; `flushNow` follows). `coordinatedWrite` encodes once and calls
+`noteWrite` with exactly those bytes after `.written` (every save branch and `saveNewNoteBeside`);
+a failed write records nothing. `adoptSaveAs` records the staged bytes at the destination. Add to
+Lineform Note's file path (`PhoneNoteText.append(records:)`) records the bytes it wrote; New
+Lineform Note, Read checkboxes, Reconnect and Convert all reach disk through the editor and save.
+`flushForBackground` flushes the records (only if something made them). In-app renames and moves
+carry the last-seen record (`FilesStore.lastSeenFollows`, `OpenDocument.userRenamed` / `followMove`
+/ the first-line rename).
+
+**Swap.** `closeCurrentDocument` (another file, New Document) cancels the diff and clears both
+marks. Going to the background is not a swap. A file deleted while open keeps its marks until the
+next swap.
+
+**Write** (`LineformiOSTextView+ChangeMarks.swift`). `MarkdownEditor` hands the editor the
+document's marks (`changeMarks`, weak, in `State`); the marks call back `changeMarksDidChange`.
+- Typing: a `didProcessEditing` observer (the hook History uses) passes each `.editedCharacters`
+  edit (pre-edit range, replacement length) to `DocumentChangeMarks.applyEdit`: typed text is never
+  orange, typing inside a run splits it, an edit in an AI word drops that word, so undoing an accept
+  removes its ink. `setDocumentText` (`isReplacingWholeText`) is never an edit. An edit no editor
+  reported (`OpenDocument.edit` with a length the marks do not know) clears them.
+- Orange: its own `HighlighterSelectionView` (`changeMarksView`), the highlighter's stroke shape
+  (`HighlighterSelection.path`) in `ChangeMarkPalette.orangeFill` (Increase Contrast as the blue),
+  from TextKit 1 line fragments over the visible lines only (`TextMarks.ranges(intersecting:)` on
+  the visible character range), redrawn in `layoutSubviews` when asked or when the visible origin
+  moved. Under the text, above the Reading Ruler and History's wash, and under the blue selection
+  (the selection's placement counts the orange view as below it). Hidden while History mode or an
+  AI review is up (`isShowingHistoryMode`, `isAIReviewActive` ask for a redraw as they change).
+- AI ink: `noteAIAuthored` (the `AIEditorSurface` call after an accept's edits all landed) adds the
+  ranges; `applyAIInk(in:)` lays `.foregroundColor` = `ChangeMarkPalette.aiText` over the AI marks
+  inside the scope, right after every token-styling pass (`refreshHighlighting`, the typing-delay
+  and scroll passes), so the next pass over a dropped word puts its token ink back.
+
+**Read and Preview** (`LineformiOS/Read/ReadChangeMarksView.swift`). `DocumentScreen` hands
+`ReadViewRepresentable` a `ReadChangeMarks` with the text (`showsChanged` false during History mode
+or an AI review). `LineformReadView` maps them only for the render of that same text
+(`renderedText == desiredText`, length checked): `ReadSourceMarkMapper` walks `.sourceSpan` once per
+render, maps each piece exactly when the rendered run reads the same, otherwise finds the marked
+text in the run near its offset, otherwise scales the offsets into the run (approximate inside
+stripped markup or redrawn blocks, as the scroll restore is). Orange is a `HighlighterSelectionView`
+just above the table rules (the lowest views), redrawn over the visible lines in `layoutSubviews`;
+AI ink is a `.foregroundColor` on the mapped runs of the Read view's own storage. Ink to take away
+re-renders the same text. A render still to come (Preview's text delay) keeps what is on screen
+until it replaces it.
+
+**Dots** (`FilesStore.unreadStates`, `DocumentCardTitle` in `FolderView.swift`). Worked out OFF the
+main thread with `UnreadScanner.state(for:isOpen:)` (stat first; hash only when size or date
+moved; cached) after each scan and for search results (`refreshUnread(for:)` from the search's card
+list), only while Files or a search is visible; merged into the cache; re-checked on
+`SaveFingerprintStore.didChangeNotification`. Nothing at launch. Every `DocumentCard` (folder pages,
+Recent) and `SearchResultCardView` shows the 8 pt amber dot (`ChangeMarkPalette.dot(on: palette.card)`,
+`@ScaledMetric` so it grows with the title) before the title, "Edited by Sam" after the meta line
+when the sync service names who, and VoiceOver hears "Changed since you last opened it" (and the
+name) in the card's value. The open document never gets one.
+
+**Review overlay.** Insertions: `.underlineStyle` single + `.underlineColor` =
+`ChangeMarkPalette.aiUnderline`, the same on every pending change; removals stay struck in the
+receded ink. Accepts are unchanged (one `applyAIEdits` group through `applyRuleEdit`).
+
+**Squiggle.** `spellingUnderlineColor` is `UIColor.systemRed` for the page's light or dark.
+
+**Key.** `BasicsSection`'s last group, `marksGroupID` ("marks"), titled with the package section's
+title ("What the marks mean"), six rows in `ChangeMarkSample` order. Each row
+(`BasicsMarkRow`) is its own soft card (the mockup's `.mrow`): the sample drawn with the real mark
+(orange fill, the dot, AI ink, struck + purple underline, the blue highlighter fill, a dotted
+`systemRed` underline) over the explanation; both wrap. One VoiceOver element reading
+`Row.accessibilityLabel()`; no copy button. Tests: `PhoneChangeMarksTests`,
+`OutlineBasicsTests.testBasicsMarksGroupIsLastWithSixRows`.
+
 ## Check for Updates
 
 The word menu's About Lineform ▸ **Check for Updates…** is the Mac's Lineform ▸ Check for Updates… on iPhone
@@ -1611,7 +1795,7 @@ The Mac's in-app announcements (`app-integration.md` ▸ In-app announcements) o
 `PhoneAnnouncementStore` is the Mac's `AnnouncementStore` without AppKit, on the package's
 `AnnouncementFeed` and `AnnouncementFetcher`, under the Mac's keys (per device).
 
-- **The rules are the Mac's.** The In-app notifications switch gates the REQUEST
+- **The rules are the Mac's.** The Lineform announcements switch gates the REQUEST
   (`checkIfNeeded(isEnabled:)` returns before the fetcher is touched); one check a day, stamped
   before fetching; the last good feed cached and restored in `init` (not while the switch is off);
   nil (learned nothing) leaves the card and the cache, [] retracts both; dismissed ids kept forever;
@@ -1705,9 +1889,9 @@ in the iPhone catalog with the Mac's translations.
   register. `PhoneAppIntentsTests.testAppIntentsMetadataIsEmittedIntoTheApp` asserts the file is
   in the built app.
 - **Notes as entities (iPhone only, 2026-11-25).** `LineformNoteEntity` is a note in iCloud's
-  Lineform folder or On My iPhone (never the Workspace or `Documents/Inbox`): id = root + path
-  inside it (`device:Folder/Note.md`), title = file name without extension, subtitle = "iCloud" /
-  "On My iPhone". `LineformNoteQuery` (suggestions, ids, name search) and `PhoneNoteLibrary` scan
+  Lineform folder, On My iPhone or a Workspace Folder (never `Documents/Inbox`): id = root + path
+  inside it (`device:Folder/Note.md`, `workspace-<uuid>:Note.md`), title = file name without
+  extension, subtitle = "iCloud" / "On My iPhone" / the workspace's own name. `LineformNoteQuery` (suggestions, ids, name search) and `PhoneNoteLibrary` scan
   with Files' own `FilesStore.liveScanner`; an id that leaves its root resolves to nothing.
   **Add to Lineform Note** appends on a line of its own in the file's own line ending
   (`PhoneNoteText.appending`). It never writes behind the open document's back: the note on screen
@@ -1753,8 +1937,12 @@ untinted system controls Lineform blue: alert buttons, menu checkmarks, the Font
 system blue on purpose: Preview's link button (`PhoneInk.Role.linkGlyph`, to match the Mac) and
 the Styling sheet's sliders (`.tint(.systemBlue)` in `StylingSliderRow`).
 
-Increase Contrast is not mapped onto the High Contrast theme. That is a product decision for the
-owner.
+Increase Contrast (next round, Build 1) is the Styling sheet's toggle, stored under the Mac's
+`Lineform.settings.increaseContrast` key, and is forced on while the system's Increase Contrast
+(`UIAccessibility.isDarkerSystemColorsEnabled`, observed by `SystemContrast`) is on. It sets the
+display profile's `increasesContrast`: secondary inks and hairlines move halfway to the ink
+(`Theme.increasedContrastAlpha`) and the highlighter takes its increased opacity. It is still not
+mapped onto the High Contrast theme.
 
 ### Document text does not track Dynamic Type
 
@@ -1893,3 +2081,33 @@ languages, every unit `translated`. Accessibility strings (labels, hints, action
 announcements) are app chrome and are localized like any other. A translation written for the
 iPhone rather than reused from the Mac is listed for the owner in
 `docs/notes/translations-to-review.md`.
+
+## Testing on the owner's iPhone
+
+When a problem only shows while something moves (a jump, a flash, a position that drifts),
+check it on the owner's own iPhone, not just in the simulator. The phone is paired with the Mac
+over Wi‑Fi; no cable is needed. `LineformiOSUITests/PhoneTransitionCaptureUITests` drives the app
+on the phone and takes screenshots back to back (about 12 a second) through the transitions the
+owner checks by eye: the word menu opening with the keyboard up, Files, ← back to the words, and
+Write ↔ Read in the middle of a long note, three rounds each. It asserts nothing; the screenshots
+come back in the result bundle and are measured frame by frame on the Mac. It runs only on a
+device, and only when asked:
+
+```sh
+xcodebuild build-for-testing -project Lineform.xcodeproj -scheme LineformiOS \
+  -testPlan LineformiOSRelease -destination 'id=<device id>' -derivedDataPath /tmp/lfdev \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM=TV4QZT7A7X CODE_SIGN_STYLE=Automatic
+TEST_RUNNER_LINEFORM_DEVICE_CAPTURE=1 xcodebuild test-without-building \
+  -project Lineform.xcodeproj -scheme LineformiOS -testPlan LineformiOSRelease \
+  -destination 'id=<device id>' -derivedDataPath /tmp/lfdev \
+  -only-testing:LineformiOSUITests/PhoneTransitionCaptureUITests \
+  -resultBundlePath /tmp/capture.xcresult \
+  -default-test-execution-time-allowance 900 -maximum-test-execution-time-allowance 900
+xcrun xcresulttool export attachments --path /tmp/capture.xcresult --output-path /tmp/capture
+```
+
+`xcrun devicectl list devices` gives the device id. Ask the owner before each run (about two
+minutes; the phone must stay unlocked). The run installs a Debug copy over the TestFlight app
+(same bundle id, no iCloud): the owner reinstalls from TestFlight afterwards. The test makes one
+note, "Device check", in On My iPhone and reuses it on later runs. The ← and the page strip are
+tapped by their place on screen: hidden Esc buttons share the labels "Back" and "Close menu".

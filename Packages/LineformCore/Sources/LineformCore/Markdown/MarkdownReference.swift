@@ -21,6 +21,11 @@ public struct MarkdownReference {
         /// localizes and it offers no copy button; a code row's is document content, so it never
         /// localizes and it does.
         public var rendersSyntaxAsCode: Bool = true
+        /// A row of the key, "What the marks mean": `syntax` is the sample's words, drawn WITH the
+        /// real mark. A mark row is app chrome like a label row (it localizes and has no copy
+        /// button), but it is not dropped by the iPhone's filter, and it carries a stable
+        /// `identifier`.
+        public var mark: ChangeMarkSample? = nil
 
         public var id: String { identifier ?? syntax }
 
@@ -64,8 +69,27 @@ public struct MarkdownReference {
         /// `.accessibilityLabel(_:)` takes SwiftUI's verbatim overload, which shipped this phrase
         /// in English however complete the catalog was.
         public func accessibilityLabel(in bundle: Bundle = .lineformCore) -> String {
-            String(localized: "\(explanation) Syntax: \(syntax)", bundle: bundle)
+            // A key row reads as one phrase: the sample's name, then what it means. The drawn
+            // sample itself is decorative.
+            if mark != nil { return String(localized: "\(syntax): \(explanation)", bundle: bundle) }
+            return String(localized: "\(explanation) Syntax: \(syntax)", bundle: bundle)
         }
+    }
+
+    /// The mark a key row's sample is drawn with (change-marks spec §5), in the key's order.
+    public enum ChangeMarkSample: String, CaseIterable, Sendable {
+        /// Orange highlight: changed outside Lineform while the file was open.
+        case changedText
+        /// The amber dot beside a file in Files.
+        case unreadDot
+        /// Lighter ink: accepted from your connected AI.
+        case aiText
+        /// Struck original, purple-underlined suggestion: an AI suggestion under review.
+        case aiSuggestion
+        /// The blue highlighter: your selection.
+        case selection
+        /// The spelling squiggle.
+        case misspelling
     }
 
     /// The copy affordance's two halves, produced only by `Row.copyAffordance()`.
@@ -90,11 +114,12 @@ public struct MarkdownReference {
         let all = allSections(in: bundle)
         #if os(iOS)
         // The iPhone's Markdown Basics is Markdown only (the approved mockup): no label rows (Tab,
-        // Block Spacing) and no Spelling or Search groups.
+        // Block Spacing) and no Spelling or Search groups. The key's mark rows stay: the key is
+        // the last group on both apps.
         return all.compactMap { section in
             guard !["spelling", "search"].contains(section.id) else { return nil }
             var section = section
-            section.rows.removeAll { !$0.rendersSyntaxAsCode }
+            section.rows.removeAll { !$0.rendersSyntaxAsCode && $0.mark == nil }
             return section
         }
         #else
@@ -155,7 +180,37 @@ public struct MarkdownReference {
         Section(id: "search", title: String(localized: "Search", bundle: bundle), rows: [
             searchRow(in: bundle),
         ]),
+        marksSection(in: bundle),
         ]
+    }
+
+    /// "What the marks mean" (change-marks spec §5): last on both apps, six rows in the key's
+    /// order, each sample drawn with the real mark by the view.
+    static func marksSection(in bundle: Bundle) -> Section {
+        func row(_ mark: ChangeMarkSample, _ sample: String, _ explanation: String) -> Row {
+            Row(identifier: "mark-\(mark.rawValue)", syntax: sample, explanation: explanation,
+                rendersSyntaxAsCode: false, mark: mark)
+        }
+        return Section(id: "marks", title: String(localized: "What the marks mean", bundle: bundle), rows: [
+            row(.changedText, String(localized: "Highlighted in orange", bundle: bundle),
+                String(localized: "Changed outside Lineform while open: an agent, another app, someone else", bundle: bundle)),
+            row(.unreadDot, String(localized: "Dot beside a file", bundle: bundle),
+                String(localized: "Changed since you last opened it", bundle: bundle)),
+            row(.aiText, String(localized: "Lighter text", bundle: bundle),
+                String(localized: "Written by your connected AI; turns normal once you edit it", bundle: bundle)),
+            row(.aiSuggestion, String(localized: "struck underlined", bundle: bundle),
+                String(localized: "An AI suggestion waiting for Accept or Reject", bundle: bundle)),
+            row(.selection, String(localized: "Highlighted in blue", bundle: bundle),
+                String(localized: "Your selection", bundle: bundle)),
+            row(.misspelling, String(localized: "Squiggly underline", bundle: bundle),
+                String(localized: "A possible misspelling", bundle: bundle)),
+        ])
+    }
+
+    /// The two halves of the suggestion sample, drawn struck and underlined. The row's `syntax`
+    /// ("struck underlined") is the whole phrase VoiceOver reads.
+    public static func suggestionSampleParts(in bundle: Bundle = .lineformCore) -> (removed: String, inserted: String) {
+        (String(localized: "struck", bundle: bundle), String(localized: "underlined", bundle: bundle))
     }
 
     // MARK: - Platform wording

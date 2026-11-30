@@ -5,7 +5,8 @@ import UIKit
 /// The iPhone review overlay (spec "AI review: option A"), the Mac's `AIReviewTextView`: a
 /// read-only TextKit 1 `UITextView` laid exactly over the editor while a review is up, showing
 /// `AIReviewComposition` — each pending original struck through in History's receded ink, its
-/// replacement on the review tint (inks re-measured against the tint, `reviewReplacementInk`). The
+/// replacement underlined in the thin AI purple (`ChangeMarkPalette.aiUnderline`, change marks;
+/// no tint, so the highlighter's inks stay as they are). The
 /// document's text storage never holds a suggestion, so autosave, live reload and undo can never
 /// write one to the `.md`.
 ///
@@ -42,6 +43,12 @@ final class AIReviewOverlayTextView: UITextView {
         weak var editor: LineformTextView?
         /// The editor held the keyboard when the review opened: it gets it back at the end.
         var editorHadFocus = false
+        /// The AI underline, drawn rather than a text attribute (`redrawUnderlinesIfNeeded`).
+        var underlineLayer: CAShapeLayer?
+        /// What the drawn underline was made for; nil: draw again.
+        var underlineKey: [Int]?
+        /// The editor's name line, copied so the name stays on the page during a review.
+        var nameTag: DocumentNameTag?
     }
 
     private var stateStorage: State?
@@ -90,8 +97,7 @@ final class AIReviewOverlayTextView: UITextView {
     // MARK: - Presenting
 
     /// Draws `composition` with the editor's Markdown styling for `profile`, then the review's
-    /// strike, dimming and tint. The current change's replacement is on the full tint; with several
-    /// pending (Proofread), the others on the lighter one.
+    /// strike, dimming and purple underline (the same on every pending change).
     ///
     /// A decision (accept, reject, a new current change) re-presents a composition that differs
     /// from the one on screen in one span and a few changes' tints. With the same profile, only
@@ -122,11 +128,12 @@ final class AIReviewOverlayTextView: UITextView {
         }
         backgroundColor = theme.backgroundColor
         indicatorStyle = theme.usesDarkChrome ? .white : .black
+        reviewState.underlineKey = nil
+        setNeedsLayout()
     }
 
-    /// The strike and dimming of every pending original, and the tint (with re-measured inks) of
-    /// every replacement, inside `scope` only. Over freshly styled text, so the re-ink starts from
-    /// the highlighter's inks.
+    /// The strike and dimming of every pending original, and the purple underline of every
+    /// replacement, inside `scope` only, over freshly styled text.
     private static func applyReviewStyling(_ composition: AIReviewComposition, currentID: Int?, theme: Theme,
                                            to storage: NSTextStorage, within scope: NSRange) {
         let receded = HistoryPalette.recededInk(for: theme)
@@ -136,27 +143,12 @@ final class AIReviewOverlayTextView: UITextView {
             storage.addAttributes([.foregroundColor: receded,
                                    .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: clamped)
         }
-        for (id, ranges) in composition.replacementRanges {
-            let isCurrent = id == currentID || composition.replacementRanges.count == 1
-            let tint = isCurrent ? HistoryPalette.reviewInsertTint(for: theme) : HistoryPalette.reviewInsertOtherTint(for: theme)
-            for range in ranges {
-                let clamped = NSIntersectionRange(range, scope)
-                guard clamped.length > 0 else { continue }
-                storage.addAttribute(.backgroundColor, value: tint, range: clamped)
-                // The highlighter's inks are set against the page; on the tint a link (and, on
-                // Quiet, code) falls under AA. Re-ink just the runs that need it.
-                storage.enumerateAttribute(.foregroundColor, in: clamped) { value, run, _ in
-                    guard let ink = value as? UIColor else { return }
-                    let onTint = HistoryPalette.reviewReplacementInk(ink, for: theme, on: tint)
-                    guard onTint !== ink else { return }
-                    storage.addAttribute(.foregroundColor, value: onTint, range: run)
-                }
-            }
-        }
+        // Insertions: the thin purple underline is drawn by the view, under the letters' descenders
+        // (`redrawUnderlinesIfNeeded`): a text underline skips "(" and ")" and sat on the letters.
     }
 
-    /// How a change is drawn: absent (plain document or accepted text), pending on the full tint,
-    /// or pending on the lighter one.
+    /// Whether a change is drawn, and whether it is the current one (the look an incremental
+    /// present compares; the underline itself is the same for every pending change).
     private enum ChangeLook: Equatable { case plain, current, other }
 
     private static func look(of id: Int, in composition: AIReviewComposition, currentID: Int?) -> ChangeLook {
@@ -279,17 +271,95 @@ final class AIReviewOverlayTextView: UITextView {
     func matchGeometry(of editor: LineformTextView) {
         reviewState.editor = editor
         if textContainerInset != editor.textContainerInset { textContainerInset = editor.textContainerInset }
+        // The editor's insets already hold the safe area (it adjusts nothing itself); adjusting
+        // the overlay's again put the review's text 62 pt below the page's.
+        if contentInsetAdjustmentBehavior != editor.contentInsetAdjustmentBehavior {
+            contentInsetAdjustmentBehavior = editor.contentInsetAdjustmentBehavior
+        }
         if contentInset != editor.contentInset { contentInset = editor.contentInset }
         if textContainer.lineFragmentPadding != editor.textContainer.lineFragmentPadding {
             textContainer.lineFragmentPadding = editor.textContainer.lineFragmentPadding
         }
         backgroundColor = editor.backgroundColor
+        matchNameTag(of: editor)
+    }
+
+    /// The page's name stays where it was while the review covers the editor (it vanished during
+    /// every review). A copy that is never tappable: renaming waits until the review ends.
+    private func matchNameTag(of editor: LineformTextView) {
+        guard let shown = editor.state.nameTag?.shownNameAndInk else {
+            reviewState.nameTag?.removeFromSuperview()
+            reviewState.nameTag = nil
+            return
+        }
+        let tag = reviewState.nameTag ?? {
+            let made = DocumentNameTag.make()
+            addSubview(made)
+            reviewState.nameTag = made
+            return made
+        }()
+        tag.update(name: shown.name, ink: shown.ink, canRename: false)
     }
 
     override func layoutSubviews() {
         // The editor's side insets follow its width (`EditorReadingLayout`); the overlay has the same.
         if let editor = reviewState.editor { matchGeometry(of: editor) }
         super.layoutSubviews()
+        layoutDocumentNameTag(reviewState.nameTag, top: LineformTextView.verticalInset)
+        redrawUnderlinesIfNeeded()
+    }
+
+    /// How far below the baseline the AI underline runs: under the descenders of "(", "g" and the
+    /// like, as on the Mac (owner, 2026-11-28: it sat right under the letters, broken by them).
+    static let underlineDrop: CGFloat = 4
+
+    /// Draws the purple underline under every replacement (white space at its ends left out), once
+    /// per composition and width, as one shape that scrolls with the text.
+    private func redrawUnderlinesIfNeeded() {
+        let ranges = composition.replacementRanges.values.joined().map { $0 }
+        let key = [Int(bounds.width), textStorage.length, ranges.count] + ranges.flatMap { [$0.location, $0.length] }
+        guard reviewState.underlineKey != key else { return }
+        reviewState.underlineKey = key
+        let shape = reviewState.underlineLayer ?? {
+            let made = CAShapeLayer()
+            made.lineWidth = 1
+            made.fillColor = nil
+            layer.addSublayer(made)
+            reviewState.underlineLayer = made
+            return made
+        }()
+        let theme = Theme.theme(for: reviewState.presentedProfile ?? .original)
+        shape.strokeColor = ChangeMarkPalette.aiUnderline(for: theme).cgColor
+        shape.zPosition = 1
+        let text = textStorage.string as NSString
+        let path = CGMutablePath()
+        let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
+        for range in ranges {
+            let trimmed = ChangeMarkPalette.underlineRange(range, in: text)
+            guard trimmed.length > 0, NSMaxRange(trimmed) <= text.length else { continue }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: trimmed, actualCharacterRange: nil)
+            layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { [layoutManager, textContainer] rect, _, _, lineGlyphs, _ in
+                let part = NSIntersectionRange(lineGlyphs, glyphs)
+                guard part.length > 0 else { return }
+                // A line's own trailing space or newline is not underlined either.
+                var box = layoutManager.boundingRect(forGlyphRange: part, in: textContainer)
+                let lastCharacter = layoutManager.characterIndexForGlyph(at: NSMaxRange(part) - 1)
+                if lastCharacter < text.length, let scalar = Unicode.Scalar(text.character(at: lastCharacter)),
+                   CharacterSet.whitespacesAndNewlines.contains(scalar), part.length > 1 {
+                    box = layoutManager.boundingRect(forGlyphRange: NSRange(location: part.location, length: part.length - 1),
+                                                     in: textContainer)
+                }
+                let baseline = rect.minY + layoutManager.location(forGlyphAt: part.location).y
+                let y = (origin.y + baseline + Self.underlineDrop).rounded() + 0.5
+                path.move(to: CGPoint(x: origin.x + box.minX, y: y))
+                path.addLine(to: CGPoint(x: origin.x + box.maxX, y: y))
+            }
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.frame = CGRect(origin: .zero, size: contentSize)
+        shape.path = path
+        CATransaction.commit()
     }
 
     /// Every drawn range of the current change: struck, replacements and the change itself.

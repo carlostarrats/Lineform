@@ -91,7 +91,8 @@ final class ExportCommands {
     @ObservationIgnored private var isAudioSessionActive: Bool
     @ObservationIgnored private var speechObservation: AnyCancellable?
     /// The text the last reading spoke, so the finished pill can read it again from the start.
-    @ObservationIgnored private var lastSpokenText: String?
+    /// What was last read (its map and the document text it was built from), for Read again.
+    @ObservationIgnored private var lastReading: (map: SpokenTextMap, documentText: String)?
     @ObservationIgnored private var failureNoticeTask: Task<Void, Never>?
     /// The audio session's interruptions (a call, an alarm, Siri). Began pauses reading and the
     /// pill shows it paused; ended leaves it paused, even with `.shouldResume`: the writer resumes.
@@ -119,7 +120,7 @@ final class ExportCommands {
         printPaper = regional
         speechState = speech.state
         readAloudPill = .hidden
-        lastSpokenText = nil
+        lastReading = nil
         isAudioSessionActive = false
         speechObservation = nil
         failureNotice = nil
@@ -273,11 +274,22 @@ final class ExportCommands {
     /// the whole document from the start, rather than doing nothing.
     func startReadingAloud(selection: NSRange?, mode: EditorDisplayMode) {
         guard let document else { return }
-        var spoken = SpeechTextExtractor.spokenText(from: Self.speechSource(text: document.text, selection: selection, mode: mode))
-        if selection?.length == 0, Self.isBlank(spoken) {
-            spoken = SpeechTextExtractor.spokenText(from: document.text)
+        // The mapped extractor speaks the same words and records where each run came from (with
+        // the start's base offset), so Read can highlight the spoken word.
+        var map = SpeechTextExtractor.mapped(from: document.text,
+                                             range: Self.speechSourceRange(text: document.text, selection: selection, mode: mode))
+        if selection?.length == 0, Self.isBlank(map.text) {
+            map = SpeechTextExtractor.mapped(from: document.text)
         }
-        speak(spoken)
+        speak(map, documentText: document.text)
+    }
+
+    /// The window's read-aloud, for the Read view's word highlight.
+    var speechForReading: SpeechController { speech }
+
+    /// The pill's status area: back to the spoken line, and the page follows it again.
+    func resumeFollowingReading() {
+        speech.resumeFollowing()
     }
 
     private static func isBlank(_ text: String) -> Bool {
@@ -301,26 +313,26 @@ final class ExportCommands {
 
     /// Reads what was last read again, from its beginning. Only after a reading has finished.
     func replayReading() {
-        guard readAloudPill == .finished, let lastSpokenText else { return }
-        speak(lastSpokenText)
+        guard readAloudPill == .finished, let lastReading else { return }
+        speak(lastReading.map, documentText: lastReading.documentText)
     }
 
     /// Ends reading and closes the pill (its ✕).
     func stopReading() {
         readAloudPill = .hidden
-        lastSpokenText = nil
+        lastReading = nil
         speech.stop()
     }
 
-    private func speak(_ spoken: String) {
-        guard !Self.isBlank(spoken) else { return }
+    private func speak(_ map: SpokenTextMap, documentText: String) {
+        guard !Self.isBlank(map.text) else { return }
         if !isAudioSessionActive || wasInterrupted {
             audioSession.activateForSpeech()
             isAudioSessionActive = true
             wasInterrupted = false
         }
-        lastSpokenText = spoken
-        speech.startSpeaking(spoken)
+        lastReading = (map, documentText)
+        speech.startSpeaking(map, documentText: documentText)
     }
 
     /// The screen calls this whenever the document swaps file (New, open, a reload into another
@@ -332,6 +344,15 @@ final class ExportCommands {
 
     /// The Mac's `speechSource(for:)`: a Read-mode selection is in rendered coordinates and is
     /// never used to cut the source.
+    static func speechSourceRange(text: String, selection: NSRange?, mode: EditorDisplayMode) -> NSRange? {
+        let length = (text as NSString).length
+        if mode != .read, let range = selection, range.length > 0, NSMaxRange(range) <= length { return range }
+        if mode != .read, let range = selection, range.location <= length {
+            return NSRange(location: range.location, length: length - range.location)
+        }
+        return nil
+    }
+
     static func speechSource(text: String, selection: NSRange?, mode: EditorDisplayMode) -> String {
         let source = text as NSString
         if mode != .read, let range = selection, range.length > 0, NSMaxRange(range) <= source.length {

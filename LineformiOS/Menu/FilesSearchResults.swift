@@ -20,7 +20,8 @@ struct SearchResultCard: Identifiable, Equatable {
     /// "iCloud"), so a card never shows the container's folder name ("Documents").
     static func cards(
         from rows: [SearchRow], currentTitle: String, currentURL: URL? = nil, rootNames: [String: String] = [:],
-        modifiedDate: (URL) -> Date? = SearchResultCard.fileModifiedDate, now: Date = Date()
+        modifiedDate: (URL) -> Date? = SearchResultCard.fileModifiedDate, now: Date = Date(),
+        holdingNameOnlyCards: Bool = false
     ) -> [SearchResultCard] {
         func folderName(of url: URL) -> String {
             let parent = url.deletingLastPathComponent().standardizedFileURL
@@ -28,6 +29,8 @@ struct SearchResultCard: Identifiable, Equatable {
         }
         var cards: [SearchResultCard] = []
         var indexByKey: [String: Int] = [:]
+        /// Cards with a match inside the text (this document, or another file's contents).
+        var matchedInside = Set<String>()
         for row in rows {
             let key: String
             let title: String
@@ -50,6 +53,7 @@ struct SearchResultCard: Identifiable, Equatable {
                     detail = folder
                 }
             }
+            if case .fileName = row.kind {} else { matchedInside.insert(key) }
             if let index = indexByKey[key] {
                 // A file-name card picks up the first matching line when one arrives.
                 if cards[index].snippet == nil, let snippet = row.snippet {
@@ -61,7 +65,10 @@ struct SearchResultCard: Identifiable, Equatable {
             indexByKey[key] = cards.count
             cards.append(SearchResultCard(id: key, title: title, detail: detail, snippet: row.snippet, row: row))
         }
-        return cards
+        // While file contents are still being searched, a card matched only by its name may yet
+        // get its line: it waits, so every card appears whole (owner, 2026-11-28).
+        guard holdingNameOnlyCards else { return cards }
+        return cards.filter { matchedInside.contains($0.id) }
     }
 
     /// A file's modification date, read fresh from disk (never a cached `URL` resource value).
@@ -198,7 +205,7 @@ struct FilesSearchResults: View {
             switch root.id {
             case .icloud: names[folder.path] = FilesSection.iCloudHeading
             case .device: names[folder.path] = FilesStore.deviceTitle
-            case .workspace: break
+            case .workspace: names[folder.path] = root.title
             }
         }
         return names
@@ -208,7 +215,8 @@ struct FilesSearchResults: View {
     private var cardList: some View {
         let cards = SearchResultCard.cards(
             from: controller.rows, currentTitle: WordMenu.documentTitle(for: document.url), currentURL: document.url,
-            rootNames: Self.rootNames(store)
+            rootNames: Self.rootNames(store),
+            holdingNameOnlyCards: controller.isSearchingFiles
         )
         VStack(alignment: .leading, spacing: WordMenuMetrics.rowSpacing) {
             if let status = controller.visibleStatusText {
@@ -219,7 +227,7 @@ struct FilesSearchResults: View {
             }
             WordMenuCardGrid(items: cards) { card in
                 let actions = item(for: card).map { FilesSwipeAction.actions(for: $0, store: store) } ?? []
-                SearchResultCardView(card: card) {
+                SearchResultCardView(card: card, unread: unread(for: card)) {
                     session?.noteOpenedDocument()
                     controller.activate(card.row, dismiss: onDismiss)
                 }
@@ -233,6 +241,17 @@ struct FilesSearchResults: View {
                     .padding(.horizontal, 4)
             }
         }
+        // The dots of the files found, worked out off the main thread while the search is up.
+        .task(id: cards.compactMap(\.row.url)) {
+            await store.refreshUnread(for: cards.compactMap(\.row.url))
+        }
+    }
+
+    /// A found file's dot state: none for the open document.
+    private func unread(for card: SearchResultCard) -> UnreadState? {
+        guard let url = card.row.url else { return nil }
+        if let open = document.url, FilesStore.key(open) == FilesStore.key(url) { return nil }
+        return store.unreadState(for: url)
     }
 }
 
@@ -292,6 +311,7 @@ private struct SearchMatchRowView: View {
 
 private struct SearchResultCardView: View {
     var card: SearchResultCard
+    var unread: UnreadState?
     var action: () -> Void
     @Environment(\.wordMenuPalette) private var palette
 
@@ -299,11 +319,8 @@ private struct SearchResultCardView: View {
         let shape = RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: card.title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(palette.color(palette.ink))
-                    .lineLimit(2)
-                Text(verbatim: card.detail)
+                DocumentCardTitle(title: card.title, showsDot: unread?.isUnread == true)
+                Text(verbatim: DocumentCardTitle.meta(card.detail, unread: unread))
                     .font(.caption)
                     .foregroundStyle(palette.color(palette.secondary))
                     .lineLimit(1)
@@ -326,6 +343,8 @@ private struct SearchResultCardView: View {
         }
         .buttonStyle(WordMenuPressStyle())
         .accessibilityElement(children: .combine)
+        // The dot is drawn only: VoiceOver hears it here.
+        .accessibilityValue(Text(verbatim: DocumentCardTitle.spokenUnread(unread) ?? ""))
     }
 
     /// The snippet with its match in bold, in the ink.

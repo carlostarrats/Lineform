@@ -14,15 +14,32 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
     let store: AIConnectionStore
 
     @Published private(set) var selection: AIProvider
-    @Published var key = ""
-    @Published var address = ""
-    @Published var model = ""
+    /// Editing a field clears the last refusal (it was about the old value).
+    @Published var key = "" { didSet { if key != oldValue { clearStaleRefusal() } } }
+    @Published var address = "" { didSet { if address != oldValue { clearStaleRefusal() } } }
+    @Published var model = "" { didSet { if model != oldValue { clearStaleRefusal() } } }
     @Published private(set) var error: AIConnectError?
+    /// The check's refusal (a key that can't send requests, a model it can't use, no network).
+    @Published private(set) var checkFailure: AIConnectionCheck.Failure?
+    /// The check is running: Connect shows "Checking…" and can't be tapped again.
+    @Published private(set) var isChecking = false
     @Published private(set) var keyMissing = false
+    /// The check, injectable for tests (a fake transport, no network).
+    var verify: (AIConnection) async -> AIClientError? = { await AIConnectionCheck.verify($0) }
+    /// Other's model list, asked on the same Connect tap; injectable for tests.
+    var listModels: (AIConnection) async -> [String] = { await AIServerModels.list(for: $0) }
+    /// What Other's server listed during the last Connect tap.
+    private var listedModels: [String] = []
 
     init(store: AIConnectionStore) {
         self.store = store
         selection = store.connectedProvider ?? .claude
+    }
+
+    private func clearStaleRefusal() {
+        guard !isChecking, error != nil || checkFailure != nil else { return }
+        error = nil
+        checkFailure = nil
     }
 
     /// The presence check, each time the sheet appears.
@@ -38,6 +55,7 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
         address = ""
         model = ""
         error = nil
+        checkFailure = nil
     }
 
     var paneState: ConnectAIPaneState {
@@ -68,13 +86,45 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
     var showsAddressAndModelFields: Bool { selection == .other }
     var showsModelPicker: Bool { !selection.models.isEmpty }
 
-    /// The consent step. Stores the key (and Other's address and model), deleting every other
-    /// provider's key; makes no request. True when connected.
+    /// The consent step, checked: one tiny request with the typed key, then the key is stored
+    /// only if the AI answered (owner, 2026-11-28). True when connected.
+    @discardableResult
+    func connectChecked() async -> Bool {
+        guard !isChecking else { return false }
+        error = nil
+        checkFailure = nil
+        let proposed = store.proposedConnection(selection, key: key, address: address, model: model)
+        let connection: AIConnection
+        switch proposed {
+        case .failure(let refusal):
+            error = refusal
+            return false
+        case .success(let made):
+            connection = made
+        }
+        isChecking = true
+        var checked = connection
+        listedModels = []
+        if selection == .other {
+            listedModels = await listModels(connection)
+            checked = AIServerModels.connection(connection, typedModel: model, listed: listedModels)
+        }
+        let failure = await verify(checked)
+        isChecking = false
+        if let failure {
+            checkFailure = .request(failure)
+            return false
+        }
+        return connect()
+    }
+
+    /// Stores the key (and Other's address and model), deleting every other provider's key;
+    /// makes no request (`connectChecked` has made the one). True when connected.
     @discardableResult
     func connect() -> Bool {
         let result: AIConnectError?
         if selection == .other {
-            result = store.connectOther(address: address, key: key, model: model)
+            result = store.connectOther(address: address, key: key, model: model, listedModels: listedModels)
         } else {
             result = store.connect(selection, key: key)
         }
@@ -92,6 +142,7 @@ final class ConnectAIFormModel: ObservableObject, Identifiable {
         store.disconnect()
         keyMissing = false
         error = nil
+        checkFailure = nil
     }
 
     /// Everything Connect Your AI and the AI messages can show on iPhone, in English, for the
@@ -156,6 +207,8 @@ struct ConnectAISection: View {
         String(localized: "Use your own AI account to rewrite and proofread. Nothing is sent until you choose an action.")
     }
     static var askAITitle: String { String(localized: "Ask AI…") }
+    /// Connect while its one check request runs.
+    static var checkingTitle: String { String(localized: "Checking…") }
     /// What Ask AI… sends (the comment field is gone: the AI sheet takes any instruction).
     static var askAINote: String { String(localized: "Sends the whole document to your AI.") }
 
@@ -244,19 +297,14 @@ struct ConnectAISection: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("connectAI.connected")
         if form.showsModelPicker { modelPicker }
+        if form.selection == .other { otherModelRow }
         if form.selection == .other, let endpoint = store.otherEndpoint {
             Text(verbatim: endpoint.absoluteString)
                 .font(.footnote)
                 .foregroundStyle(palette.color(palette.secondary))
                 .textSelection(.enabled)
                 .padding(.horizontal, 4)
-        }
-        if Self.showsAskAI(isConnected: store.isConnected, mode: mode, hasText: hasText) {
-            WordMenuRow(title: Self.askAITitle, note: Self.askAINote, accessory: .none) {
-                onAskAI()
-            }
-            .accessibilityIdentifier("connectAI.askAI")
-            .padding(.top, 6)
+                .padding(.bottom, WordMenuNote.gapBelow)
         }
         WordMenuRow(title: ConnectAIPresentation.disconnectTitle, accessory: .none, isDestructive: true) {
             form.disconnect()
@@ -288,9 +336,7 @@ struct ConnectAISection: View {
                 .accessibilityIdentifier("connectAI.model")
                 .wordMenuField()
         } else {
-            if let url = form.selection.createKeyURL {
-                WordMenuRow(title: ConnectAIPresentation.createKeyTitle, accessory: .external) { openURL(url) }
-            }
+            // No "get a key" link (owner, 2026-11-28: keep it simple).
             SecureField(ConnectAIPresentation.keyLabel, text: $form.key)
                 .accessibilityIdentifier("connectAI.key")
                 .wordMenuField()
@@ -299,14 +345,15 @@ struct ConnectAISection: View {
             WordMenuNote(text: guidance)
         }
         if form.showsModelPicker { modelPicker }
-        if let error = form.error {
-            Text(error.message)
+        if let message = form.error?.message ?? form.checkFailure?.message {
+            Text(message)
                 .font(.subheadline)
                 .foregroundStyle(palette.color(palette.destructive))
                 .padding(.horizontal, 4)
                 .accessibilityIdentifier("connectAI.error")
         }
-        WordMenuPrimaryButton(title: form.connectTitle) { connect() }
+        WordMenuPrimaryButton(title: form.isChecking ? Self.checkingTitle : form.connectTitle) { connect() }
+            .disabled(form.isChecking)
             .accessibilityHint(Text(form.consentNote))
             .accessibilityIdentifier("connectAI.connect")
         // What is sent, to whom, and the privacy note: small secondary text under the button.
@@ -337,10 +384,27 @@ struct ConnectAISection: View {
             }
             .pickerStyle(.inline)
         } label: {
-            WordMenuRowLabel(
-                title: ConnectAIPresentation.modelLabel,
-                accessory: .text(current)
+            // Looks tappable: the model's name with the menu's up/down chevron (owner, 2026-11-28).
+            HStack(spacing: 8) {
+                Text(ConnectAIPresentation.modelLabel)
+                    .foregroundStyle(palette.color(palette.ink))
+                Spacer(minLength: 8)
+                Text(verbatim: current)
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget)
+            .background(
+                RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
+                    .fill(palette.color(palette.soft))
             )
+            .contentShape(Rectangle())
         }
         .buttonStyle(WordMenuPressStyle())
         .accessibilityLabel(ConnectAIPresentation.modelLabel)
@@ -348,11 +412,64 @@ struct ConnectAISection: View {
         .accessibilityIdentifier("connectAI.modelPicker")
     }
 
-    /// The consent step, with what happened said aloud: "Connected", or the refusal.
+    /// Other's model while connected, shown like the big three's (owner, 2026-11-28 evening):
+    /// a menu of what the server listed at Connect, or just the name when it listed nothing.
+    @ViewBuilder
+    private var otherModelRow: some View {
+        let current = store.otherModel ?? ConnectAIPresentation.serverDefaultModel
+        let label = HStack(spacing: 8) {
+            Text(ConnectAIPresentation.modelLabel)
+                .foregroundStyle(palette.color(palette.ink))
+            Spacer(minLength: 8)
+            Text(verbatim: current)
+                .foregroundStyle(palette.color(palette.secondary))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !store.otherModels.isEmpty {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget)
+        .background(
+            RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius, style: .continuous)
+                .fill(palette.color(palette.soft))
+        )
+        .contentShape(Rectangle())
+        if store.otherModels.isEmpty {
+            label
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("connectAI.otherModel")
+        } else {
+            Menu {
+                Picker(ConnectAIPresentation.modelLabel, selection: Binding(
+                    get: { store.otherModel ?? "" },
+                    set: { store.setOtherModel($0) }
+                )) {
+                    ForEach(store.otherModels, id: \.self) { name in
+                        Text(verbatim: name).tag(name)
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: { label }
+            .buttonStyle(WordMenuPressStyle())
+            .accessibilityLabel(ConnectAIPresentation.modelLabel)
+            .accessibilityValue(Text(verbatim: current))
+            .accessibilityIdentifier("connectAI.otherModel")
+        }
+    }
+
+    /// The consent step, checked, with what happened said aloud: "Connected", or the refusal.
     private func connect() {
-        let connected = form.connect()
-        if let spoken = Self.connectAnnouncement(connected: connected, error: form.error) {
-            ChromeAnnouncer.announce(spoken)
+        ChromeAnnouncer.announce(Self.checkingTitle)
+        Task {
+            let connected = await form.connectChecked()
+            let spoken = connected ? ConnectAIPresentation.connectedText : (form.error?.message ?? form.checkFailure?.message)
+            if let spoken { ChromeAnnouncer.announce(spoken) }
         }
     }
 }

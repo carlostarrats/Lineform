@@ -36,7 +36,8 @@ final class HistoryModeTests: XCTestCase {
         // The controller says when: only once a version is kept.
         let (controller, textView) = makeEditor(text)
         XCTAssertFalse(controller.hasHistory)
-        XCTAssertFalse(WordMenuItem.visible(hasHistory: controller.hasHistory).contains(.history))
+        // Listed either way (owner, 2026-11-28); empty, the page says how versions are made.
+        XCTAssertTrue(WordMenuItem.visible(hasHistory: controller.hasHistory).contains(.history))
         XCTAssertEqual(controller.passageSummaries(text: textView.text), [])
         try keepReplacement(in: textView, controller: controller, of: sentence, with: "Alpha BETA gamma delta.")
         XCTAssertTrue(controller.hasHistory)

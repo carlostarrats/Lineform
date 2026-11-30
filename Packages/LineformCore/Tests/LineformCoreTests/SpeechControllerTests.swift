@@ -18,6 +18,7 @@ final class SpeechControllerTests: XCTestCase {
         var onFinish: (() -> Void)?
         var onPause: (() -> Void)?
         var onContinue: (() -> Void)?
+        var onWillSpeak: ((NSRange) -> Void)?
         private(set) var isSpeaking = false
         private(set) var isPaused = false
         private(set) var spokenTexts: [String] = []
@@ -60,6 +61,13 @@ final class SpeechControllerTests: XCTestCase {
             hasPendingPause = false
             isPaused = true
             onPause?()
+        }
+
+        /// The voice is about to speak `range` of the current utterance (the shipping
+        /// `willSpeakRangeOfSpeechString`, filtered by identity like didFinish).
+        func speakWord(_ range: NSRange) {
+            guard utteranceIsCurrent else { return }
+            onWillSpeak?(range)
         }
 
         /// Simulate the synthesizer reaching the end of the utterance.
@@ -209,5 +217,50 @@ final class SpeechControllerTests: XCTestCase {
         // so without this the test passes even if speak() is never reached.
         XCTAssertEqual(fake.spokenTexts, ["ok"])
         XCTAssertNil(fake.spokenLanguageCode, "below the floor the system default must be left alone")
+    }
+}
+
+/// The word highlight's feed: words of the current reading only, cleared by Stop and the end,
+/// kept by Pause; following stops on a reader scroll and resumes on any speech control.
+@MainActor
+final class SpeechWordFeedTests: XCTestCase {
+    func testWordsOfTheCurrentReadingOnly() {
+        let fake = SpeechControllerTests.FakeSynthesizer()
+        let controller = SpeechController(synthesizer: fake)
+        let map = SpeechTextExtractor.mapped(from: "One two three.")
+        controller.startSpeaking(map, documentText: "One two three.")
+        XCTAssertEqual(controller.spokenMap, map)
+        fake.speakWord(NSRange(location: 4, length: 3))
+        XCTAssertEqual(controller.spokenRange, NSRange(location: 4, length: 3))
+
+        controller.pauseOrResume()
+        XCTAssertEqual(controller.spokenRange, NSRange(location: 4, length: 3), "pause keeps the word")
+        controller.pauseOrResume()
+
+        controller.stopFollowing()
+        XCTAssertFalse(controller.isFollowing)
+        controller.pauseOrResume()
+        XCTAssertTrue(controller.isFollowing, "any speech control resumes following")
+
+        let first = controller.readingID
+        controller.startSpeaking(SpeechTextExtractor.mapped(from: "Another."), documentText: "Another.")
+        XCTAssertNotEqual(controller.readingID, first)
+        XCTAssertNil(controller.spokenRange, "a new reading starts with no word")
+
+        controller.stop()
+        XCTAssertNil(controller.spokenRange)
+        XCTAssertNil(controller.spokenMap)
+        fake.speakWord(NSRange(location: 0, length: 3))
+        XCTAssertNil(controller.spokenRange, "a stopped utterance's words never arrive")
+    }
+
+    func testTheEndClearsTheWord() {
+        let fake = SpeechControllerTests.FakeSynthesizer()
+        let controller = SpeechController(synthesizer: fake)
+        controller.startSpeaking(SpeechTextExtractor.mapped(from: "Hello there."), documentText: "Hello there.")
+        fake.speakWord(NSRange(location: 0, length: 5))
+        fake.finish()
+        XCTAssertNil(controller.spokenRange)
+        XCTAssertEqual(controller.state, .idle)
     }
 }

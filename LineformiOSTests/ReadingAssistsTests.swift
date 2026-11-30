@@ -98,7 +98,11 @@ final class ReadingAssistsTests: XCTestCase {
     func testTypewriterOffRestoresOffset() {
         let text = Self.longDocument(lines: 400)
         let textView = makeEditor(text, profile: .original)
-        textView.setContentOffset(CGPoint(x: 0, y: 1_234), animated: false)
+        // Twice, as the app scrolls: past what UITextView has laid out, the first set grows
+        // `contentSize` and puts the old offset back; the second sticks (iOS 26).
+        for _ in 0..<2 where abs(textView.contentOffset.y - 1_234) > 0.5 {
+            textView.setContentOffset(CGPoint(x: 0, y: 1_234), animated: false)
+        }
         XCTAssertEqual(textView.contentOffset.y, 1_234, accuracy: 0.5, "hosted in a window, the offset sticks")
         textView.selectedRange = NSRange(location: (text as NSString).range(of: "line 300 ").location, length: 0)
 

@@ -262,22 +262,77 @@ private struct SegmentPressBody<Label: View>: View {
     }
 }
 
-extension UIScrollView {
-    /// Keeps the page's last line clear of the floating buttons at the bottom (the Menu button
-    /// and Preview's link button): the extra bottom inset is applied as content inset.
-    func setBottomChromeInset(_ inset: CGFloat) {
-        guard abs(contentInset.bottom - inset) > 0.5 else { return }
-        contentInset.bottom = inset
+/// The insets a page (Write's editor, Read and Preview) keeps beyond its text: the floating chrome's
+/// (`chrome`), and the status bar's and home indicator's bands it overlaps (`safeArea`, measured).
+final class PageInsets {
+    var chrome: UIEdgeInsets = .zero
+    var safeArea: UIEdgeInsets = .zero
+}
+
+/// A page that measures the status bar's and home indicator's bands itself, from where it sits in
+/// the window, instead of taking UIKit's safe area. While the word menu (or the Ask AI split)
+/// moves the page card, SwiftUI swaps the page between "at the top of the screen with the status
+/// bar's 62 pt safe area" and "62 pt down with none" — but the two halves of the swap land on
+/// different frames, so for a frame or two the page had neither and its text (and the name above
+/// it) jumped 62 pt up beside the mode switch: at ⋯, on the way back, and going to a section
+/// (owner TestFlight review, 2026-11-27). Measured from the frame, the inset always matches it.
+@MainActor
+protocol MeasuredSafeAreaPage: UIScrollView {
+    var pageInsets: PageInsets { get }
+}
+
+extension MeasuredSafeAreaPage {
+    /// Call once when the page is made: UIKit's own safe-area adjustment is off.
+    func measureSafeAreaItself() {
+        contentInsetAdjustmentBehavior = .never
     }
 
-    /// Keeps the page's first line clear of the floating mode control: the extra top inset is
-    /// applied as content inset, and a page showing its top stays at the (new) top.
+    /// Re-measures the bands the page overlaps (from layout, and when the safe area or window
+    /// changes). The text stays where it is on screen when the frame and the band move together.
+    func updateMeasuredSafeArea() {
+        guard let window else { return }
+        let frame = convert(bounds, to: nil)
+        let safe = window.safeAreaInsets
+        let measured = UIEdgeInsets(
+            top: max(0, safe.top - frame.minY),
+            left: 0,
+            bottom: max(0, frame.maxY - (window.bounds.height - safe.bottom)),
+            right: 0
+        )
+        let old = pageInsets.safeArea
+        guard abs(measured.top - old.top) > 0.5 || abs(measured.bottom - old.bottom) > 0.5 else { return }
+        pageInsets.safeArea = measured
+        applyPageInsets(keepingTextStillBy: measured.top - old.top)
+    }
+
+    /// Keeps the page's last line clear of the floating buttons at the bottom (the Menu button,
+    /// Preview's link button, History's card).
+    func setBottomChromeInset(_ inset: CGFloat) {
+        guard abs(pageInsets.chrome.bottom - inset) > 0.5 else { return }
+        pageInsets.chrome.bottom = inset
+        applyPageInsets(keepingTextStillBy: 0)
+    }
+
+    /// Keeps the page's first line clear of the floating mode control; a page showing its top
+    /// stays at the (new) top.
     func setTopChromeInset(_ inset: CGFloat) {
-        guard abs(contentInset.top - inset) > 0.5 else { return }
-        let wasAtTop = contentOffset.y <= -adjustedContentInset.top + 1
-        contentInset.top = inset
+        guard abs(pageInsets.chrome.top - inset) > 0.5 else { return }
+        pageInsets.chrome.top = inset
+        applyPageInsets(keepingTextStillBy: 0)
+    }
+
+    /// `shift`: how far the top band just grew because the frame moved up by as much; the offset
+    /// follows so the text does not move. A page at its top stays at its top.
+    private func applyPageInsets(keepingTextStillBy shift: CGFloat) {
+        let wasAtTop = contentOffset.y <= -contentInset.top + 1
+        let top = pageInsets.chrome.top + pageInsets.safeArea.top
+        let bottom = pageInsets.chrome.bottom + pageInsets.safeArea.bottom
+        contentInset.top = top
+        contentInset.bottom = bottom
         if wasAtTop {
-            contentOffset = CGPoint(x: contentOffset.x, y: -adjustedContentInset.top)
+            contentOffset = CGPoint(x: contentOffset.x, y: -top)
+        } else if abs(shift) > 0.5 {
+            contentOffset = CGPoint(x: contentOffset.x, y: contentOffset.y - shift)
         }
     }
 }
@@ -296,11 +351,16 @@ final class DocumentNameTag: UIButton {
         max(20, (UIFont.preferredFont(forTextStyle: .footnote).lineHeight + 4).rounded(.up))
     }
     static let gap: CGFloat = 10
+    /// The widest the name runs, as a share of the page's width.
+    static let widthFraction: CGFloat = 0.75
     static var topSpace: CGFloat { height + gap }
 
     var onRename: (() -> Void)?
     /// The last name shown, so a text-size change can redraw it in the new size.
     private var shown: (name: String, ink: UIColor, canRename: Bool)?
+
+    /// The name and ink last shown; nil before the first `update`.
+    var shownNameAndInk: (name: String, ink: UIColor)? { shown.map { ($0.name, $0.ink) } }
 
     /// How far below the text's baseline the dashes run.
     static let dashOffset: CGFloat = 3
@@ -323,8 +383,12 @@ final class DocumentNameTag: UIButton {
         let path = UIBezierPath()
         path.move(to: CGPoint(x: text.minX, y: y))
         path.addLine(to: CGPoint(x: text.maxX, y: y))
+        // A standalone layer animates every change by default: the dashes faded in after the name.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         dashLayer.frame = bounds
         dashLayer.path = path.cgPath
+        CATransaction.commit()
     }
 
     static func make() -> DocumentNameTag {
@@ -356,12 +420,22 @@ final class DocumentNameTag: UIButton {
             .foregroundColor: ink,
         ]
         let title = NSAttributedString(string: name, attributes: attributes)
-        if attributedTitle(for: .normal) != title { setAttributedTitle(title, for: .normal) }
+        if attributedTitle(for: .normal) != title {
+            // A system button fades a new title in: opening another file showed its text first and
+            // the name a moment later (owner, 2026-11-28). The name changes with the text, at once.
+            UIView.performWithoutAnimation {
+                setAttributedTitle(title, for: .normal)
+                layoutIfNeeded()
+            }
+        }
         shown = (name, ink, canRename)
         // The dashes are drawn, not a text underline, so they sit a little below the letters
         // (owner review 5: the text underline sat too tight).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         dashLayer.strokeColor = ink.withAlphaComponent(0.6).cgColor
         dashLayer.isHidden = !canRename
+        CATransaction.commit()
         setNeedsLayout()
         isUserInteractionEnabled = canRename
         accessibilityLabel = name
@@ -376,7 +450,10 @@ extension UITextView {
         guard let tag, tag.superview === self else { return }
         let padding = textContainer.lineFragmentPadding
         let x = textContainerInset.left + padding
-        let width = max(0, bounds.width - textContainerInset.left - textContainerInset.right - 2 * padding)
+        let column = max(0, bounds.width - textContainerInset.left - textContainerInset.right - 2 * padding)
+        // A long name stops at three quarters of the page's width and is cut in the middle, so
+        // ".md" stays (owner simulator review, 2026-11-28: a long name ran the phone's full width).
+        let width = min(column, (bounds.width * DocumentNameTag.widthFraction).rounded())
         let frame = CGRect(x: x, y: top, width: width, height: DocumentNameTag.height)
         if tag.frame != frame { tag.frame = frame }
     }

@@ -1,5 +1,6 @@
 import LineformCore
 import SwiftUI
+import UIKit
 
 /// The Mac panel's row type: labels 13 pt medium, qualifiers 11 pt regular secondary, values
 /// 13 pt semibold secondary at least 54 pt wide.
@@ -237,6 +238,10 @@ struct StylingToggleRow: View {
     var secondaryInk: Color
     /// The switch's on fill: Lineform blue, as Settings' switches.
     var switchFill: Color
+    /// Held on by something outside the sheet (the phone's own Increase Contrast): the switch
+    /// shows On, cannot be switched, and its hint says why.
+    var isLocked = false
+    var lockedHint: String?
 
     var body: some View {
         StylingControlRow {
@@ -256,6 +261,7 @@ struct StylingToggleRow: View {
                 Toggle(title, isOn: $isOn)
                     .labelsHidden()
                     .tint(switchFill)
+                    .disabled(isLocked)
             }
             .frame(minHeight: StylingRowStyle.minimumRowHeight - 2 * StylingRowStyle.rowVerticalInset)
         }
@@ -263,10 +269,50 @@ struct StylingToggleRow: View {
         .contentShape(.accessibility, Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        // The qualifier is already localized; no hint without one.
-        .accessibilityHint(Text(verbatim: subtitle ?? ""))
+        // The qualifier (or the locked reason) is already localized; no hint without one.
+        .accessibilityHint(Text(verbatim: (isLocked ? lockedHint : nil) ?? subtitle ?? ""))
         .accessibilityValue(StylingRowStyle.toggleAccessibilityValue(isOn))
-        .accessibilityAddTraits([.isButton, .isToggle])
-        .accessibilityAction { isOn.toggle() }
+        .accessibilityAddTraits(isLocked ? [.isToggle] : [.isButton, .isToggle])
+        .accessibilityAction { if !isLocked { isOn.toggle() } }
+    }
+}
+
+/// One Page tint circle: the tint's page, drawn smaller than its 44 pt target, with the cards'
+/// blue ring when chosen. A button named by its tint ("Cream page").
+struct StylingTintCircle: View {
+    var tint: PageTint
+    var swatch: UIColor
+    var isSelected: Bool
+    /// Threaded from the live theme, never read from the environment.
+    var usesDarkChrome: Bool
+    var diameter: CGFloat
+    var apply: () -> Void
+
+    var body: some View {
+        Button(action: apply) {
+            Circle()
+                .fill(Color(uiColor: swatch))
+                .overlay(
+                    Circle().stroke(
+                        Color(uiColor: StylingPresetCard.unselectedStrokeColor(usesDarkChrome: usesDarkChrome)),
+                        lineWidth: StylingPresetCard.unselectedStrokeWidth
+                    )
+                )
+                .frame(width: diameter, height: diameter)
+                .padding(3)
+                .overlay {
+                    if isSelected {
+                        Circle().stroke(
+                            Color(uiColor: StylingPresetCard.selectedStrokeColor(usesDarkChrome: usesDarkChrome)),
+                            lineWidth: StylingPresetCard.selectedStrokeWidth
+                        )
+                    }
+                }
+                .frame(minWidth: WordMenuMetrics.minimumTarget, minHeight: WordMenuMetrics.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tint.accessibilityLabel)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

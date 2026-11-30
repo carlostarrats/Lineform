@@ -223,6 +223,9 @@ enum WordMenuMetrics {
     static let minimumTarget: CGFloat = 44
     /// The round bottom-right button (⋯, ✕, ←).
     static let cornerButtonDiameter: CGFloat = 48
+    /// Below a page's title. With `rowSpacing` it puts a page's first group label (or grey note)
+    /// in the same place on every page; a page that starts with rows leaves a label's room on top.
+    static let titleBottom: CGFloat = 14
     /// Room below a page's last row for the corner button.
     static let bottomClearance: CGFloat = 110
 }
@@ -232,6 +235,9 @@ enum WordMenuMetrics {
 /// A section page: the title, then the rows in a scroll view, on the wash (drawn by the menu).
 struct WordMenuPageScaffold<Content: View>: View {
     var title: String
+    /// A page whose rows start right under the title (no grey note between) gets a little more
+    /// room there (owner, 2026-11-28: Settings, About). Files keeps its own spacing.
+    var startsWithRows = false
     @ViewBuilder var content: () -> Content
     @Environment(\.wordMenuPalette) private var palette
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize = WordMenuMetrics.sectionTitleSize
@@ -252,7 +258,15 @@ struct WordMenuPageScaffold<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, WordMenuMetrics.titleInset - WordMenuMetrics.pageInset)
                     .padding(.top, WordMenuMetrics.headerTop)
-                    .padding(.bottom, 8)
+                    .padding(.bottom, WordMenuMetrics.titleBottom)
+                if startsWithRows {
+                    // Room for a group label, so the first row lands exactly where Markdown
+                    // Basics' first card does, at every text size (owner, 2026-11-28: one place
+                    // for every page's first line of content).
+                    WordMenuGroupLabel(title: " ", isTight: true)
+                        .hidden()
+                        .accessibilityHidden(true)
+                }
                 content()
             }
             .padding(.horizontal, WordMenuMetrics.pageInset)
@@ -501,8 +515,14 @@ struct WordMenuNote: View {
             .foregroundStyle(palette.color(palette.secondary))
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 4)
-            .padding(.bottom, 4)
+            // Clear room before the choices under it, on every page (owner, 2026-11-28: the grey
+            // text sat tight against them).
+            .padding(.bottom, WordMenuNote.gapBelow)
     }
+
+    /// Always clearly more than the title-to-note gap above it (owner, 2026-11-28 evening: equal gaps
+    /// read as "no space").
+    static let gapBelow: CGFloat = 24
 }
 
 /// The one primary button style: a full-width Lineform-blue pill (Connect, New Document).
@@ -515,25 +535,37 @@ struct WordMenuPrimaryButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .multilineTextAlignment(.center)
-            }
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(Capsule().fill(palette.color(palette.blueFill)))
-            .opacity(isEnabled ? 1 : 0.5)
-            .contentShape(Capsule())
+            WordMenuPrimaryButtonLabel(title: title, systemImage: systemImage)
         }
         .buttonStyle(WordMenuPressStyle())
         .padding(.top, 4)
+    }
+}
+
+/// The primary pill's face, shared with the + pop-up (`NewDocumentChoices`).
+struct WordMenuPrimaryButtonLabel: View {
+    var title: String
+    var systemImage: String? = nil
+    @Environment(\.wordMenuPalette) private var palette
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .multilineTextAlignment(.center)
+        }
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 48)
+        .background(Capsule().fill(palette.color(palette.blueFill)))
+        .opacity(isEnabled ? 1 : 0.5)
+        .contentShape(Capsule())
     }
 }
 
@@ -579,16 +611,57 @@ struct WordMenuRoundButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: Self.drawnDiameter, height: Self.drawnDiameter)
-                .background(Circle().fill(palette.color(palette.blueFill)))
-                .frame(width: WordMenuMetrics.minimumTarget, height: WordMenuMetrics.minimumTarget)
-                .contentShape(Rectangle())
+            WordMenuRoundButtonLabel(systemImage: systemImage)
         }
         .buttonStyle(WordMenuPressStyle())
         .accessibilityLabel(label)
+    }
+}
+
+/// The round button's face, shared with the + pop-up (`NewDocumentChoices`).
+struct WordMenuRoundButtonLabel: View {
+    var systemImage: String
+    @Environment(\.wordMenuPalette) private var palette
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: WordMenuRoundButton.drawnDiameter, height: WordMenuRoundButton.drawnDiameter)
+            .background(Circle().fill(palette.color(palette.blueFill)))
+            .frame(width: WordMenuMetrics.minimumTarget, height: WordMenuMetrics.minimumTarget)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Files' + (a root's round + and a folder's New Document pill): where Apple's document camera
+/// works, a tap opens the system pop-up with Document and Scan (scan spec §3.1); elsewhere (the
+/// Simulator) it makes a document at once, as before. The new note saves in `folder` either way.
+struct NewDocumentChoices<Label: View>: View {
+    var folder: URL
+    var accessibilityLabel: String
+    var onDocument: () -> Void
+    @ViewBuilder var label: () -> Label
+    @Environment(\.scanFlow) private var scanFlow
+
+    var body: some View {
+        if let scanFlow, ScanFlow.isAvailable {
+            Menu {
+                Button(ScanFlow.documentChoice, systemImage: "doc", action: onDocument)
+                    .menuIconMatchesText()
+                Button(ScanFlow.scanChoice, systemImage: "doc.viewfinder") { scanFlow.begin(in: folder) }
+                    .menuIconMatchesText()
+            } label: {
+                label()
+            }
+            .menuOrder(.fixed)
+            .buttonStyle(WordMenuPressStyle())
+            .accessibilityLabel(accessibilityLabel)
+        } else {
+            Button(action: onDocument) { label() }
+                .buttonStyle(WordMenuPressStyle())
+                .accessibilityLabel(accessibilityLabel)
+        }
     }
 }
 
@@ -648,6 +721,8 @@ struct WordMenuCardGrid<Item: Identifiable, Card: View>: View {
 struct WordMenuCornerButton: View {
     enum Glyph {
         case more, close, back, document
+        /// Read aloud's word highlight, on and off (it takes ⋯'s place while reading aloud).
+        case wordHighlightOn, wordHighlightOff
 
         var systemImage: String {
             switch self {
@@ -655,6 +730,8 @@ struct WordMenuCornerButton: View {
             case .close: "xmark"
             case .back: "arrow.left"
             case .document: "doc.text"
+            case .wordHighlightOn: "eye"
+            case .wordHighlightOff: "eye.slash"
             }
         }
 
@@ -664,6 +741,8 @@ struct WordMenuCornerButton: View {
             case .close: String(localized: "Close menu")
             case .back: String(localized: "Back")
             case .document: String(localized: "Back to the document")
+            case .wordHighlightOn: String(localized: "Hide word highlight")
+            case .wordHighlightOff: String(localized: "Show word highlight")
             }
         }
     }
@@ -717,6 +796,26 @@ struct MoreButton: View {
     }
 }
 
+/// While reading aloud the ⋯ button's place holds the word highlight's switch: an eye while
+/// the spoken word is highlighted, the eye crossed out while it is not (owner review B,
+/// 2026-11-27). The pill's ✕ ends reading and ⋯ comes back.
+struct WordHighlightButton: View {
+    var profile: ReadingProfile
+    var isOn: Bool
+    var action: () -> Void
+
+    var body: some View {
+        let theme = Theme.theme(for: profile)
+        WordMenuCornerButton(
+            glyph: isOn ? .wordHighlightOn : .wordHighlightOff,
+            ink: theme.textColor,
+            isDark: theme.usesDarkChrome,
+            action: action
+        )
+        .accessibilityIdentifier("readAloud.wordHighlight")
+    }
+}
+
 /// The ← at the bottom left of the document after a card or search result in the word menu opened
 /// a document: it reopens the menu where the writer was. The ⋯ button's twin (same size, look and
 /// margins), mirrored to the other corner. VoiceOver reads "Back to Files" (or the page's name).
@@ -737,5 +836,15 @@ struct ResumeMenuButton: View {
         // The glass and the arrow are one view, so they fade in and out together. (A compositing
         // group, which the drawn fill, hairline and shadow needed, would flatten the glass.)
         .accessibilityIdentifier("document.backToMenu")
+    }
+}
+
+extension View {
+    /// A menu item's icon in the ink of its own text: the label's ink beside ordinary text, red
+    /// beside a destructive item's red. Without it the app's accent made every menu icon Lineform
+    /// blue (owner, 2026-11-29: "the trash can should be red and the writing symbol should be
+    /// white"). Goes on each `Button` inside a `Menu` or `.contextMenu`.
+    func menuIconMatchesText(isDestructive: Bool = false) -> some View {
+        tint(Color(uiColor: isDestructive ? .systemRed : .label))
     }
 }

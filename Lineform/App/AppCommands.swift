@@ -130,6 +130,10 @@ enum AppMenuConfiguration {
     /// ⌘Y — Safari's "Show History". Free in this app's menus and in AppKit's standard ones
     /// (checked with `LINEFORM_DUMP_MAIN_MENU=1`), and NSTextView binds no ⌘Y.
     static let historyCommandKeyEquivalent = "y"
+    static let presentCommandTitle = String(localized: "Present")
+    /// ⌥⌘P — Keynote's Play. Free in this app's menus and in AppKit's standard ones (checked with
+    /// `LINEFORM_DUMP_MAIN_MENU=1`).
+    static let presentCommandKeyEquivalent = "p"
     static let findCommandKeyEquivalent = "f"
     // ⌥⌘F — the macOS-standard Find & Replace shortcut (TextEdit/Pages).
     static let findReplaceCommandTitle = String(localized: "Find & Replace…")
@@ -181,6 +185,7 @@ enum AppMenuConfiguration {
         "PDF",
         "Styled PDF",
         "Rich Text (.rtf)",
+        "Plain Text",
         "Rename...",
         "Delete...",
         "Jump to File…",
@@ -199,6 +204,7 @@ enum AppMenuConfiguration {
         "Check Document Now",
         "Speech",
         "Start Speaking",
+        "Highlight Spoken Word",
         "Pause",
         "Resume",
         "Stop",
@@ -226,6 +232,7 @@ enum AppMenuConfiguration {
         "Convert to Markdown",
         // View menu
         "Mode",
+        "Present",
         // EditorDisplayMode.title — the Mode picker's rows.
         "Write",
         "Read",
@@ -244,7 +251,7 @@ enum AppMenuConfiguration {
     static func formatCommandTitles(for textFormat: LineformTextFormat) -> [String] {
         switch textFormat {
         case .markdown:
-            return markdownFormattingCommandTitles + [conversionCommandTitle(for: textFormat)]
+            return markdownFormattingCommandTitles + [NotesToMarkdown.title, conversionCommandTitle(for: textFormat)]
         case .plainText:
             return [conversionCommandTitle(for: textFormat)]
         }
@@ -283,6 +290,16 @@ final class LineformTextFormatMenuState: ObservableObject {
 
     init(textFormat: LineformTextFormat = .markdown) {
         self.textFormat = textFormat
+    }
+
+    /// Format ▸ Convert to Markdown is enabled: the key window's note has text and no Markdown of
+    /// the writer's own (`NotesToMarkdown.isOffered`).
+    @Published private(set) var canConvertNotes = false
+
+    func setCanConvertNotes(_ canConvert: Bool) {
+        guard canConvertNotes != canConvert else { return }
+        canConvertNotes = canConvert
+        NSApp.mainMenu?.update()
     }
 
     func setTextFormat(_ textFormat: LineformTextFormat) {
@@ -392,6 +409,24 @@ final class LineformHistoryMenuState: ObservableObject {
     }
 }
 
+/// Whether the key window's note has two or more slides, so View ▸ Present enables only then.
+/// Same shared-state pattern as `LineformHistoryMenuState`.
+@MainActor
+final class LineformPresentMenuState: ObservableObject {
+    static let shared = LineformPresentMenuState()
+
+    @Published private(set) var canPresent = false
+
+    func setCanPresent(_ canPresent: Bool) {
+        guard canPresent != self.canPresent else {
+            return
+        }
+
+        self.canPresent = canPresent
+        NSApp.mainMenu?.update()
+    }
+}
+
 /// Whether Edit ▸ Ask AI… is enabled for the key window (`AskAICommand.isEnabled`). Same
 /// shared-state pattern as `LineformHistoryMenuState`.
 @MainActor
@@ -419,6 +454,14 @@ final class LineformSpeechMenuState: ObservableObject {
     static let shared = LineformSpeechMenuState()
 
     @Published private(set) var state: SpeechState = .idle
+    /// The key window's word highlight (Edit ▸ Speech ▸ Highlight Spoken Word's checkmark).
+    @Published private(set) var highlightsSpokenWord = false
+
+    func setHighlightsSpokenWord(_ isOn: Bool) {
+        guard isOn != highlightsSpokenWord else { return }
+        highlightsSpokenWord = isOn
+        NSApp.mainMenu?.update()
+    }
 
     func setState(_ state: SpeechState) {
         guard state != self.state else {
@@ -438,6 +481,7 @@ struct AppCommands: Commands {
     @ObservedObject private var speechMenuState: LineformSpeechMenuState
     @ObservedObject private var historyMenuState: LineformHistoryMenuState
     @ObservedObject private var aiMenuState: LineformAIMenuState
+    @ObservedObject private var presentMenuState: LineformPresentMenuState
     @ObservedObject private var settingsStore: LineformSettingsStore
 
     init(
@@ -448,6 +492,7 @@ struct AppCommands: Commands {
         speechMenuState: LineformSpeechMenuState = .shared,
         historyMenuState: LineformHistoryMenuState = .shared,
         aiMenuState: LineformAIMenuState = .shared,
+        presentMenuState: LineformPresentMenuState = .shared,
         settingsStore: LineformSettingsStore = .shared
     ) {
         _textFormatMenuState = ObservedObject(wrappedValue: textFormatMenuState)
@@ -457,6 +502,7 @@ struct AppCommands: Commands {
         _speechMenuState = ObservedObject(wrappedValue: speechMenuState)
         _historyMenuState = ObservedObject(wrappedValue: historyMenuState)
         _aiMenuState = ObservedObject(wrappedValue: aiMenuState)
+        _presentMenuState = ObservedObject(wrappedValue: presentMenuState)
         _settingsStore = ObservedObject(wrappedValue: settingsStore)
     }
 
@@ -680,6 +726,11 @@ struct AppCommands: Commands {
 
             switch activeTextFormat {
             case .markdown:
+                Button(NotesToMarkdown.title) {
+                    NSApp.sendAction(#selector(LineformTextView.convertNotesToMarkdown(_:)), to: nil, from: nil)
+                }
+                .disabled(!textFormatMenuState.canConvertNotes)
+
                 Button(AppMenuConfiguration.conversionCommandTitle(for: .markdown)) {
                     LineformAppNotification.convertTextFormat.post(
                         object: LineformAppNotification.activeWindowPayload(value: LineformTextFormat.plainText.rawValue)
@@ -735,6 +786,17 @@ struct AppCommands: Commands {
                 modifiers: .command
             )
             .disabled(!historyMenuState.hasHistory)
+
+            // Each `---` starts a slide; full screen from the slide being read. Disabled under
+            // two slides, like History without history.
+            Button(AppMenuConfiguration.presentCommandTitle) {
+                LineformAppNotification.present.post(object: LineformAppNotification.activeWindowPayload())
+            }
+            .keyboardShortcut(
+                KeyEquivalent(Character(AppMenuConfiguration.presentCommandKeyEquivalent)),
+                modifiers: [.command, .option]
+            )
+            .disabled(!presentMenuState.canPresent)
 
             Divider()
         }
@@ -815,6 +877,17 @@ struct AppCommands: Commands {
                     LineformAppNotification.stopSpeech.post(object: LineformAppNotification.activeWindowPayload())
                 }
                 .disabled(speechMenuState.state == .idle)
+
+                Divider()
+
+                // The word highlight lives with reading aloud, not in Themes (owner review B,
+                // 2026-11-27; the iPhone's eye button beside the read-aloud pill).
+                Toggle(String(localized: "Highlight Spoken Word"), isOn: Binding(
+                    get: { speechMenuState.highlightsSpokenWord },
+                    set: { _ in
+                        LineformAppNotification.toggleWordHighlight.post(object: LineformAppNotification.activeWindowPayload())
+                    }
+                ))
             }
         }
 

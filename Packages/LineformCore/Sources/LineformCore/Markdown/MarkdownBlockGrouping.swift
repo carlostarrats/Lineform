@@ -49,6 +49,12 @@ public enum MarkdownBlock: Equatable {
     /// re-verify the exact `![…](…)` substring inside it. `lineIndex` is the original line index,
     /// for the trailing-newline rule (mirrors `.horizontalRule`).
     case image(alt: String, path: String, sourceRange: NSRange, lineIndex: Int)
+    /// A leading YAML front matter block (`MarkdownFrontMatter`): line 0 through the closing
+    /// `---` at `lastLineIndex`. Produced only when the caller asks (`recognizesFrontMatter`):
+    /// Read draws it as a header, read aloud speaks that header, and the AI structure map treats
+    /// it as protected structure. HTML export does not ask, so it stays one-to-one with the
+    /// source (the lines render as they always have).
+    case frontMatter(MarkdownFrontMatter, lastLineIndex: Int)
 }
 
 /// Pure detection of a line that is solely a single `![alt](path)` image, with no other text.
@@ -82,6 +88,9 @@ public struct MarkdownTable: Equatable {
     public var headers: [String]
     public var alignments: [MarkdownTableAlignment]
     public var rows: [[String]]
+    /// Per column: whether its delimiter cell has a colon (`:--`, `--:`, `:-:`). A colon
+    /// alignment always wins over the number rule (`MarkdownTableNumbers`).
+    public var explicitAlignments: [Bool] = []
 
     public var columnCount: Int { alignments.count }
 }
@@ -135,11 +144,13 @@ public enum MarkdownTableParser {
     /// Assemble a table from its header, delimiter, and body lines. Columns are defined by the
     /// delimiter row; every row is padded/truncated to that width.
     public static func parse(header: String, delimiter: String, body: [String]) -> MarkdownTable {
-        let alignments = cells(in: delimiter).map(alignment(of:))
+        let delimiterCells = cells(in: delimiter)
+        let alignments = delimiterCells.map(alignment(of:))
         let columns = alignments.count
         let headers = fit(cells(in: header), to: columns)
         let rows = body.map { fit(cells(in: $0), to: columns) }
-        return MarkdownTable(headers: headers, alignments: alignments, rows: rows)
+        return MarkdownTable(headers: headers, alignments: alignments, rows: rows,
+                             explicitAlignments: delimiterCells.map { $0.hasPrefix(":") || $0.hasSuffix(":") })
     }
 
     private static func fit(_ cells: [String], to columns: Int) -> [String] {
@@ -401,10 +412,19 @@ public func markdownSourceLines(in text: String) -> MarkdownSourceLines {
 /// fence). A plain code fence is consumed wholesale (opening → closing) into its own `.fencedCode`
 /// block before any inner line is inspected, so `$$` / `---` / `>` / `|` lines inside it are never
 /// re-parsed as math/rule/quote/table. Pure — no AppKit, no rendering.
-public func markdownBlocks(in lines: [String], lineRanges: [NSRange]? = nil) -> [MarkdownBlock] {
+public func markdownBlocks(
+    in lines: [String],
+    lineRanges: [NSRange]? = nil,
+    recognizesFrontMatter: Bool = false
+) -> [MarkdownBlock] {
     var blocks: [MarkdownBlock] = []
     var linesStart: Int?
     var index = 0
+
+    if recognizesFrontMatter, let closing = MarkdownFrontMatter.closingLineIndex(in: lines) {
+        blocks.append(.frontMatter(MarkdownFrontMatter.parse(lines: lines, closingIndex: closing), lastLineIndex: closing))
+        index = closing + 1
+    }
 
     // UTF-16 offset where each line begins in the joined source, so a task checkbox's marker can
     // be given its exact source range for click-to-toggle. `lineRanges` carries the true offsets
@@ -636,5 +656,26 @@ public enum CheckboxToggle {
         default: return nil
         }
         return ns.replacingCharacters(in: range, with: toggled)
+    }
+}
+
+extension MarkdownBlock {
+    /// The last SOURCE line index the block covers — mirrors `markdownBlocks`' line consumption,
+    /// so a running cursor over a block list stays aligned with the partition.
+    func lastLineIndex(totalLines: Int) -> Int {
+        switch self {
+        case .lines(let range): return range.upperBound - 1
+        case .singleLineMath(_, let lineIndex): return lineIndex
+        case .fencedMath(_, let closingIndex): return closingIndex ?? (totalLines - 1)
+        case .mermaid(_, let closingIndex): return closingIndex ?? (totalLines - 1)
+        case .horizontalRule(let lineIndex): return lineIndex
+        case .blockquote(_, let lastLineIndex): return lastLineIndex
+        case .callout(_, _, _, let lastLineIndex): return lastLineIndex
+        case .list(_, let lastLineIndex): return lastLineIndex
+        case .table(_, let lastLineIndex): return lastLineIndex
+        case .fencedCode(_, _, _, let closingIndex): return closingIndex ?? (totalLines - 1)
+        case .image(_, _, _, let lineIndex): return lineIndex
+        case .frontMatter(_, let lastLineIndex): return lastLineIndex
+        }
     }
 }

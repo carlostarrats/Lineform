@@ -29,6 +29,13 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
     /// AI actions for the document shown: the text view is its editor surface, offers its context
     /// menu group, and draws its marks. Nil = no AI wiring at all.
     var aiController: AIActionController? = nil
+    /// Whether the AI chat (the inspector's AI drawer) is open: the selection toolbar's Ask is
+    /// greyed out while it is, since the chat already takes the request (owner, 2026-11-28).
+    var isAIChatOpen = false
+    /// The window's read-aloud: Write highlights the spoken word in the source.
+    var speechController: SpeechController?
+    /// The shown document's change marks (orange and AI ink). Nil = none drawn.
+    var changeMarks: DocumentChangeMarks? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -70,6 +77,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         historyController?.attach(textView)
         textView.historyDisplay = historyController?.display
         configureAI(textView)
+        textView.attachChangeMarks(changeMarks)
 
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
@@ -145,6 +153,8 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         historyController?.attach(textView)
         textView.historyDisplay = historyController?.display
         configureAI(textView)
+        // After the text sync, so the marks describe the text on screen.
+        textView.attachChangeMarks(changeMarks)
 
         textView.setSearchHighlights(searchRanges, activeRange: activeSearchRange)
 
@@ -193,6 +203,8 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
     /// Pushes the AI controller's handlers and state into the text view, like `historyDisplay`.
     /// Cheap: no text analysis happens here (availability is asked when a menu is built).
     private func configureAI(_ textView: LineformTextView) {
+        textView.isAIChatOpen = isAIChatOpen
+        textView.editorSpeechController = speechController
         guard let aiController else {
             textView.aiAvailabilityHandler = nil
             textView.aiCommandHandler = nil

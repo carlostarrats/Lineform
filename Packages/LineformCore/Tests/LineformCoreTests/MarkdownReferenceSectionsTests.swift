@@ -9,10 +9,14 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
     /// The section titles, in order. The iPhone's reference is Markdown only (its approved
     /// mockup): no Spelling or Search groups.
     #if os(iOS)
-    private static let sectionTitles = ["Markdown Basics", "Diagrams", "Math"]
+    private static let sectionTitles = ["Markdown Basics", "Diagrams", "Math", "What the marks mean"]
     #else
-    private static let sectionTitles = ["Markdown Basics", "Diagrams", "Math", "Spelling", "Search"]
+    private static let sectionTitles = ["Markdown Basics", "Diagrams", "Math", "Spelling", "Search", "What the marks mean"]
     #endif
+
+    /// The key's six rows ("What the marks mean"), on both apps, in the key's order.
+    private static let markRowIDs = ["mark-changedText", "mark-unreadDot", "mark-aiText",
+                                     "mark-aiSuggestion", "mark-selection", "mark-misspelling"]
 
     /// The label rows (a translated UI word in the syntax cell). The iPhone has none.
     #if os(iOS)
@@ -160,7 +164,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
         XCTAssertEqual(try row("## Section", english).explanation, "Smaller heading (more # = smaller). ⌘2 to ⌘6 with a keyboard.")
         // Markdown only: no label rows, no Search row naming a menu that no longer exists.
         let rows = MarkdownReference.sections(in: english).flatMap(\.rows)
-        XCTAssertTrue(rows.allSatisfy(\.rendersSyntaxAsCode), "no label rows on iPhone")
+        XCTAssertTrue(rows.allSatisfy { $0.rendersSyntaxAsCode || $0.mark != nil }, "no label rows on iPhone")
         XCTAssertNil(rows.first { $0.id == "return" })
         // Every language has its own iPhone wording, not the Mac's sentence.
         for language in Self.languages where language != "en" {
@@ -315,7 +319,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
 
     func testExactlyFiveRowsAreLabelsNotSyntax() throws {
         let labels = MarkdownReference.sections(in: try englishBundle())
-            .flatMap(\.rows).filter { !$0.rendersSyntaxAsCode }
+            .flatMap(\.rows).filter { !$0.rendersSyntaxAsCode && $0.mark == nil }
         XCTAssertEqual(labels.map(\.id).sorted(), Self.labelRowIDs,
                        "A new label row must be localized — see testLabelRowsLocalize…")
     }
@@ -351,7 +355,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
 
         // And nothing outside the five labels is silently withheld.
         let withoutCopy = copyableByID.filter { $0.value == nil }.keys.sorted()
-        XCTAssertEqual(withoutCopy, Self.labelRowIDs)
+        XCTAssertEqual(withoutCopy, (Self.labelRowIDs + Self.markRowIDs).sorted())
     }
 
     /// The committed catalog, read as JSON. Reading is fine; never WRITE it through a serializer.
@@ -377,7 +381,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
         }
 
         let withoutAffordance = affordanceByID.filter { $0.value == nil }.keys.sorted()
-        XCTAssertEqual(withoutAffordance, Self.labelRowIDs,
+        XCTAssertEqual(withoutAffordance, (Self.labelRowIDs + Self.markRowIDs).sorted(),
                        "a code row lost its copy affordance, which removes its VoiceOver action too")
     }
 
@@ -424,5 +428,33 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
             out[key] = values
         }
         return out
+    }
+
+    // MARK: - The key, "What the marks mean" (change-marks spec §5)
+
+    /// Last on both apps (it survives the iPhone's Markdown-only filter), six rows in the key's
+    /// order, stable ids in every language, each with its mark and no copy affordance.
+    func testMarksSectionIsLastWithItsSixRowsInEveryLanguage() throws {
+        for language in Self.languages {
+            let bundle = try bundle(language)
+            let sections = MarkdownReference.sections(in: bundle)
+            let marks = try XCTUnwrap(sections.last, language)
+            XCTAssertEqual(marks.id, "marks", language)
+            XCTAssertEqual(marks.rows.map(\.id), Self.markRowIDs, language)
+            XCTAssertEqual(marks.rows.compactMap(\.mark), MarkdownReference.ChangeMarkSample.allCases, language)
+            for row in marks.rows {
+                XCTAssertNil(row.copyAffordance(in: bundle), "\(language): a key row is not Markdown")
+                XCTAssertFalse(row.syntax.isEmpty)
+                let label = row.accessibilityLabel(in: bundle)
+                XCTAssertTrue(label.hasPrefix(row.syntax), "\(language): the sample's name first — \(label)")
+                XCTAssertTrue(label.hasSuffix(row.explanation), "\(language): then what it means — \(label)")
+            }
+            let parts = MarkdownReference.suggestionSampleParts(in: bundle)
+            XCTAssertFalse(parts.removed.isEmpty)
+            XCTAssertFalse(parts.inserted.isEmpty)
+            if language != "en" {
+                XCTAssertNotEqual(marks.title, "What the marks mean", "\(language) is untranslated")
+            }
+        }
     }
 }

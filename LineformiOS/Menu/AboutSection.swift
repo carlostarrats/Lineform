@@ -34,7 +34,7 @@ struct AboutSection: View {
     static var rowTitles: [String] { [checkForUpdatesTitle, guideTitle, privacyPolicyTitle, termsOfUseTitle] }
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.about.title) {
+        WordMenuPageScaffold(title: WordMenuItem.about.title, startsWithRows: true) {
             WordMenuRow(
                 title: Self.checkForUpdatesTitle,
                 accessory: updateCommand.isChecking ? .progress : .chevron

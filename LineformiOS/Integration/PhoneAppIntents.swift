@@ -82,8 +82,8 @@ struct LineformAppShortcuts: AppShortcutsProvider {
             shortTitle: "Open in Lineform",
             systemImageName: "doc.text"
         )
-        // iPhone only (the Mac has no note entity yet); their phrases are in the same
-        // `AppShortcuts.xcstrings`.
+        // The note actions, on both apps (the Mac's are in `Lineform/App/LineformNoteIntents.swift`);
+        // their phrases are in the same `AppShortcuts.xcstrings`.
         AppShortcut(
             intent: AddToLineformNoteIntent(),
             phrases: [
@@ -335,10 +335,12 @@ final class PhoneIntentRouter {
 
 // MARK: - Notes as entities: Add to Lineform Note, Get Note Text, Find Notes, Open Lineform Note
 //
-// A Lineform note is a Markdown or text file in one of the two roots Files shows on iPhone:
-// iCloud Drive's Lineform folder and On My iPhone ▸ Lineform (`FilesSection.phoneRoots`). Never the
-// Workspace, never `Documents/Inbox` (copies other apps sent). Its id is the root plus the path
-// inside it ("device:Folder/Note.md"), so it survives the app container moving.
+// A Lineform note is a Markdown or text file in one of the roots Files shows on iPhone: iCloud
+// Drive's Lineform folder, On My iPhone ▸ Lineform, and each Workspace Folder while Settings ›
+// Workspace Folders is on (the Mac has the same notes: iCloud and every workspace). Never
+// `Documents/Inbox` (copies other apps sent). Its id is the root plus the path inside it
+// ("device:Folder/Note.md", "workspace-<UUID>:Note.md" with the workspace's stable id), so it
+// survives the app container moving and workspaces being added or removed.
 //
 // Add to Lineform Note never writes behind the open document's back: when the note is the one on
 // screen, the text goes in through the editor (one undo step, then autosave) and is flushed before
@@ -362,16 +364,20 @@ struct LineformNoteEntity: AppEntity, IndexedEntity, Hashable {
     /// The file name without its extension.
     var title: String
     var location: FilesRootID
+    /// A Workspace Folder's name, shown as the note's place (nil for iCloud and On My iPhone).
+    var locationName: String? = nil
 
     var displayRepresentation: DisplayRepresentation {
         // Interpolated, so a note's name is shown as it is and never looked up in the catalog.
-        DisplayRepresentation(title: "\(title)", subtitle: Self.locationTitle(location))
+        DisplayRepresentation(title: "\(title)", subtitle: Self.locationTitle(location, name: locationName))
     }
 
-    static func locationTitle(_ location: FilesRootID) -> LocalizedStringResource {
+    static func locationTitle(_ location: FilesRootID, name: String? = nil) -> LocalizedStringResource {
         switch location {
         case .icloud: return "iCloud"
-        case .device, .workspace: return "On My iPhone"
+        case .device: return "On My iPhone"
+        // A folder's own name, never looked up in the catalog.
+        case .workspace: return "\(name ?? "")"
         }
     }
 }
@@ -401,12 +407,14 @@ struct PhoneNote: Equatable, Sendable {
     var modifiedAt: Date?
 }
 
-/// The two roots notes live in, and the scan, lookup and search over them. Plain file reads: call
-/// it off the main thread.
+/// The roots notes live in (iCloud, On My iPhone, each Workspace Folder), and the scan, lookup and
+/// search over them. Plain file reads: call it off the main thread.
 struct PhoneNoteLibrary: Sendable {
     struct Root: Equatable, Sendable {
         var id: FilesRootID
         var folder: URL
+        /// A Workspace Folder's name (nil for iCloud and On My iPhone).
+        var name: String? = nil
     }
 
     var roots: [Root]
@@ -416,9 +424,13 @@ struct PhoneNoteLibrary: Sendable {
 
     /// The app's roots, looked up off the main thread: iCloud Drive's Lineform folder when the
     /// container resolves (the Debug preview folder under `-LineformPreviewICloud`, as Files),
-    /// and On My iPhone.
+    /// On My iPhone, then each available Workspace Folder (while the switch is on; the store
+    /// holds their scopes). A workspace note's id is its workspace's stable id + path.
     static func live() async -> PhoneNoteLibrary {
-        await Task.detached {
+        let workspaces = await MainActor.run {
+            FilesStore.shared.libraryWorkspaces.map { Root(id: $0.id, folder: $0.folder, name: $0.name) }
+        }
+        return await Task.detached {
             let resolver = DocumentFolderResolver.live()
             var roots: [Root] = []
             if let iCloud = FilesStore.previewICloudFolder() ?? resolver.iCloudFolder() {
@@ -427,6 +439,10 @@ struct PhoneNoteLibrary: Sendable {
             let device = resolver.deviceFolder
             if !roots.contains(where: { FilesStore.key($0.folder) == FilesStore.key(device) }) {
                 roots.append(Root(id: .device, folder: device))
+            }
+            for workspace in workspaces
+            where !roots.contains(where: { FilesStore.key($0.folder) == FilesStore.key(workspace.folder) }) {
+                roots.append(workspace)
             }
             return PhoneNoteLibrary(roots: roots, excludedFolders: [PhoneIntentFile.inboxFolder])
         }.value
@@ -467,7 +483,8 @@ struct PhoneNoteLibrary: Sendable {
         return LineformNoteEntity(
             id: "\(root.id.rawValue):\(relative)",
             title: url.deletingPathExtension().lastPathComponent,
-            location: root.id
+            location: root.id,
+            locationName: root.name
         )
     }
 
@@ -533,42 +550,23 @@ struct PhoneNoteLibrary: Sendable {
     }
 }
 
-/// Appending to a note's text, keeping the file's own line endings.
+/// Appending to a note's text, keeping the file's own line endings: the package's
+/// `NoteTextAppend`, the one rule both apps use.
 enum PhoneNoteText {
-    /// `text` with `addition` at the end, on a line of its own. The addition takes the text's line
-    /// ending (CRLF when the text has one, else LF); a text that ended with a line break still
-    /// does. Nothing to add leaves the text as it is.
     static func appending(_ addition: String, to text: String) -> String {
-        guard !addition.isEmpty else { return text }
-        let ending = text.contains("\r\n") ? "\r\n" : "\n"
-        var added = addition.replacingOccurrences(of: "\r\n", with: "\n")
-        if ending == "\r\n" { added = added.replacingOccurrences(of: "\n", with: "\r\n") }
-        guard !text.isEmpty else { return added }
-        // `Character.isNewline` sees "\r\n" as one line break.
-        if text.last?.isNewline == true {
-            return text + added + (added.last?.isNewline == true ? "" : ending)
-        }
-        return text + ending + added
+        NoteTextAppend.appending(addition, to: text)
     }
 
-    /// One coordinated read-and-write of the file at `url` (read first, so iCloud brings the latest
-    /// version in), through `MarkdownFileCodec` both ways: a BOM and CRLF endings are kept. False
-    /// when it could not be read as text or written.
-    static func append(_ addition: String, toFileAt url: URL, writer: any DocumentFileWriting = FileSystemDocumentWriter()) -> Bool {
-        let didAccess = url.startAccessingSecurityScopedResource()
-        defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-        var coordinationError: NSError?
-        var succeeded = false
-        NSFileCoordinator(filePresenter: nil).coordinate(
-            readingItemAt: url, options: [], writingItemAt: url, options: .forMerging, error: &coordinationError
-        ) { readURL, writeURL in
-            guard let data = try? Data(contentsOf: readURL), let text = MarkdownFileCodec.decode(data) else { return }
-            do {
-                try writer.write(MarkdownFileCodec.encode(appending(addition, to: text)), to: writeURL, replaceExisting: true)
-                succeeded = true
-            } catch {}
-        }
-        return coordinationError == nil && succeeded
+    /// One coordinated read-and-write of the file (`NoteTextAppend.appendToFile`): a BOM and CRLF
+    /// endings are kept. False when it could not be read as text or written. A write that landed
+    /// records its exact bytes' fingerprint in `records` (Lineform's own write: no dot).
+    static func append(_ addition: String, toFileAt url: URL, writer: any DocumentFileWriting = FileSystemDocumentWriter(),
+                       records: LazyChangeMarkRecords? = nil) -> Bool {
+        NoteTextAppend.appendToFile(
+            addition, at: url,
+            write: { try writer.write($0, to: $1, replaceExisting: true) },
+            didWrite: { records?.records.noteWrite($0, to: url) }
+        ) != nil
     }
 }
 
@@ -608,7 +606,9 @@ extension PhoneIntentRouter {
             return
         }
         let file = OpenDocument.realURL(for: url)
-        let appended = await Task.detached { PhoneNoteText.append(addition, toFileAt: file) }.value
+        let appended = await Task.detached {
+            PhoneNoteText.append(addition, toFileAt: file, records: PhoneChangeMarks.shared)
+        }.value
         guard appended else { throw LineformShortcutError.couldNotAddText }
     }
 

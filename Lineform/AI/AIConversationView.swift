@@ -30,6 +30,8 @@ struct AIConversationView: View {
     /// choices go and the box is the tall one; otherwise the box is compact. The card sizes
     /// itself around the input area, so it reports that area's height.
     var phoneLayout: AIPhoneLayout? = nil
+    /// Shown above the input while no suggestion waits (the iPhone's AI change ‹ ›).
+    var bottomAccessory: AnyView? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inputHeight: CGFloat = 0
@@ -62,7 +64,8 @@ struct AIConversationView: View {
             }
 
             if let card = conversation.card {
-                AIOptionsCard(card: card, initialSelection: conversation.cardSelection, style: style,
+                AIOptionsCard(card: card, question: conversation.cardQuestion ?? card.question,
+                              initialSelection: conversation.cardSelection, style: style,
                               onApply: { selection in withMotion { conversation.applyCard(selection) } },
                               onCancel: { withMotion { conversation.cancelCard() } })
                     .padding(.horizontal, metrics.cardInset)
@@ -167,6 +170,9 @@ struct AIConversationView: View {
                 }
                 .disabled(pending.suggestion.isRetrying)
                 .transition(.opacity)
+            } else if let bottomAccessory, !conversation.isWorking {
+                bottomAccessory
+                    .transition(.opacity)
             }
             AIInputBox(conversation: conversation, style: style,
                        minHeight: phoneLayout.map { $0.isTyping ? metrics.inputMinHeight : AIPhoneLayout.compactInputHeight })
@@ -257,7 +263,7 @@ struct AIConversationMetrics {
     #if os(macOS)
     static let current = AIConversationMetrics(
         bodySize: 13, noteSize: 11.5, noteWidth: 240, startSpacing: 14, sidePadding: 14, quickSize: 13,
-        quickPadding: 9, pillSize: 12, pillPadding: 6, inputSize: 13, inputMinHeight: 62, inputMaxHeight: 180,
+        quickPadding: 9, pillSize: 12, pillPadding: 6, inputSize: 13, inputMinHeight: 36, inputMaxHeight: 180,
         inputInset: 10, inputBottom: 10, sendSide: 28, chipSize: 12.5, chipPaddingV: 6, chipPaddingH: 12,
         applyHeight: 30, applyFullWidth: false, closeSide: 24, versionButtonSide: 18, cardInset: 10, minimumTarget: 0)
     #else
@@ -501,17 +507,29 @@ private struct AIThreadView: View {
             .scrollIndicators(.automatic)
             .onChange(of: conversation.messages.count) { _, _ in scrollToEnd(proxy) }
             .onChange(of: conversation.isWorking) { _, _ in scrollToEnd(proxy) }
+            // Accept / Reject / Try Again come in under the thread and shorten it, and Try Again
+            // replaces the last reply in place: the end is brought back into view after both.
+            .onChange(of: conversation.pendingSuggestion?.id) { _, _ in scrollToEnd(proxy, settling: true) }
+            .onChange(of: conversation.messages.last) { _, _ in scrollToEnd(proxy, settling: true) }
             .onAppear { scrollToEnd(proxy) }
             .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.22), reduceMotion: reduceMotion),
                        value: conversation.messages.map(\.id))
         }
     }
 
-    private func scrollToEnd(_ proxy: ScrollViewProxy) {
+    private func scrollToEnd(_ proxy: ScrollViewProxy, settling: Bool = false) {
         let target: AnyHashable? = conversation.isWorking ? AnyHashable("working") : conversation.messages.last.map { AnyHashable($0.id) }
         guard let target else { return }
         if reduceMotion { proxy.scrollTo(target, anchor: .bottom) } else {
             withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(target, anchor: .bottom) }
+        }
+        // Once the pills' own animation (0.22 s) has changed the thread's height.
+        guard settling else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            if reduceMotion { proxy.scrollTo(target, anchor: .bottom) } else {
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .bottom) }
+            }
         }
     }
 }
@@ -727,31 +745,54 @@ private struct AIInputBox: View {
     var body: some View {
         let metrics = AIConversationMetrics.current
         let canSend = conversation.canSend
+        #if os(macOS)
+        // One line with the button beside it, centred; as the text wraps the box grows upward and
+        // the button stays bottom right. The text never runs under the button (owner, 2026-11-29:
+        // "like Codex", one clean line, expands up when there is more).
+        HStack(alignment: .bottom, spacing: 0) {
+            promptText(minHeight: minHeight ?? metrics.inputMinHeight)
+            sendButton(canSend: canSend, side: metrics.sendSide)
+                .padding((metrics.inputMinHeight - metrics.sendSide) / 2)
+        }
+        .modifier(AIGlassSurface(cornerRadius: metrics.inputMinHeight / 2, fill: style.page, line: style.line,
+                                 shadow: .black.opacity(style.isDark ? 0.25 : 0.06), shadowRadius: 6, shadowY: 2))
+        .accessibilityActions { wordActions }
+        #else
         ZStack(alignment: .bottomTrailing) {
-            AIPromptTextView(conversation: conversation, style: style, height: $height)
-                .frame(height: min(max(height, minHeight ?? metrics.inputMinHeight), metrics.inputMaxHeight))
-                .overlay(alignment: .topLeading) {
-                    if conversation.draft.isEmpty {
-                        Text(AIConversationPresentation.placeholder)
-                            .font(.system(size: metrics.inputSize))
-                            .foregroundStyle(style.secondaryInk)
-                            .padding(.top, AIPromptTextMetrics.inset.height)
-                            .padding(.leading, AIPromptTextMetrics.inset.width + AIPromptTextMetrics.placeholderNudge)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
+            promptText(minHeight: minHeight ?? metrics.inputMinHeight)
             sendButton(canSend: canSend, side: metrics.sendSide)
                 // Drawn 7 pt in from the corner, tapped at least at the platform's minimum.
                 .padding(7 - max(0, metrics.minimumTarget - metrics.sendSide) / 2)
         }
-        .modifier(AIGlassSurface(cornerRadius: 12, fill: style.page, line: style.line,
+        // Round, a capsule at its single line (owner, 2026-11-28: "more round, not a squircle").
+        .modifier(AIGlassSurface(cornerRadius: min((minHeight ?? metrics.inputMinHeight) / 2, 22), fill: style.page, line: style.line,
                                  shadow: .black.opacity(style.isDark ? 0.25 : 0.06), shadowRadius: 6, shadowY: 2))
-        .accessibilityActions {
-            ForEach(Array(uniqueMatches.enumerated()), id: \.offset) { _, match in
-                if let word = conversation.word(for: match) {
-                    Button(word.question) { conversation.openWord(match) }
+        .accessibilityActions { wordActions }
+        #endif
+    }
+
+    private func promptText(minHeight: CGFloat) -> some View {
+        let metrics = AIConversationMetrics.current
+        return AIPromptTextView(conversation: conversation, style: style, height: $height)
+            .frame(height: min(max(height, minHeight), metrics.inputMaxHeight))
+            .overlay(alignment: .topLeading) {
+                if conversation.draft.isEmpty {
+                    Text(AIConversationPresentation.placeholder)
+                        .font(.system(size: metrics.inputSize))
+                        .foregroundStyle(style.secondaryInk)
+                        .padding(.top, AIPromptTextMetrics.inset.height)
+                        .padding(.leading, AIPromptTextMetrics.inset.width + AIPromptTextMetrics.placeholderNudge)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
+            }
+    }
+
+    @ViewBuilder
+    private var wordActions: some View {
+        ForEach(Array(uniqueMatches.enumerated()), id: \.offset) { _, match in
+            if let word = conversation.word(for: match) {
+                Button(conversation.question(for: match) ?? word.question) { conversation.openWord(match) }
             }
         }
     }
@@ -801,6 +842,7 @@ private struct AIInputBox: View {
 /// "Something else…"), Apply, and ✕. It is modal for VoiceOver; Esc cancels.
 private struct AIOptionsCard: View {
     let card: AIConversation.Card
+    let question: String
     let style: AIConversationStyle
     let onApply: ([String]) -> Void
     let onCancel: () -> Void
@@ -810,9 +852,10 @@ private struct AIOptionsCard: View {
     @State private var other = ""
     @FocusState private var otherFocused: Bool
 
-    init(card: AIConversation.Card, initialSelection: [String], style: AIConversationStyle,
+    init(card: AIConversation.Card, question: String, initialSelection: [String], style: AIConversationStyle,
          onApply: @escaping ([String]) -> Void, onCancel: @escaping () -> Void) {
         self.card = card
+        self.question = question
         self.style = style
         self.onApply = onApply
         self.onCancel = onCancel
@@ -831,7 +874,7 @@ private struct AIOptionsCard: View {
     var body: some View {
         let metrics = AIConversationMetrics.current
         VStack(alignment: .leading, spacing: 12) {
-            Text(card.question)
+            Text(question)
                 .font(.system(size: metrics.bodySize))
                 .foregroundStyle(style.secondaryInk)
                 .padding(.trailing, metrics.closeSide)
@@ -980,13 +1023,15 @@ private struct AIFlowLayout: Layout {
 
 enum AIPromptTextMetrics {
     #if os(macOS)
-    static let inset = CGSize(width: 10, height: 9)
+    /// 10 pt above and below one 16 pt line of 13 pt text: the 36 pt one-line box.
+    static let inset = CGSize(width: 12, height: 10)
     static let placeholderNudge: CGFloat = 0
     #else
     static let inset = CGSize(width: 10, height: 10)
     static let placeholderNudge: CGFloat = 0
     #endif
-    /// Room kept for the send button at the trailing edge.
+    /// Room kept for the send button at the trailing edge (iPhone; on the Mac the button sits
+    /// beside the text).
     static let trailingRoom: CGFloat = 42
 }
 
@@ -1052,9 +1097,6 @@ struct AIPromptTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let text = scroll.documentView as? PromptNSTextView else { return }
-        // Room for the send button.
-        text.textContainer?.size = NSSize(width: max(40, scroll.contentSize.width - AIPromptTextMetrics.trailingRoom),
-                                          height: .greatestFiniteMagnitude)
         if text.string != conversation.draft, !text.hasMarkedText() {
             text.string = conversation.draft
         }

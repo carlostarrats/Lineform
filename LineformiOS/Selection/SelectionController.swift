@@ -186,7 +186,12 @@ final class SelectionController: NSObject, ObservableObject {
     /// or review starts without it (`aiStateChanged`), and if it goes by any other path while a
     /// review is up, the review ends as the sheet's End does (`sheetDidClose`).
     @Published var isShowingAISheet = false {
-        didSet { if oldValue, !isShowingAISheet { sheetDidClose() } }
+        didSet {
+            editor?.setShowsSelectionWithoutFocus(isShowingAISheet)
+            // Closed with the writer's selection still there: its row comes back with the keyboard
+            // (owner, 2026-11-28: it stayed gone until another file was opened).
+            if oldValue, !isShowingAISheet { sheetDidClose(); scheduleCaretRefresh() }
+        }
     }
     /// Bumped whenever the format row shows afresh: it opens, or it changes between a caret's row
     /// and a selection's (the writer's own selection). The row starts at its leading edge only
@@ -327,13 +332,74 @@ final class SelectionController: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - AI changes
+
+    /// The AI change last shown by the card's ‹ › (an index into `aiChanges()`).
+    @Published private(set) var aiChangeIndex: Int?
+
+    /// The accepted AI changes in the page, in order (`AIChangeList`). Reading it in a view's
+    /// body tracks the marks (`DocumentChangeMarks` is observable).
+    func aiChanges() -> [NSRange] {
+        guard let editor, let marks = editor.changeMarks else { return [] }
+        let ai = marks.marks(forTextLength: editor.textStorage.length).ai
+        guard !ai.isEmpty else { return [] }
+        return AIChangeList.changes(ai, in: editor.textStorage.string as NSString)
+    }
+
+    /// The card's ‹ (-1) or › (+1): the page brings that change into view above the card and
+    /// flashes it (owner, 2026-11-28: a way to get back to each change).
+    func showAIChange(step: Int) {
+        let changes = aiChanges()
+        guard let editor, let index = AIChangeList.step(from: aiChangeIndex, by: step, count: changes.count) else { return }
+        aiChangeIndex = index
+        let range = changes[index]
+        let layout = editor.layoutManager
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = layout.boundingRect(forGlyphRange: glyphs, in: editor.textContainer)
+            .offsetBy(dx: editor.textContainerInset.left, dy: editor.textContainerInset.top)
+        let top = -editor.adjustedContentInset.top
+        let bottom = max(top, editor.contentSize.height + editor.adjustedContentInset.bottom - editor.bounds.height)
+        let target = min(max(top, rect.minY - editor.adjustedContentInset.top - 40), bottom)
+        editor.setContentOffset(CGPoint(x: editor.contentOffset.x, y: target), animated: !UIAccessibility.isReduceMotionEnabled)
+        Task { @MainActor [weak editor] in
+            try? await Task.sleep(for: .milliseconds(UIAccessibility.isReduceMotionEnabled ? 0 : 320))
+            editor?.flashFormattingChange(around: range)
+        }
+        ChromeAnnouncer.announce(AIChangeNavigatorPresentation.position(index + 1, of: changes.count))
+    }
+
     /// A whole-document request from the sheet above `WholeDocumentAIPolicy.confirmWordCount`.
     private func presentConversationConfirmation(words: Int, proceed: @escaping () -> Void) {
         let store = connectionStore()
-        guard let provider = store.connectedProvider else { return }
+        guard let provider = store.connectedProvider, pendingWholeDocumentWords == nil else { return }
+        let id = UUID()
+        pendingWholeDocumentWords = words
+        pendingConfirmationID = id
+        pendingConversationProceed = proceed
         let recipient = WholeDocumentAIPolicy.recipient(for: provider, otherEndpoint: store.otherEndpoint)
-        presentAlert(Self.wholeDocumentConfirmation(words: words, recipient: recipient, onSend: proceed, onCancel: {}))
+        let alert = Self.wholeDocumentConfirmation(
+            words: words, recipient: recipient,
+            // UIKit calls a button's handler after the alert has gone (`onGone` has already
+            // cleared the pending state), so Send carries its own request.
+            onSend: { [weak self] in self?.runConfirmedConversationRequest(words: words, proceed: proceed) },
+            onCancel: { [weak self] in self?.cancelWholeDocumentConfirmation() }
+        )
+        alert.onGone = { [weak self] in self?.confirmationWentAway(id) }
+        presentAlert(alert)
     }
+
+    /// The length question's Send, asked at the sheet's Send: the request goes, and this many
+    /// words aren't asked about again.
+    private func runConfirmedConversationRequest(words: Int, proceed: () -> Void) {
+        pendingConversationProceed = nil
+        pendingWholeDocumentWords = nil
+        pendingConfirmationID = nil
+        conversation.confirmedWholeDocumentWords = words
+        proceed()
+    }
+
+    /// The sheet's request waiting on the length question (Send runs it).
+    private var pendingConversationProceed: (() -> Void)?
 
     /// The format row's home on the keyboard (`FormatBarAccessoryView`), made with the first editor.
     private(set) lazy var formatBar = FormatBarAccessoryView(controller: self)
@@ -374,6 +440,10 @@ final class SelectionController: NSObject, ObservableObject {
                            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWillHide(_:)),
                            name: UIResponder.keyboardWillHideNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidSettle(_:)),
+                           name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardDidSettle(_:)),
+                           name: UIResponder.keyboardDidShowNotification, object: nil)
     }
 
     // MARK: - Which buttons
@@ -477,7 +547,7 @@ final class SelectionController: NSObject, ObservableObject {
     /// The editor is first responder with the software keyboard up.
     private var editorHasSoftwareKeyboard: Bool {
         guard let editor else { return false }
-        return editor.isFirstResponder && keyboard.overlap >= Self.minimumSoftwareKeyboardOverlap
+        return editor.isFirstResponder && notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
     }
 
     /// The caret's row may show: the selection's rules, plus the software keyboard for this editor,
@@ -517,6 +587,12 @@ final class SelectionController: NSObject, ObservableObject {
         guard let editor, phase != .comment, editor.markedTextRange == nil else { return }
         guard editor.selectedRange.length == 0 else {
             if phase == .row, !editor.isFirstResponder { hide() }
+            // The editor got its focus or keyboard back with the writer's selection still there
+            // (back from Read, the keyboard coming up): its row shows. Missing before, so the
+            // writer had to select again (owner, 2026-11-28).
+            else if phase == .hidden, editorHasSoftwareKeyboard, !editor.isSelectionProgrammatic, allowsRow {
+                showRowNow()
+            }
             return
         }
         if allowsCaretRow {
@@ -739,9 +815,13 @@ final class SelectionController: NSObject, ObservableObject {
     private func runCommand(_ command: (LineformTextView) -> Void) {
         guard let editor, phase == .row, editor.markedTextRange == nil else { return }
         isAdjustingSelection = true
+        let lengthBefore = editor.textStorage.length
         command(editor)
         isAdjustingSelection = false
         let range = editor.selectedRange
+        // What a formatting tap did is shown (owner, 2026-11-28: "hard to see what changed"): the
+        // lines it touched get a brief wash that fades, and a light tap.
+        if editor.textStorage.length != lengthBefore { editor.flashFormattingChange(around: range) }
         guard range.length > 0 || allowsCaretRow else { return hide() }
         anchorRange = range
         let newItems = currentItems(for: range, aiConnected: model.aiName != nil && !isReadMode)
@@ -931,9 +1011,11 @@ final class SelectionController: NSObject, ObservableObject {
             wireAI(aiController)
             isShowingAISheet = true
             aiController.refuseWholeDocument()
-        case .confirm(let words):
-            hide()
-            presentWholeDocumentConfirmation(words: words)
+        case .confirm:
+            // The sheet opens first, so the writer says what to do; the length is confirmed at
+            // Send (`AIConversation.confirmWholeDocument`), never with a bare "Send?" (owner,
+            // 2026-11-28).
+            openWholeDocumentComment(confirmedWords: nil)
         }
     }
 
@@ -961,6 +1043,7 @@ final class SelectionController: NSObject, ObservableObject {
         guard pendingConfirmationID == id else { return }
         pendingConfirmationID = nil
         pendingWholeDocumentWords = nil
+        pendingConversationProceed = nil
     }
 
     /// "Send the whole document (N words) to …?": Send, then Cancel, which is the default (Return
@@ -985,6 +1068,10 @@ final class SelectionController: NSObject, ObservableObject {
         guard let words = words ?? pendingWholeDocumentWords else { return }
         pendingWholeDocumentWords = nil
         pendingConfirmationID = nil
+        if let proceed = pendingConversationProceed {
+            runConfirmedConversationRequest(words: words, proceed: proceed)
+            return
+        }
         if phase == .comment, isWholeDocument {
             confirmedWholeDocumentWords = words
             send()
@@ -997,6 +1084,7 @@ final class SelectionController: NSObject, ObservableObject {
     func cancelWholeDocumentConfirmation() {
         pendingWholeDocumentWords = nil
         pendingConfirmationID = nil
+        pendingConversationProceed = nil
     }
 
     /// The AI sheet, for the whole document (2026-11-24; it was the comment field): the selection
@@ -1137,10 +1225,76 @@ final class SelectionController: NSObject, ObservableObject {
         } else {
             overlap = 0
         }
-        setKeyboardOverlap(overlap, notification: notification)
+        notifiedKeyboardOverlap = overlap
+        // The row moves with the keyboard: its last measurement is stale until it settles.
+        if overlap >= Self.minimumSoftwareKeyboardOverlap { formatBarOverlap = 0 }
+        setKeyboardOverlap(effectiveOverlap, notification: notification)
+    }
+
+    /// The keyboard finished moving: the format row's real place on screen is checked against the
+    /// notified frame. A keyboard frame that leaves the row out (after the find bar closes and
+    /// the row comes back as the accessory, owner 2026-11-28) put ⋯ half behind the row; the row's
+    /// measured top always wins, so ⋯ sits above it in every keyboard state.
+    @objc private func keyboardDidSettle(_ notification: Notification) {
+        measureFormatBarNow()
+        // The accessory can come back a moment after the keyboard settles: check once more.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            MainActor.assumeIsolated { self?.measureFormatBarNow() }
+        }
+    }
+
+    /// The format row's overlap with the window right now, applied when it reaches higher than the
+    /// keyboard's notified frame.
+    private func measureFormatBarNow() {
+        let bar = formatBar
+        var measured: CGFloat = 0
+        if let window = bar.window, !bar.isHidden, bar.alpha > 0.01, bar.bounds.height > 0 {
+            let frame = bar.convert(bar.bounds, to: window)
+            measured = max(0, window.bounds.maxY - frame.minY)
+        }
+        formatBarOverlap = measured
+        let target = effectiveOverlap
+        guard abs(target - keyboard.overlap) > 0.5 else { return }
+        setKeyboardOverlap(target, duration: 0.2)
+    }
+
+    /// The keyboard's overlap as its frame notification gave it: the one source for "a software
+    /// keyboard is up".
+    private var notifiedKeyboardOverlap: CGFloat = 0
+    /// A software keyboard is up (from the notification alone).
+    var hasSoftwareKeyboard: Bool { notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap }
+    /// Whether the format row was last sized for a software keyboard.
+    private var barSizedForSoftwareKeyboard = false
+    /// The format row's own overlap with the window, measured when it lays out. With a hardware
+    /// keyboard iOS reports a zero-height keyboard while the row (its accessory) is on screen, so
+    /// the notification alone left ⋯ and ← behind the row.
+    private var formatBarOverlap: CGFloat = 0
+
+    /// The overlap the page and the bottom buttons keep clear of: the notification's or the format
+    /// row's own measured top, whichever reaches higher.
+    private var effectiveOverlap: CGFloat {
+        // With a software keyboard the notified frame normally includes the row (its accessory);
+        // when it does not, the row's measured top wins (`keyboardDidSettle`).
+        max(notifiedKeyboardOverlap, formatBarOverlap)
+    }
+
+    /// The format row laid out (it shows, hides, or changed height): measure it on screen.
+    func formatBarDidLayout(_ bar: UIView) {
+        var measured: CGFloat = 0
+        if let window = bar.window, bar.bounds.height > 0 {
+            let frame = bar.convert(bar.bounds, to: window)
+            measured = max(0, window.bounds.maxY - frame.minY)
+        }
+        guard measured != formatBarOverlap else { return }
+        formatBarOverlap = measured
+        let target = effectiveOverlap
+        guard abs(target - keyboard.overlap) > 0.5 else { return }
+        setKeyboardOverlap(target, duration: 0.25)
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {
+        notifiedKeyboardOverlap = 0
+        formatBarOverlap = 0
         setKeyboardOverlap(0, notification: notification)
         // The keyboard (and the row on it) went down: a selection's row goes too, on the next
         // turn (this arrives while the editor may be resigning).
@@ -1152,18 +1306,27 @@ final class SelectionController: NSObject, ObservableObject {
     }
 
     private func setKeyboardOverlap(_ overlap: CGFloat, notification: Notification) {
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        setKeyboardOverlap(overlap, duration: duration)
+    }
+
+    private func setKeyboardOverlap(_ overlap: CGFloat, duration: Double) {
         let pageOverlap = editorOwnsKeyboard ? overlap : 0
         guard overlap != keyboard.overlap || pageOverlap != keyboard.pageOverlap else { return }
-        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
         let animation = EditorMotionPolicy.animation(.easeOut(duration: duration),
                                                      reduceMotion: UIAccessibility.isReduceMotionEnabled)
-        let wasSoftware = keyboard.overlap >= Self.minimumSoftwareKeyboardOverlap
+        let isSoftware = notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
+        let softwareChanged = isSoftware != barSizedForSoftwareKeyboard
+        barSizedForSoftwareKeyboard = isSoftware
+        keyboard.windowBottomInset = editor?.window?.safeAreaInsets.bottom ?? keyboard.windowBottomInset
         withAnimation(duration > 0 ? animation : nil) {
             if keyboard.overlap != overlap { keyboard.overlap = overlap }
             if keyboard.pageOverlap != pageOverlap { keyboard.pageOverlap = pageOverlap }
         }
         // The bar adds the home indicator's band only with a hardware keyboard.
-        if wasSoftware != (overlap >= Self.minimumSoftwareKeyboardOverlap) { formatBar.invalidateIntrinsicContentSize() }
+        // Read from the notification, never the row's own measured height: with a hardware
+        // keyboard the row and its band would otherwise count as a software keyboard.
+        if softwareChanged { formatBar.invalidateIntrinsicContentSize() }
         // The caret's row comes and goes with the software keyboard (on the next turn: this
         // arrives while the editor resigns).
         scheduleCaretRefresh()
@@ -1200,6 +1363,9 @@ final class SelectionKeyboardTracker: ObservableObject {
     /// The part the page makes room for (`KeyboardClearance`): the overlap while the keyboard is
     /// the editor's (`SelectionController.editorOwnsKeyboard`), 0 for any other field's keyboard.
     @Published fileprivate(set) var pageOverlap: CGFloat = 0
+    /// The window's bottom safe area (the home indicator's band), read with each keyboard change:
+    /// the part of `overlap` the bottom buttons already stand clear of.
+    fileprivate(set) var windowBottomInset: CGFloat = 0
 }
 
 extension UIResponder {

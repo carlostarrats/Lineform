@@ -11,6 +11,7 @@ enum LineformAppNotification {
     case setDisplayMode
     case toggleOutline
     case toggleHiddenFolders
+    case workspaceFoldersChanged
     case convertTextFormat
     case refreshSidebarFiles
     case sidebarItemRenamed
@@ -28,7 +29,9 @@ enum LineformAppNotification {
     case startSpeaking
     case pauseResumeSpeech
     case stopSpeech
+    case toggleWordHighlight
     case showHistory
+    case present
     case askAI
 
     var name: Notification.Name {
@@ -51,6 +54,8 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.toggleOutline")
         case .toggleHiddenFolders:
             return Notification.Name("Lineform.toggleHiddenFolders")
+        case .workspaceFoldersChanged:
+            return Notification.Name("Lineform.workspaceFoldersChanged")
         case .convertTextFormat:
             return Notification.Name("Lineform.convertTextFormat")
         case .refreshSidebarFiles:
@@ -85,8 +90,12 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.pauseResumeSpeech")
         case .stopSpeech:
             return Notification.Name("Lineform.stopSpeech")
+        case .toggleWordHighlight:
+            return Notification.Name("Lineform.toggleWordHighlight")
         case .showHistory:
             return Notification.Name("Lineform.showHistory")
+        case .present:
+            return Notification.Name("Lineform.present")
         case .askAI:
             return Notification.Name("Lineform.askAI")
         }

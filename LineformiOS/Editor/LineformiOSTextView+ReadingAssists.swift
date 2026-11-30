@@ -65,8 +65,9 @@ extension LineformTextView {
 
     func updateReadingRulerColor() {
         // The theme's ink, as on the Mac (the tint is the caret's blue).
-        readingRulerView?.backgroundColor = Theme.theme(for: profile).caretColor
-            .withAlphaComponent(Self.readingRulerFillOpacity)
+        let theme = Theme.theme(for: profile)
+        readingRulerView?.backgroundColor = theme.caretColor
+            .withAlphaComponent(LineformColors.washAlpha(Self.readingRulerFillOpacity, over: theme.backgroundColor))
     }
 
     /// The current line's enclosing rects (every visual line of a wrapped line), widened to the

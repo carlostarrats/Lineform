@@ -135,12 +135,63 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(ThemeID.allCases, [.system, .paper, .calm, .quiet, .night])
     }
 
-    func testHighContrastProfileResolvesToHighContrastThemeColors() {
-        let theme = Theme.theme(for: ReadingPreset.highContrast.profile)
+    /// Full-contrast text (`highContrastEnabled`, Low vision): pure ink on the page as it is —
+    /// black on a light page, white on a dark one; the page keeps its colour.
+    func testHighContrastProfileDrawsPureInkOnItsOwnPage() {
+        for themeID in ThemeID.allCases {
+            var profile = ReadingProfile.original
+            profile.themeID = themeID
+            profile.highContrastEnabled = true
+            let theme = Theme.theme(for: profile)
+            let page = Theme.theme(for: themeID).backgroundColor
 
-        XCTAssertEqual(theme.textColor, .textColor)
-        XCTAssertEqual(theme.backgroundColor, .textBackgroundColor)
-        XCTAssertEqual(theme.caretColor, .textColor)
+            XCTAssertEqual(theme.backgroundColor, page, "\(themeID)")
+            let pure: NSColor = theme.usesDarkChrome ? .white : .black
+            XCTAssertEqual(Theme.contrastRatio(theme.textColor, pure), 1, accuracy: 0.01, "\(themeID)")
+            XCTAssertGreaterThanOrEqual(Theme.contrastRatio(theme.textColor, page),
+                                        Theme.contrastRatio(Theme.theme(for: themeID).textColor, page), "\(themeID)")
+        }
+    }
+
+    /// Every tint is a page-and-ink pair at AA or better, and every reader ink made by
+    /// `readableInk` on every preset under every tint stays AA.
+    func testEveryPageTintPairAndReaderInkMeetsAA() {
+        for tint in PageTint.allCases {
+            for preset in ReadingPreset.builtIn {
+                var profile = preset.profile
+                profile.pageTint = tint
+                let theme = Theme.theme(for: profile)
+                let page = theme.backgroundColor
+                XCTAssertGreaterThanOrEqual(Theme.contrastRatio(theme.textColor, page), 4.5, "\(tint) on \(preset.profile.name)")
+                XCTAssertGreaterThanOrEqual(Theme.contrastRatio(theme.readableInk(.linkColor), page), 4.5, "link, \(tint)")
+                XCTAssertGreaterThanOrEqual(Theme.contrastRatio(theme.secondaryInk(), page), 4.5, "secondary, \(tint)")
+            }
+        }
+    }
+
+    /// Increase Contrast darkens grey text and hairlines, never the page or the body ink, and
+    /// text stays AA either way.
+    func testIncreaseContrastDarkensGreysAndKeepsThePage() {
+        for themeID in ThemeID.allCases {
+            for tint in PageTint.allCases {
+                var profile = ReadingProfile.original
+                profile.themeID = themeID
+                profile.pageTint = tint
+                let plain = Theme.theme(for: profile.displayProfile(automaticDarkMode: false, systemIsDark: false))
+                let increased = Theme.theme(for: profile.displayProfile(automaticDarkMode: false, systemIsDark: false, increaseContrast: true))
+                let page = plain.backgroundColor
+                let label = "\(themeID) / \(tint)"
+
+                XCTAssertEqual(increased.backgroundColor, page, label)
+                XCTAssertEqual(increased.textColor, plain.textColor, label)
+                XCTAssertGreaterThanOrEqual(Theme.contrastRatio(increased.secondaryInk(), page),
+                                            Theme.contrastRatio(plain.secondaryInk(), page) - 0.001, label)
+                XCTAssertGreaterThanOrEqual(Theme.contrastRatio(increased.secondaryInk(), page), 4.5, label)
+                let flatPlain = plain.readableInk(plain.hairline(alpha: 0.22), minimumRatio: 1)
+                let flatIncreased = increased.readableInk(increased.hairline(alpha: 0.22), minimumRatio: 1)
+                XCTAssertGreaterThan(Theme.contrastRatio(flatIncreased, page), Theme.contrastRatio(flatPlain, page), label)
+            }
+        }
     }
 
     private func assertSameRGB(_ first: NSColor, _ second: NSColor, file: StaticString = #filePath, line: UInt = #line) {
@@ -210,7 +261,7 @@ final class ThemeTests: XCTestCase {
 
     /// Every light preset keeps its own font and layout and only trades its page/ink for Quiet's.
     func testAutomaticDarkModeSwapsOnlyTheThemeOfLightPresets() {
-        for preset in ReadingPreset.builtIn where preset.profile.themeID != .quiet {
+        for preset in ReadingPreset.builtIn where preset.profile.themeID != .quiet && !preset.profile.highContrastEnabled {
             let stored = preset.profile
             let shown = stored.displayProfile(automaticDarkMode: true, systemIsDark: true)
             XCTAssertEqual(shown.themeID, .quiet, preset.profile.name)
@@ -229,18 +280,37 @@ final class ThemeTests: XCTestCase {
     }
 
     func testAutomaticDarkModeKeepsAlreadyDarkThemes() {
-        var night = ReadingPreset.lowLight.profile
+        var night = ReadingProfile.original
+        night.themeID = .night
         XCTAssertEqual(night.displayProfile(automaticDarkMode: true, systemIsDark: true).themeID, .night)
         night.themeID = .quiet
         XCTAssertEqual(night.displayProfile(automaticDarkMode: true, systemIsDark: true), night)
     }
 
-    /// High contrast already uses system ink and page; the swap must not tint it.
-    func testAutomaticDarkModeLeavesHighContrastOnSystemColors() {
-        let profile = ReadingPreset.highContrast.profile
-            .displayProfile(automaticDarkMode: true, systemIsDark: true)
-        let theme = Theme.theme(for: profile)
-        XCTAssertEqual(theme.backgroundColor, .textBackgroundColor)
-        XCTAssertFalse(theme.usesThemeTintedChrome)
+    /// Full-contrast text under Automatic Dark Mode: Quiet's page with pure white ink.
+    func testAutomaticDarkModeKeepsFullContrastInkOnQuiet() {
+        var stored = ReadingProfile.original
+        stored.highContrastEnabled = true
+        let theme = Theme.theme(for: stored.displayProfile(automaticDarkMode: true, systemIsDark: true))
+        XCTAssertEqual(theme.backgroundColor, Theme.quiet.backgroundColor)
+        XCTAssertEqual(Theme.contrastRatio(theme.textColor, .white), 1, accuracy: 0.01)
+    }
+
+    /// Tints follow the drawn page: a light tint displays as Quiet when the system is dark, a
+    /// Quiet or Night tint is left alone, and the stored profile is never changed.
+    func testAutomaticDarkModeFollowsTheTintedPage() {
+        for tint in PageTint.allCases {
+            var stored = ReadingProfile.original
+            stored.pageTint = tint
+            let shown = stored.displayProfile(automaticDarkMode: true, systemIsDark: true)
+            let theme = Theme.theme(for: shown)
+            if tint.isDark {
+                XCTAssertEqual(shown, stored, "\(tint)")
+            } else {
+                XCTAssertEqual(theme.backgroundColor, Theme.quiet.backgroundColor, "\(tint)")
+                XCTAssertEqual(theme.textColor, Theme.quiet.textColor, "\(tint)")
+            }
+            XCTAssertEqual(stored.pageTint, tint)
+        }
     }
 }

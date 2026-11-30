@@ -4,7 +4,7 @@ import CoreGraphics
 public enum ExportFontFace: String, Equatable, CaseIterable, Sendable {
     case system        // San Francisco
     case serif         // New York (system serif)
-    case atkinson      // Atkinson Hyperlegible (bundled)
+    case atkinson      // Atkinson Hyperlegible Next (bundled)
     case openDyslexic  // OpenDyslexic (bundled)
 
     var fontID: FontID {
@@ -89,6 +89,9 @@ public struct ExportTypographyPreset: Identifiable, Sendable {
         var copy = inheritsUserProfile ? base : .original
         copy.themeID = .system
         copy.highContrastEnabled = false
+        // A PDF never comes out tinted, and Increase Contrast is display only.
+        copy.pageTint = .themeOwn
+        copy.increasesContrast = false
         copy.fontSize = Double(bodyPointSize)
         if let bodyFace {
             copy.fontID = bodyFace.fontID

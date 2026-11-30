@@ -12,7 +12,10 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
     case settings
     case exportPrint
     case readAloud
-    /// Only while the document has history (`visible(hasHistory:)`).
+    /// Only for a note with two or more slides (`visible(hasHistory:hasSlides:)`).
+    case present
+    /// Always listed, so a writer can find it; empty, it says how versions are made (owner,
+    /// 2026-11-28: "there's no history in iOS").
     case history
     case connectAI
     case about
@@ -31,19 +34,22 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case themesSheet
         /// The menu closes and reading aloud starts (its pill shows on the page).
         case readAloud
+        /// The menu closes and the slides cover the screen.
+        case present
     }
 
     var id: Self { self }
 
-    static func visible(hasHistory: Bool) -> [WordMenuItem] {
-        allCases.filter { $0 != .history || hasHistory }
+    /// `hasSlides` is the cached answer (`SlidesAvailability`), never worked out on the open path.
+    static func visible(hasHistory: Bool, hasSlides: Bool = false) -> [WordMenuItem] {
+        allCases.filter { $0 != .present || hasSlides }
     }
 
     var style: Style {
         switch self {
         case .files, .outline, .basics: .large
         case .themes, .settings: .largeGrey
-        case .exportPrint, .readAloud, .history, .connectAI, .about: .small
+        case .exportPrint, .readAloud, .present, .history, .connectAI, .about: .small
         }
     }
 
@@ -56,6 +62,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .settings: .page(.settings)
         case .exportPrint: .page(.exportPrint)
         case .readAloud: .readAloud
+        case .present: .present
         case .history: .page(.history)
         case .connectAI: .page(.connectAI)
         case .about: .page(.about)
@@ -72,6 +79,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .settings: String(localized: "Settings")
         case .exportPrint: String(localized: "Export & Print")
         case .readAloud: String(localized: "Read Aloud")
+        case .present: String(localized: "Present")
         case .history: String(localized: "History")
         case .connectAI: String(localized: "Connect Your AI")
         case .about: String(localized: "About Lineform")
@@ -84,6 +92,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .page: nil
         case .themesSheet: String(localized: "Closes the menu and opens the reading themes.")
         case .readAloud: String(localized: "Closes the menu and reads the document aloud.")
+        case .present: String(localized: "Closes the menu and shows the note as slides.")
         }
     }
 }
@@ -128,8 +137,16 @@ enum WordMenuPage: Hashable {
 struct WordMenuNavigation: Equatable {
     private(set) var stack: [WordMenuPage] = []
 
+    /// ← from the first page went back to the words, and that page stays in the card at the strip:
+    /// the card shows where the writer was, and a tap on it goes back there (owner, 2026-11-29:
+    /// "I never click to go to writing. So why is the writing showing on the right-hand side?").
+    private(set) var isParked = false
+
     var top: WordMenuPage? { stack.last }
+    /// No page at all: the card holds the document.
     var isOnWordList: Bool { stack.isEmpty }
+    /// The words are out to be chosen from: the document's card, or a parked page's.
+    var showsWords: Bool { stack.isEmpty || isParked }
 
     mutating func push(_ page: WordMenuPage) { stack.append(page) }
 
@@ -139,6 +156,30 @@ struct WordMenuNavigation: Equatable {
         guard !stack.isEmpty else { return false }
         stack.removeLast()
         return true
+    }
+
+    /// ← on the first page (or ⋯ on any page): the words come out with that page still in the
+    /// card.
+    mutating func park() {
+        guard !stack.isEmpty else { return }
+        isParked = true
+    }
+
+    /// The parked page's card was tapped: it is the page again.
+    mutating func unpark() { isParked = false }
+
+    /// A word chosen while a page is parked: that word's page, or the parked one if it is the
+    /// same word (its scroll kept).
+    mutating func openFromWords(_ page: WordMenuPage) {
+        if stack != [page] { stack = [page] }
+        isParked = false
+    }
+
+    /// The menu closes from the words: the parked page leaves the card for the document.
+    mutating func leaveParked() {
+        guard isParked else { return }
+        stack = []
+        isParked = false
     }
 }
 
@@ -157,10 +198,17 @@ final class WordMenuSession {
     var replacement = ""
     /// Files' search, made on the first query.
     var search: SearchController?
+    /// "Search this document": the menu closes and the page's find bar opens with the query.
+    /// Nil where the page has no text view to search (the list in the menu stays).
+    @ObservationIgnored var findInDocument: ((String) -> Void)?
     /// Each page's scroll offset, by its depth in the stack (1 = the first page).
     @ObservationIgnored var scrollOffsets: [Int: CGFloat] = [:]
     /// A card or search result opened a document from this menu: the way back is offered.
     @ObservationIgnored private(set) var openedDocument = false
+    /// Whether the word list shows Present, decided once when this menu opens and kept until it
+    /// closes: a row that came or went while the menu was up moved every word in the list (owner,
+    /// 2026-11-29: "the stuff below… should not move").
+    @ObservationIgnored var showsPresent: Bool?
 
     /// A card, a search result or a match is opening a document (or a place in this one).
     func noteOpenedDocument() {

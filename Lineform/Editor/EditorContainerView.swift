@@ -56,6 +56,10 @@ struct EditorContainerView: View {
     /// The last summary spoken by `announceSearchStatus`, so an unchanged status is not re-posted.
     @State private var lastAnnouncedSearchSummary: String?
     @FocusState private var isSearchFocused: Bool
+    /// Whether the toolbar search is active (its This File / All Files bar showing). Bound so a
+    /// close really leaves search: before, the bar stayed after Close and after a click in the
+    /// text, and there was no clear way out (owner, 2026-11-28).
+    @State private var isSearchPresented = false
     @State private var isShowingFindReplace = false
     @State private var isShowingQuickOpen = false
     @State private var quickOpenQuery = ""
@@ -63,6 +67,10 @@ struct EditorContainerView: View {
     @State private var requestedReplacement: MarkdownEdit?
     @FocusState private var isReplaceFocused: Bool
     @State private var documentStatistics = DocumentStatistics(text: "")
+    /// The note has two or more slides (View ▸ Present), worked out with the other derived state.
+    @State private var noteHasSlides = false
+    /// Format ▸ Convert to Markdown applies: the note has text and no Markdown of its own.
+    @State private var noteOffersMarkdown = false
     @State private var windowNumber: Int?
     @State private var currentFileURL: URL?
     @StateObject private var reloadController = DocumentReloadController()
@@ -83,6 +91,9 @@ struct EditorContainerView: View {
     /// Whether an AI is connected: the toolbar's AI button exists only then.
     @ObservedObject private var aiConnection = AIConnectionStore.shared
     @StateObject private var speechController = SpeechController()
+    /// This window's change marks, one set per open document (memory only, never saved): the
+    /// orange a reload changed and the lighter AI ink. Kept across tab switches, dropped on close.
+    @State private var changeMarksStore = ChangeMarksStore()
     @State private var statusFlash: EditorStatusFlash?
     @State private var updatedIndicatorWorkItem: DispatchWorkItem?
     // Coalesces the heavy per-edit derived work (word/char count, heading outline,
@@ -100,6 +111,7 @@ struct EditorContainerView: View {
     /// Set when an RTF export write fails, driving a native in-window `.alert` (no app-icon
     /// NSAlert). Holds the destination file name for the message.
     @State private var rtfExportErrorFileName: String?
+    @State private var textExportErrorFileName: String?
     /// Set when an HTML export write fails, driving a native in-window `.alert` (no app-icon
     /// NSAlert). Holds the destination file name for the message.
     @State private var htmlExportErrorFileName: String?
@@ -191,7 +203,7 @@ struct EditorContainerView: View {
                 ))
                 .navigationSplitViewColumnWidth(
                     min: OutlineSidebarView.minimumColumnWidth,
-                    ideal: OutlineSidebarView.idealColumnWidth,
+                    ideal: OutlineSidebarView.rememberedColumnWidth(),
                     max: OutlineSidebarView.maximumColumnWidth
                 )
         } detail: {
@@ -243,6 +255,7 @@ struct EditorContainerView: View {
         // verbatim overload — localize here, not by adding the key to the catalog.
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export PDF"), fileName: $pdfExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export RTF"), fileName: $rtfExportErrorFileName))
+        .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export Plain Text"), fileName: $textExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Export HTML"), fileName: $htmlExportErrorFileName))
         .modifier(WriteFailureAlert(title: String(localized: "Couldn\u{2019}t Save"), fileName: $markdownSaveErrorFileName))
         .alert(
@@ -323,7 +336,7 @@ struct EditorContainerView: View {
             usesDarkChrome: theme.usesDarkChrome,
             pageBackground: theme.backgroundColor
         ))
-        .searchable(text: $searchQuery, placement: .toolbar, prompt: "Search")
+        .searchable(text: $searchQuery, isPresented: $isSearchPresented, placement: .toolbar, prompt: "Search")
         .searchScopes($searchScope) {
             Text("This File").tag(EditorSearchScope.thisFile)
             Text("All Files").tag(EditorSearchScope.allFiles)
@@ -361,6 +374,7 @@ struct EditorContainerView: View {
             guard notificationMatchesActiveWindow(notification) else {
                 return
             }
+            isSearchPresented = true
             isSearchFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.showFindReplace.name)) { notification in
@@ -374,6 +388,7 @@ struct EditorContainerView: View {
                 displayMode = .write
             }
             isShowingFindReplace = true
+            isSearchPresented = true
             isSearchFocused = true
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.showQuickOpen.name)) { notification in
@@ -386,6 +401,7 @@ struct EditorContainerView: View {
             // already scanned at store init; refresh it here too so a session-old
             // tree gets one catch-up walk (background-scanning store, no hitch).
             if !fileBrowserStore.hasPerformedICloudScan {
+                fileBrowserStore.reloadWorkspaceFolders()
                 fileBrowserStore.refreshICloud()
                 fileBrowserStore.refreshWorkspace()
             }
@@ -518,7 +534,9 @@ struct EditorContainerView: View {
             windowNumber: windowNumber,
             speechController: speechController,
             isKeyWindow: { activeWindow?.isKeyWindow == true },
-            startSpeaking: startSpeakingCurrentDocument
+            startSpeaking: startSpeakingCurrentDocument,
+            highlightsSpokenWord: readingProfileStore.activeProfile.wordHighlightEnabled,
+            toggleWordHighlight: { readingProfileStore.update { $0.wordHighlightEnabled.toggle() } }
         ))
         .modifier(HistoryMenuHandlers(
             windowNumber: windowNumber,
@@ -526,6 +544,14 @@ struct EditorContainerView: View {
             isKeyWindow: { activeWindow?.isKeyWindow == true },
             toggleHistory: toggleHistoryFromMenu,
             showHistory: { id in showHistory(focusing: id) }
+        ))
+        .modifier(PresentMenuHandlers(
+            windowNumber: windowNumber,
+            noteHasSlides: noteHasSlides,
+            noteOffersMarkdown: noteOffersMarkdown,
+            isKeyWindow: { activeWindow?.isKeyWindow == true },
+            present: presentSlides,
+            endPresentation: endPresentationOfThisWindow
         ))
         .modifier(AIActionModeHandlers(aiController: aiController, displayMode: $displayMode))
         .modifier(AskAIMenuHandlers(
@@ -581,6 +607,8 @@ struct EditorContainerView: View {
             // URL is captured once in registerReloadWatcher; successful saves retarget their
             // specific tab in their NSDocument completion callback.
             defaultMarkdownApp.recordMarkdownUse(fileURL: newValue)
+            // The open document got, changed or lost its file: Spotlight's notes may have too.
+            MacSpotlightIndex.shared.scheduleRefresh()
             // A window opened by Finder/CLI/App Intents for a file another window already holds
             // hands it back and closes, instead of becoming a second live copy that autosaves over
             // it. File > Open is intercepted before window creation and routes straight to tabs.
@@ -645,8 +673,10 @@ struct EditorContainerView: View {
             // is harmless.
             if payload.isDirectory {
                 historyController.directoryMoved(from: payload.from, to: payload.to)
+                MacChangeMarks.records.lastSeen.movedDirectory(from: payload.from, to: payload.to)
             } else {
                 historyController.fileMoved(from: payload.from, to: payload.to)
+                MacChangeMarks.records.lastSeen.moved(from: payload.from, to: payload.to)
             }
 
             guard
@@ -695,18 +725,25 @@ struct EditorContainerView: View {
             registerReloadWatcher()
         }
         .onAppear {
+            fileBrowserStore.openFileURLs = { [tabStore] in tabStore.tabs.compactMap(\.fileURL) }
             reloadController.onConfirmedSourceWrite = {
                 appReviewPromptStore.recordSuccessfulWrite()
+                // The write is on disk now: record it again with the file's final size and date.
+                MacChangeMarks.noteWrite(reloadController.lastSyncedText, to: reloadWatcherURL)
             }
             reloadController.onExternalMove = { from, to in
                 tabStore.retargetFileURL(from: from, to: to, isDirectory: false)
                 historyController.fileMoved(from: from, to: to)
+                // The last-seen record follows a Finder move (so the file keeps no dot).
+                MacChangeMarks.records.lastSeen.moved(from: from, to: to)
                 currentFileURL = to
             }
             LineformTextFormatMenuState.shared.setTextFormat(document.textFormat)
             LineformDisplayModeMenuState.shared.setDisplayMode(displayMode)
             documentStatistics = DocumentStatistics(text: document.text)
             outlineItems = MarkdownOutlineParser().items(in: document.text)
+            noteHasSlides = MarkdownSlides.isPresentable(document.text)
+            noteOffersMarkdown = Self.offersConvertToMarkdown(document.text)
             // Registration fallback: covers a view recreated with windowNumber already set
             // (no nil→value transition) — e.g. the detail hierarchy rebuild that fires when
             // tabStore.shouldShowTabBar toggles (see the onChange below) tears down and
@@ -714,6 +751,7 @@ struct EditorContainerView: View {
             // original delegate) without a matching windowNumber change to re-trigger the
             // onChange install below. Idempotent with the windowNumber onChange below.
             tabStore.windowNumber = windowNumber
+            installNoteIntentBridge()
             registerReloadWatcher()
             installWindowCloseControllerIfNeeded()
             // Refresh BEFORE recording this window's URL: the first real Markdown use only makes
@@ -819,8 +857,12 @@ struct EditorContainerView: View {
         // (the two observers were tipping the type-checker's budget over).
         .modifier(ReissueCrossFileSearchOnRootChange(
             iCloudRoot: fileBrowserStore.iCloudRoot,
-            workspaceRoot: fileBrowserStore.workspaceRoot,
+            workspaceRoots: fileBrowserStore.workspaceRoots,
             action: reissueCrossFileSearchIfActive
+        ))
+        .modifier(ReleaseWorkspaceScopesOnTabChange(
+            tabFileURLs: tabStore.tabs.map(\.fileURL),
+            release: { fileBrowserStore.releaseUnusedWorkspaceScopes() }
         ))
         .onSubmit(of: .search) {
             handleSearchSubmit()
@@ -846,6 +888,7 @@ struct EditorContainerView: View {
             activeSearchIndex = nil
             replacementInsertions = []
             if !fileBrowserStore.hasPerformedICloudScan {
+                fileBrowserStore.reloadWorkspaceFolders()
                 fileBrowserStore.refreshICloud()
                 fileBrowserStore.refreshWorkspace()
             }
@@ -864,8 +907,10 @@ struct EditorContainerView: View {
     /// clause — no search residue after dismissing search). A non-empty query keeps the page up,
     /// since the field still shows the query and search is still considered active in that case.
     private func handleSearchFocusChange(_ focused: Bool) {
-        guard !focused, searchScope == .allFiles else { return }
+        guard !focused, !isShowingFindReplace else { return }
         guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        // An empty search that loses focus is over, in either scope: leave search entirely so
+        // the scope bar doesn't linger with nothing to search for.
         clearAllSearchState()
     }
 
@@ -941,15 +986,27 @@ struct EditorContainerView: View {
                 }
             }
 
+            // An announcement: the same Muse modal, only while nothing else holds the window
+            // (owner review B, 2026-11-27; the iPhone's announcement sheet is the model).
+            if let announcement = announcementStore.visible,
+               presentedAppModal == nil, !isShowingQuickOpen, !defaultMarkdownApp.isPromptVisible {
+                museModalLayer(scrimZIndex: 3, modalZIndex: 4, onDismiss: { announcementStore.dismiss(announcement) }) { geometry in
+                    AnnouncementModal(
+                        announcement: announcement,
+                        usesDarkChrome: theme.usesDarkChrome,
+                        availableWidth: geometry.size.width,
+                        onAction: { announcementStore.performAction(for: announcement) },
+                        onDismiss: { announcementStore.dismiss(announcement) }
+                    )
+                }
+            }
+
             // Quick open (⌘K) uses the same shared Muse modal language as Settings:
             // scrim + centered card + Esc/outside-click dismissal.
             if isShowingQuickOpen {
                 museModalLayer(scrimZIndex: 5, modalZIndex: 6, onDismiss: { dismissQuickOpen() }) { geometry in
                     QuickOpenPalette(
-                        entries: QuickOpenIndex.flatten(
-                            iCloudRoot: fileBrowserStore.iCloudRoot,
-                            workspaceRoot: fileBrowserStore.workspaceRoot
-                        ),
+                        entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots),
                         query: $quickOpenQuery,
                         usesDarkChrome: theme.usesDarkChrome,
                         availableWidth: geometry.size.width,
@@ -975,6 +1032,8 @@ struct EditorContainerView: View {
                 case .readingExperience:
                     ReadingExperienceInspector(
                         store: readingProfileStore,
+                        settings: settings,
+                        systemAppearance: systemAppearance,
                         usesDarkChrome: theme.usesDarkChrome,
                         pageBackground: theme.backgroundColor,
                         onClose: { setReadingInspectorVisible(false) }
@@ -984,6 +1043,8 @@ struct EditorContainerView: View {
                         conversation: activeConversation,
                         theme: theme,
                         pageBackground: Color(nsColor: theme.backgroundColor),
+                        changeMarks: changeMarksStore.marks(for: document.id),
+                        editor: aiController.editor as? LineformTextView,
                         onClose: { setReadingInspectorVisible(false) }
                     )
                 }
@@ -1065,10 +1126,11 @@ struct EditorContainerView: View {
             VStack(spacing: 0) {
                 editorContent
                     .frame(minWidth: EditorLayout.minimumContentWidth, minHeight: EditorLayout.minimumContentHeight)
-                    // The announcement card hangs off the CONTENT, not the outer ZStack, so
+                    // The default-app card hangs off the CONTENT, not the outer ZStack, so
                     // it can never overlap the status bar below it. Still an overlay rather
                     // than a laid-out row, so the top edge of the shell — what the
                     // translucent toolbar samples — is unchanged whether it is up or not.
+                    // (Announcements are a centred modal now: see `AnnouncementModal`.)
                     .overlay(alignment: .bottomTrailing) {
                         if defaultMarkdownApp.isPromptVisible {
                             DefaultMarkdownAppCard(
@@ -1080,21 +1142,6 @@ struct EditorContainerView: View {
                                 onNotNow: { defaultMarkdownApp.dismissPrompt() }
                             )
                             .padding(DefaultMarkdownAppCard.edgeInset)
-                            .transition(
-                                reduceMotion
-                                    ? .opacity
-                                    : .opacity.combined(with: .offset(y: 8))
-                            )
-                        } else if let announcement = announcementStore.visible {
-                            AnnouncementCard(
-                                announcement: announcement,
-                                usesDarkChrome: currentTheme.usesDarkChrome,
-                                onAction: { announcementStore.performAction(for: announcement) },
-                                onDismiss: { announcementStore.dismiss(announcement) }
-                            )
-                            .padding(AnnouncementCard.edgeInset)
-                            // Reduce Motion is honoured by the `.animation` modifier on the
-                            // shell, which returns nil and drops the transition to a cut.
                             .transition(
                                 reduceMotion
                                     ? .opacity
@@ -1180,7 +1227,11 @@ struct EditorContainerView: View {
     private var displayProfile: ReadingProfile {
         readingProfileStore.activeProfile.displayProfile(
             automaticDarkMode: settings.automaticDarkMode,
-            systemIsDark: systemAppearance.isDark
+            systemIsDark: systemAppearance.isDark,
+            increaseContrast: IncreaseContrast.isEffective(
+                setting: settings.increaseContrast,
+                system: systemAppearance.increasesContrast
+            )
         )
     }
 
@@ -1191,6 +1242,7 @@ struct EditorContainerView: View {
     private func toggleCheckbox(at range: NSRange) {
         guard let newText = CheckboxToggle.toggledText(in: document.text, at: range) else { return }
         aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
         document.text = newText
         // Written through the binding, not the text view: History re-finds its passages.
         historyController.noteWholeTextReplacement()
@@ -1213,6 +1265,7 @@ struct EditorContainerView: View {
         let newPath = ImageLinkRewrite.linkPath(for: picked, documentDirectory: dir)
         guard let newText = ImageLinkRewrite.rewritten(in: document.text, at: range, newPath: newPath) else { return }
         aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
         document.text = newText
         historyController.noteWholeTextReplacement()
     }
@@ -1385,8 +1438,17 @@ struct EditorContainerView: View {
         requestedReplacement = MarkdownEdit(text: result.text, selectedRange: selection)
     }
 
-    @ViewBuilder
+    /// Each mode's view, swapped in one frame. The mode animation used to cross-fade the two
+    /// layouts, so for a moment both texts showed at once, offset (owner, 2026-11-28: "the text
+    /// flashes"). A Group hands `.transition(.identity)` to every branch; the status bar and
+    /// other chrome keep their animation.
     private var editorContent: some View {
+        Group { editorContentForMode }
+            .transition(.identity)
+    }
+
+    @ViewBuilder
+    private var editorContentForMode: some View {
         switch displayMode {
         case .write:
             markdownEditor(
@@ -1402,7 +1464,11 @@ struct EditorContainerView: View {
                     onImageReconnect: reconnectImage,
                     onVisibleTopRangeChanged: { activeOutlineSourceRange = $0 },
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
-                    requestedScrollToTopRange: $requestedScrollToTopRange
+                    requestedScrollToTopRange: $requestedScrollToTopRange,
+                    isReadMode: true,
+                    speechController: speechController,
+                    changeMarks: changeMarksStore.marks(for: document.id),
+                    showsChangeMarks: historyController.display == nil
                 )
                 .frame(maxHeight: .infinity)
             }
@@ -1423,7 +1489,9 @@ struct EditorContainerView: View {
                     onVisibleTopRangeChanged: { activeOutlineSourceRange = $0 },
                     splitScrollSynchronizer: splitScrollSynchronizer,
                     documentDirectory: currentFileURL?.deletingLastPathComponent(),
-                    requestedScrollToTopRange: $requestedSplitPreviewScrollRange
+                    requestedScrollToTopRange: $requestedSplitPreviewScrollRange,
+                    changeMarks: changeMarksStore.marks(for: document.id),
+                    showsChangeMarks: historyController.display == nil
                 )
             }
             .overlay(alignment: .bottomTrailing) {
@@ -1461,11 +1529,24 @@ struct EditorContainerView: View {
             onVisibleTopRangeChanged: onVisibleTopRangeChanged,
             splitScrollSynchronizer: splitScrollSynchronizer,
             historyController: historyController,
-            aiController: aiController
+            aiController: aiController,
+            isAIChatOpen: isShowingReadingInspector && inspectorContent == .ai,
+            speechController: speechController,
+            changeMarks: changeMarksStore.marks(for: document.id)
         )
         // The review overlay lies exactly over the editor (Write only). It is a sibling layer,
         // not a modifier on the text view's accessibility: the editor stays a plain text area.
         .overlay { aiReviewSurface }
+        .overlay(alignment: .bottom) {
+            if !(isShowingReadingInspector && inspectorContent == .ai), activeConversationKey != nil {
+                AIPendingChangeBar(
+                    conversation: activeConversation,
+                    aiController: aiController,
+                    usesDarkChrome: currentTheme.usesDarkChrome,
+                    showChat: { showAIDrawer() }
+                )
+            }
+        }
         // No SwiftUI accessibility modifiers here, deliberately. `LineformTextView` sets its own
         // label, role, and help through AppKit, and it is a real `NSTextView`: VoiceOver reads it
         // by character, word, and line, and tracks the caret, because the system text-area
@@ -1881,6 +1962,8 @@ struct EditorContainerView: View {
         // its unsaved edits win, exactly like live reload's .ignoreDirty policy.
         if !isEdited {
             reloadController.fileDidChange()
+            // What the writer now has on screen (the reconcile above records a newer version).
+            MacChangeMarks.noteSeen(tab.document.text, at: tab.fileURL)
         }
         LineformTextFormatMenuState.shared.setTextFormat(document.textFormat)
         LineformDisplayModeMenuState.shared.setDisplayMode(displayMode)
@@ -1933,6 +2016,12 @@ struct EditorContainerView: View {
         // and wipes its undo stack (undoManager.removeAllActions). None of that should happen
         // just because the user closed a different tab.
         let wasSelected = (id == tabStore.selectedTabID)
+        // Closing a clean file: the writer saw this version (the amber dot's baseline).
+        if let closing = tabStore.tabs.first(where: { $0.id == id }), let url = closing.fileURL,
+           !closing.hasUnsavedWork(documentSaveStatus: documentSaveStatus) {
+            MacChangeMarks.noteSeen(wasSelected ? document.text : closing.document.text, at: url)
+            MacChangeMarks.existing?.flushNow()
+        }
         let discardedDraftURLs = didApproveDiscard
             ? DiscardedDraftAutosave.urls(
                 for: tabStore.tabs.first { $0.id == id },
@@ -1977,6 +2066,8 @@ struct EditorContainerView: View {
         }
 
         tabStore.closeTab(id: id)
+        // The closed tab's marks go with it.
+        changeMarksStore.retain(Set(tabStore.tabs.map(\.document.id)))
         if wasSelected {
             activateSelectedTab()
         }
@@ -2252,10 +2343,10 @@ struct EditorContainerView: View {
         // the next save.) The baseline is the exact text the save wrote, not the live text,
         // which may already have newer keystrokes.
         DispatchQueue.main.async {
-            reloadController.noteSaved(
-                url: reloadWatcherURL,
-                savedText: documentSaveStatus.savedText(for: document.id) ?? document.text
-            )
+            let savedText = documentSaveStatus.savedText(for: document.id) ?? document.text
+            reloadController.noteSaved(url: reloadWatcherURL, savedText: savedText)
+            // Lineform's own write: its bytes are never marked or dotted as someone else's.
+            MacChangeMarks.noteWrite(savedText, to: reloadWatcherURL)
             // A first save on an untitled doc (or Save As) mints/retargets the file URL — refresh
             // the highlight so the newly-real file shows as selected in the Files tab.
             currentFileURL = reloadWatcherURL
@@ -2361,6 +2452,8 @@ struct EditorContainerView: View {
         // Reload wins over AI too: a request is cancelled and a review or marks leave, with
         // nothing applied and nothing recorded.
         aiController.abandon()
+        // The change marks: what the reload changed turns orange, off the main thread.
+        startChangeMarksDiff(from: document.text, to: result.text)
         // No selection request is pending in the common case, so the text replacement takes
         // MarkdownTextViewRepresentable's scroll-preserving branch (requestedSelection == nil).
         // A pending outline/search jump is deliberately left alone — the user's navigation wins.
@@ -2380,7 +2473,97 @@ struct EditorContainerView: View {
         }
         DocumentSaveStatus.shared.markSaved(documentID: document.id, at: result.modificationDate ?? Date(), text: result.text)
         flashStatus(.updated)
+        // The writer has now seen this version of the file (no amber dot for it).
+        MacChangeMarks.noteSeen(result.text, at: reloadWatcherURL)
         reloadController.clearLastReload()
+    }
+
+    /// A reload replaced `old` with `new`: the marks wait (none drawn) while the diff runs OFF the
+    /// main thread, then land only if the document still holds exactly `new` and no newer reload
+    /// started; earlier orange and AI ink are carried through the change. A VoiceOver user hears
+    /// how many places changed (an announcement, never the text area's value).
+    private func startChangeMarksDiff(from old: String, to new: String) {
+        let documentID = document.id
+        let marks = changeMarksStore.marks(for: documentID)
+        let earlier = marks.marks(forTextLength: (old as NSString).length)
+        let newLength = (new as NSString).length
+        let generation = marks.beginReload(textLength: newLength)
+        Task { @MainActor in
+            let (fresh, changed, ai) = await Task.detached(priority: .userInitiated) {
+                (ChangedRanges.marks(from: old, to: new),
+                 ChangedRanges.marks(from: old, to: new, carrying: earlier.changed),
+                 ChangedRanges.carry(earlier.ai, from: old, to: new))
+            }.value
+            guard marks.reloadGeneration == generation,
+                  let current = currentText(ofDocument: documentID),
+                  current.utf16.elementsEqual(new.utf16)
+            else { return }
+            marks.set(changed: changed, ai: ai, textLength: newLength, generation: generation)
+            announceChanges(fresh.count)
+        }
+    }
+
+    /// The text of open document `id` now: the one on screen, or a background tab's.
+    private func currentText(ofDocument id: UUID) -> String? {
+        if document.id == id { return document.text }
+        return tabStore.tabs.first(where: { $0.document.id == id })?.document.text
+    }
+
+    private func announceChanges(_ count: Int) {
+        guard count > 0 else { return }
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: String(localized: "Updated, \(count) changes"),
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ]
+        )
+    }
+
+    /// A Read checkbox, a Reconnect or another one-span write through the binding: the marks
+    /// follow it like an edit in the text view (trimmed to the span that changed).
+    /// Add to Lineform Note and Get Note Text reach this window's on-screen tab through here
+    /// (`NoteIntentEditorBridge`).
+    private func installNoteIntentBridge() {
+        tabStore.intentBridge = NoteIntentEditorBridge(
+            text: { document.text },
+            append: { addition in appendFromNoteIntent(addition) },
+            noteBackgroundEdit: { documentID, old, new in
+                let marks = changeMarksStore.marks(for: documentID)
+                let oldText = old as NSString
+                let edit = DocumentChangeMarks.minimalEdit(in: NSRange(location: 0, length: oldText.length), replacement: new, of: oldText)
+                marks.applyEdit(in: edit.range, replacementLength: edit.replacementLength, newText: new as NSString)
+            }
+        )
+    }
+
+    /// Add to Lineform Note on the tab on screen: a binding write, like a Read-mode checkbox, so it
+    /// is ONE ⌘Z and autosave writes it. Refused (nothing written) while an AI request runs or its
+    /// suggestion is under review, in History mode, and while an input method is composing.
+    private func appendFromNoteIntent(_ addition: String) -> Bool {
+        let editor = aiController.editor as? LineformTextView
+        guard !NoteIntentEditRefusal.refuses(
+            aiState: aiController.state,
+            isHistoryModeActive: historyController.isHistoryModeActive,
+            hasMarkedText: editor?.hasMarkedText() ?? false
+        ) else { return false }
+        let newText = NoteTextAppend.appending(addition, to: document.text)
+        guard newText != document.text else { return true }
+        // A Find's marks or a message would point at text that moved.
+        aiController.abandon()
+        noteBindingWriteForChangeMarks(from: document.text, to: newText)
+        document.text = newText
+        // Written through the binding, not the text view: History re-finds its passages.
+        historyController.noteWholeTextReplacement()
+        return true
+    }
+
+    private func noteBindingWriteForChangeMarks(from old: String, to new: String) {
+        let marks = changeMarksStore.marks(for: document.id)
+        let oldText = old as NSString
+        let edit = DocumentChangeMarks.minimalEdit(in: NSRange(location: 0, length: oldText.length), replacement: new, of: oldText)
+        marks.applyEdit(in: edit.range, replacementLength: edit.replacementLength, newText: new as NSString)
     }
 
     // Schedules the heavy derived recompute (stats/outline/search) after a typing pause,
@@ -2401,9 +2584,23 @@ struct EditorContainerView: View {
     // move the caret/scroll. This is load-bearing now that recomputeDerivedNow reuses this on
     // reload and format-conversion, whose own caret placement and scroll preservation must be
     // left untouched (a `true` here would hijack the selection on those paths).
+    /// The longest note (UTF-16) checked for Convert to Markdown; quick notes are far shorter.
+    static let convertToMarkdownLimit = 100_000
+
+    static func offersConvertToMarkdown(_ text: String) -> Bool {
+        (text as NSString).length <= convertToMarkdownLimit && NotesToMarkdown.isOffered(for: text)
+    }
+
     private func recomputeDerived(from text: String) {
         documentStatistics = DocumentStatistics(text: text)
         outlineItems = MarkdownOutlineParser().items(in: text)
+        noteHasSlides = MarkdownSlides.isPresentable(text)
+        noteOffersMarkdown = Self.offersConvertToMarkdown(text)
+        // A presentation of this note follows the change (same slide, clamped).
+        if let presentation = PresentationWindowController.current,
+           windowNumber != nil, presentation.documentWindowNumber == windowNumber {
+            presentation.documentTextChanged(text)
+        }
         // A nil `activeSearchIndex` left by a replacement is a DECISION, not an absence: the
         // resolver declined to select a match because the only ones left are inside text Replace
         // just wrote. Auto-selecting "the first match" here re-armed exactly that match one
@@ -2497,6 +2694,7 @@ struct EditorContainerView: View {
             || sidebarDialog != nil
             || pdfExportErrorFileName != nil
             || rtfExportErrorFileName != nil
+            || textExportErrorFileName != nil
             || htmlExportErrorFileName != nil
             || markdownSaveErrorFileName != nil
             || saveAsConflictTabTitle != nil
@@ -2600,7 +2798,7 @@ struct EditorContainerView: View {
             Label {
                 Text(AIConversationPresentation.toolbarTitle)
             } icon: {
-                EditorToolbarIcon(systemImage: "sparkle", usesDarkChrome: currentTheme.usesDarkChrome)
+                EditorToolbarIcon(systemImage: AIAskSymbol.name, usesDarkChrome: currentTheme.usesDarkChrome)
             }
         }
         .help(AIConversationPresentation.toolbarTitle)
@@ -2701,10 +2899,32 @@ struct EditorContainerView: View {
         historyController.deleteVersion(index, text: historyEditorText)
     }
 
+    /// Ends a presentation started from this window, if one is showing.
+    private func endPresentationOfThisWindow() {
+        guard let presentation = PresentationWindowController.current, windowNumber != nil,
+              presentation.documentWindowNumber == windowNumber else { return }
+        presentation.end()
+    }
+
+    /// View ▸ Present: full screen on this window's screen, from the slide holding the top
+    /// visible line (Read, the Split preview, or Write's editor).
+    private func presentSlides() {
+        flushDerivedRefresh()
+        PresentationWindowController.present(
+            text: document.text,
+            startingAt: activeOutlineSourceRange?.location ?? 0,
+            profile: displayProfile,
+            documentDirectory: currentFileURL?.deletingLastPathComponent(),
+            from: activeWindow
+        )
+    }
+
     private func resetTransientDocumentState() {
         // The outgoing document is still on screen here. A review ends FIRST, so its accepted
         // changes are recorded in the outgoing History before that History closes.
         endAIForDocumentChange()
+        // The note on screen is going: so does its presentation.
+        endPresentationOfThisWindow()
         // History mode leaves (its collapse lands on the outgoing text and undo stack) and the
         // outgoing history is stored.
         historyController.close(text: document.text)
@@ -2753,6 +2973,7 @@ struct EditorContainerView: View {
         searchScope = .thisFile
         crossFileSearchModel.reset()
         isSearchFocused = false
+        isSearchPresented = false
     }
 
     private func refreshSearchMatches(selectFirstWhenNeeded: Bool, navigatesToActiveMatch: Bool = true) {
@@ -2808,10 +3029,7 @@ struct EditorContainerView: View {
     private func updateCrossFileSearch() {
         crossFileSearchModel.search(
             query: searchQuery,
-            entries: QuickOpenIndex.flatten(
-                iCloudRoot: fileBrowserStore.iCloudRoot,
-                workspaceRoot: fileBrowserStore.workspaceRoot
-            )
+            entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots)
         )
     }
 
@@ -2894,13 +3112,20 @@ struct EditorContainerView: View {
     ///
     private func startSpeakingCurrentDocument(_ notification: Notification) {
         guard let payload = notification.object as? LineformAppNotification.Payload else { return }
-        let source = speechSource(for: payload)
-        speechController.startSpeaking(SpeechTextExtractor.spokenText(from: source))
+        // The mapped extractor speaks the same words as before and records where each run came
+        // from (with the start's base offset), so Read can highlight the spoken word.
+        var map = SpeechTextExtractor.mapped(from: document.text, range: speechSourceRange(for: payload))
+        // A caret with nothing to read after it (at the end): the whole document, as on iPhone.
+        if payload.selectedRange?.length == 0,
+           map.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            map = SpeechTextExtractor.mapped(from: document.text)
+        }
+        speechController.startSpeaking(map, documentText: document.text)
     }
 
-    /// The text to speak, per the start-point rule: selection → caret-to-end (Write/Split) →
-    /// whole document (Read / no caret).
-    private func speechSource(for payload: LineformAppNotification.Payload) -> String {
+    /// The source range to speak, per the start-point rule: selection → caret-to-end
+    /// (Write/Split) → whole document (Read / no caret, nil).
+    private func speechSourceRange(for payload: LineformAppNotification.Payload) -> NSRange? {
         let ns = document.text as NSString
         // In Read mode the selection range comes from the rendered preview text view
         // (rendered coordinates — markup stripped, images become attachments), while
@@ -2909,12 +3134,12 @@ struct EditorContainerView: View {
         // speak the wrong passage or fail the bounds guard) — fall through to the
         // whole-document branch below. Write/Split selections ARE source-coordinate.
         if displayMode != .read, let range = payload.selectedRange, range.length > 0, NSMaxRange(range) <= ns.length {
-            return ns.substring(with: range)
+            return range
         }
         if displayMode != .read, let range = payload.selectedRange, range.location <= ns.length {
-            return ns.substring(from: range.location)
+            return NSRange(location: range.location, length: ns.length - range.location)
         }
-        return document.text
+        return nil
     }
 
     /// Styled export/print pre-flight: if the document references local images the app can't
@@ -3024,6 +3249,7 @@ struct EditorContainerView: View {
             } else {
                 do {
                     try Data(document.text.utf8).write(to: url, options: .atomic)
+                    MacChangeMarks.noteWrite(document.text, to: url)
                     confirmExplicitSourceWrite()
                 } catch {
                     markdownSaveErrorFileName = url.lastPathComponent
@@ -3101,6 +3327,15 @@ struct EditorContainerView: View {
                     try data.write(to: url, options: .atomic)
                 } catch {
                     rtfExportErrorFileName = url.lastPathComponent
+                }
+            case .plainText:
+                // The iPhone's Export Plain Text (owner, 2026-11-28): a copy without the Markdown
+                // marks; the document itself is never rewritten (Convert to Plain Text does that).
+                do {
+                    let data = Data(MarkdownPlainTextConverter.plainText(from: document.text).utf8)
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    textExportErrorFileName = url.lastPathComponent
                 }
             }
         }
@@ -3375,6 +3610,48 @@ private struct HistoryMenuHandlers: ViewModifier {
     }
 }
 
+/// View ▸ Present for this window: the command, and the menu's enabled state while this window is
+/// key. Closing the window ends its presentation. Bundled as a modifier for the same
+/// type-checker-budget reason as `HistoryMenuHandlers`.
+private struct PresentMenuHandlers: ViewModifier {
+    let windowNumber: Int?
+    let noteHasSlides: Bool
+    /// Also keeps Format ▸ Convert to Markdown's enabled state for the key window.
+    let noteOffersMarkdown: Bool
+    let isKeyWindow: () -> Bool
+    let present: () -> Void
+    let endPresentation: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.present.name)) { notification in
+                guard let payload = notification.object as? LineformAppNotification.Payload,
+                      payload.matches(windowNumber: windowNumber), noteHasSlides else { return }
+                present()
+            }
+            .onChange(of: noteHasSlides, initial: true) { _, hasSlides in
+                if isKeyWindow() { LineformPresentMenuState.shared.setCanPresent(hasSlides) }
+            }
+            .onChange(of: noteOffersMarkdown, initial: true) { _, offers in
+                if isKeyWindow() { LineformTextFormatMenuState.shared.setCanConvertNotes(offers) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+                guard let number = windowNumber, (notification.object as? NSWindow)?.windowNumber == number else { return }
+                LineformPresentMenuState.shared.setCanPresent(noteHasSlides)
+                LineformTextFormatMenuState.shared.setCanConvertNotes(noteOffersMarkdown)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
+                guard let window = notification.object as? NSWindow, let number = windowNumber,
+                      window.windowNumber == number else { return }
+                endPresentation()
+                if window.isKeyWindow {
+                    LineformPresentMenuState.shared.setCanPresent(false)
+                    LineformTextFormatMenuState.shared.setCanConvertNotes(false)
+                }
+            }
+    }
+}
+
 /// Re-runs the cross-file search when either scanned root changes. Bundled as a modifier so
 /// EditorContainerView's very large `body` expression takes only one added modifier rather
 /// than two `.onChange`s inline (which pushed the type-checker over its budget).
@@ -3386,6 +3663,8 @@ private struct SpeechNotificationHandlers: ViewModifier {
     @ObservedObject var speechController: SpeechController
     let isKeyWindow: () -> Bool
     let startSpeaking: (Notification) -> Void
+    let highlightsSpokenWord: Bool
+    let toggleWordHighlight: () -> Void
 
     private func matchesActiveWindow(_ notification: Notification) -> Bool {
         guard let payload = notification.object as? LineformAppNotification.Payload else {
@@ -3408,6 +3687,16 @@ private struct SpeechNotificationHandlers: ViewModifier {
                 guard matchesActiveWindow(notification) else { return }
                 speechController.stop()
             }
+            .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.toggleWordHighlight.name)) { notification in
+                guard matchesActiveWindow(notification) else { return }
+                toggleWordHighlight()
+            }
+            .onChange(of: highlightsSpokenWord, initial: true) { _, isOn in
+                if isKeyWindow() { LineformSpeechMenuState.shared.setHighlightsSpokenWord(isOn) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+                if isKeyWindow() { LineformSpeechMenuState.shared.setHighlightsSpokenWord(highlightsSpokenWord) }
+            }
             .onChange(of: speechController.state) { _, newState in
                 if isKeyWindow() {
                     LineformSpeechMenuState.shared.setState(newState)
@@ -3418,13 +3707,24 @@ private struct SpeechNotificationHandlers: ViewModifier {
 
 private struct ReissueCrossFileSearchOnRootChange: ViewModifier {
     let iCloudRoot: OutlineFileRoot
-    let workspaceRoot: OutlineFileRoot
+    let workspaceRoots: [OutlineFileRoot]
     let action: () -> Void
 
     func body(content: Content) -> some View {
         content
             .onChange(of: iCloudRoot) { _, _ in action() }
-            .onChange(of: workspaceRoot) { _, _ in action() }
+            .onChange(of: workspaceRoots) { _, _ in action() }
+    }
+}
+
+/// A removed workspace's security scope stays held while a tab in this window has a file under
+/// it; each change to the tabs' files lets the store release the scopes no tab reads under now.
+private struct ReleaseWorkspaceScopesOnTabChange: ViewModifier {
+    let tabFileURLs: [URL?]
+    let release: () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: tabFileURLs) { _, _ in release() }
     }
 }
 

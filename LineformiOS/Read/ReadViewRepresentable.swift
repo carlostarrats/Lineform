@@ -39,6 +39,10 @@ struct ReadViewRepresentable: UIViewRepresentable {
     var documentName: String?
     var canRename = false
     var onRename: () -> Void = {}
+    /// Read only: the read-aloud, for the word highlight.
+    var speechController: SpeechController?
+    /// The open document's change marks, for `text` (orange and the lighter AI ink).
+    var changeMarks = ReadChangeMarks()
 
     func makeUIView(context: Context) -> LineformReadView {
         let view = LineformReadView.make(profile: profile)
@@ -63,6 +67,8 @@ struct ReadViewRepresentable: UIViewRepresentable {
         let rename = onRename
         view.setDocumentName(documentName, canRename: canRename, onRename: { rename() })
         positionKeeper?.reader = view
+        view.isReadMode = linkedScroll == nil
+        view.connectSpeech(linkedScroll == nil ? speechController : nil)
         if let linkedScroll {
             linkedScroll.connect(preview: view)
             view.onScroll = { [weak linkedScroll] in linkedScroll?.previewDidScroll($0) }
@@ -77,5 +83,7 @@ struct ReadViewRepresentable: UIViewRepresentable {
             view.onFirstRender = nil
         }
         view.apply(text: text, profile: profile, documentDirectory: documentDirectory, textDelay: textDelay)
+        // After the text: the marks are for it, and wait for its render.
+        view.setChangeMarks(changeMarks)
     }
 }

@@ -71,6 +71,8 @@ public enum MarkdownStructureMap {
         case .table: return .markersOnly
         case .fencedCode: return .whole
         case .image: return .whole
+        // Front matter is structure for AI and Writing Tools alike: the YAML is never prose.
+        case .frontMatter: return .whole
         }
     }
 
@@ -641,7 +643,7 @@ public enum MarkdownStructureMap {
     private static func blockStructure(_ model: SourceModel) -> [NSRange] {
         let lines = model.lines
         guard !lines.isEmpty else { return [] }
-        let blocks = markdownBlocks(in: lines, lineRanges: model.content)
+        let blocks = markdownBlocks(in: lines, lineRanges: model.content, recognizesFrontMatter: true)
         var ranges: [NSRange] = []
         var cursor = 0
 
@@ -659,6 +661,7 @@ public enum MarkdownStructureMap {
             case .table(_, let lastLineIndex): last = lastLineIndex
             case .fencedCode(_, _, _, let closingIndex): last = closingIndex ?? lines.count - 1
             case .image(_, _, _, let lineIndex): last = lineIndex
+            case .frontMatter(_, let lastLineIndex): last = lastLineIndex
             }
             let first = cursor
             let upper = min(max(last, first), lines.count - 1)
@@ -704,7 +707,7 @@ public enum MarkdownStructureMap {
         case .table:
             if isDelimiter { return [content] }
             return pipeStructure(in: model.text, line: content)
-        case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image:
+        case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image, .frontMatter:
             return []
         }
     }

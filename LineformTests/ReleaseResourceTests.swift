@@ -53,6 +53,10 @@ final class ReleaseResourceTests: XCTestCase {
             entitlements["com.apple.developer.ubiquity-container-identifiers"] as? [String]
         )
         XCTAssertEqual(ubiquityContainers, ["iCloud.com.lineform.app"])
+        // Change marks (Build 4): the save and seen fingerprints sync through the user's iCloud
+        // key-value store, shared with the iPhone app (same bundle id, so the same store).
+        XCTAssertEqual(entitlements["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
+                       "$(TeamIdentifierPrefix)com.lineform.app")
     }
 
     func testDebugEntitlementsOmitICloudSoUnprovisionedBuildsLaunch() throws {
@@ -66,6 +70,8 @@ final class ReleaseResourceTests: XCTestCase {
         XCTAssertNil(entitlements["com.apple.developer.icloud-services"])
         XCTAssertNil(entitlements["com.apple.developer.icloud-container-identifiers"])
         XCTAssertNil(entitlements["com.apple.developer.ubiquity-container-identifiers"])
+        XCTAssertNil(entitlements["com.apple.developer.ubiquity-kvstore-identifier"],
+                     "Debug uses the in-memory fingerprint store; no iCloud entitlement in Debug")
     }
 
     func testReleaseMarkdownResourcesAreBundled() throws {
@@ -152,12 +158,15 @@ final class ReleaseResourceTests: XCTestCase {
     }
 
     func testBundledFontLicensesShipWithBundledFonts() {
-        for resource in ["OFL-AtkinsonHyperlegible", "OFL-OpenDyslexic"] {
+        for resource in ["OFL-AtkinsonHyperlegibleNext", "OFL-OpenDyslexic"] {
             XCTAssertNotNil(
                 Bundle.main.url(forResource: resource, withExtension: "txt", subdirectory: "Fonts"),
                 "\(resource).txt should ship with bundled fonts."
             )
         }
+        // The 2020 Atkinson Hyperlegible files were replaced by Next.
+        XCTAssertNil(Bundle.main.url(forResource: "OFL-AtkinsonHyperlegible", withExtension: "txt", subdirectory: "Fonts"))
+        XCTAssertNil(Bundle.main.url(forResource: "AtkinsonHyperlegible-Regular", withExtension: "ttf", subdirectory: "Fonts"))
 
         XCTAssertNil(Bundle.main.url(forResource: "OFL-Lexend", withExtension: "txt", subdirectory: "Fonts"))
     }

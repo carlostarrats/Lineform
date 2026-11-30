@@ -91,4 +91,20 @@ final class ExportTypographyPresetTests: XCTestCase {
         XCTAssertEqual(ExportTypographyPreset.preset(withID: "bogus").id, "standard")
         XCTAssertEqual(ExportTypographyPreset.preset(withID: nil).id, "standard")
     }
+
+    /// A PDF never comes out tinted, full-contrast or with Increase Contrast; the font carries.
+    func testExportProfileClearsTintAndContrastAndKeepsTheFont() {
+        var profile = ReadingProfile.original
+        profile.fontID = .atkinsonHyperlegible
+        profile.pageTint = .night
+        profile.highContrastEnabled = true
+        let shown = profile.displayProfile(automaticDarkMode: false, systemIsDark: false, increaseContrast: true)
+        for preset in ExportTypographyPreset.all where preset.inheritsUserProfile {
+            let export = preset.exportReadingProfile(basedOn: shown)
+            XCTAssertEqual(export.pageTint, .themeOwn, preset.id)
+            XCTAssertFalse(export.highContrastEnabled, preset.id)
+            XCTAssertFalse(export.increasesContrast, preset.id)
+            if preset.bodyFace == nil { XCTAssertEqual(export.fontID, .atkinsonHyperlegible, preset.id) }
+        }
+    }
 }

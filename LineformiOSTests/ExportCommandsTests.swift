@@ -416,6 +416,7 @@ final class PhoneFakeSpeechSynthesizer: SpeechSynthesizing {
     var onFinish: (() -> Void)?
     var onPause: (() -> Void)?
     var onContinue: (() -> Void)?
+    var onWillSpeak: ((NSRange) -> Void)?
     private(set) var isSpeaking = false
     private(set) var isPaused = false
     private(set) var spokenTexts: [String] = []
@@ -455,6 +456,13 @@ final class PhoneFakeSpeechSynthesizer: SpeechSynthesizing {
         hasPendingPause = false
         isPaused = true
         onPause?()
+    }
+
+    /// The voice is about to speak `range` of the current utterance (the shipping
+    /// `willSpeakRangeOfSpeechString`, filtered by identity like didFinish).
+    func speakWord(_ range: NSRange) {
+        guard utteranceIsCurrent else { return }
+        onWillSpeak?(range)
     }
 
     /// The utterance reaches its end.

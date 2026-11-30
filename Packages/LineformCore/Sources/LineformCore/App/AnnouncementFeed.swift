@@ -17,6 +17,13 @@ public struct Announcement: Equatable, Identifiable, Sendable {
     /// button can never render without a destination (or a destination go unclickable).
     public let actionLabel: String?
     public let actionURL: URL?
+    /// An optional picture shown above the title. Only an https address on lineform.app (or a
+    /// subdomain) is accepted, so showing an announcement never contacts any other server.
+    /// Most announcements have none; the modal then shows the text and buttons alone.
+    public let imageURL: URL?
+    /// What the picture shows, for VoiceOver. Without it the picture is decorative (hidden
+    /// from VoiceOver), since the title and body carry the announcement.
+    public let imageDescription: String?
     /// Lowest app version this is meant for. Nil means "any version".
     let minAppVersion: String?
     /// The apps this is for — "mac", "ios" — lowercased. Nil (no `platforms` in the feed) means
@@ -27,8 +34,11 @@ public struct Announcement: Equatable, Identifiable, Sendable {
     init(
         id: String, title: String, body: String,
         actionLabel: String?, actionURL: URL?,
-        minAppVersion: String?, platforms: [String]? = nil
+        minAppVersion: String?, platforms: [String]? = nil,
+        imageURL: URL? = nil, imageDescription: String? = nil
     ) {
+        self.imageURL = imageURL
+        self.imageDescription = imageDescription
         self.id = id
         self.title = title
         self.body = body
@@ -87,6 +97,9 @@ public enum AnnouncementFeed {
     /// `platforms`: a handful of short names. Far above the two that exist.
     static let maximumPlatformCount = 8
     static let maximumPlatformLength = 16
+    static let maximumImageDescriptionLength = 200
+    /// The only host (and its subdomains) a picture may come from: the feed's own site.
+    static let allowedImageHost = "lineform.app"
 
     /// The only scheme an announcement may link to. Deliberately a single-scheme
     /// allowlist, not a denylist of dangerous schemes: this is remote input, so the
@@ -109,6 +122,9 @@ public enum AnnouncementFeed {
             /// Optional, and new: an older build's decoder ignores the key (unknown keys are
             /// ignored), so it shows every entry as before.
             let platforms: [String]?
+            /// Optional, and new, like `platforms`: an older build ignores both keys.
+            let imageURL: String?
+            let imageDescription: String?
         }
     }
 
@@ -152,6 +168,8 @@ public enum AnnouncementFeed {
             if let url = announcement.actionURL { entry["actionURL"] = url.absoluteString }
             if let version = announcement.minAppVersion { entry["minAppVersion"] = version }
             if let platforms = announcement.platforms { entry["platforms"] = platforms }
+            if let image = announcement.imageURL { entry["imageURL"] = image.absoluteString }
+            if let description = announcement.imageDescription { entry["imageDescription"] = description }
             return entry
         }
         let payload: [String: Any] = ["version": supportedVersion, "announcements": entries]
@@ -199,6 +217,22 @@ public enum AnnouncementFeed {
             platforms = names
         }
 
+        // The picture is optional. A picture address that breaks the rules (not https, not on
+        // lineform.app) skips the entry like any other malformed field; a description without
+        // a picture is meaningless and skips it too.
+        var imageURL: URL?
+        if let rawImage = entry.imageURL {
+            guard let url = validatedImageURL(rawImage) else { return nil }
+            imageURL = url
+        }
+        var imageDescription: String?
+        if let rawDescription = entry.imageDescription {
+            guard imageURL != nil,
+                  let description = sanitized(rawDescription, maximumLength: maximumImageDescriptionLength)
+            else { return nil }
+            imageDescription = description
+        }
+
         return Announcement(
             id: id,
             title: title,
@@ -206,7 +240,9 @@ public enum AnnouncementFeed {
             actionLabel: actionLabel,
             actionURL: actionURL,
             minAppVersion: minAppVersion,
-            platforms: platforms
+            platforms: platforms,
+            imageURL: imageURL,
+            imageDescription: imageDescription
         )
     }
 
@@ -236,6 +272,14 @@ public enum AnnouncementFeed {
         guard let url = URL(string: raw) else { return nil }
         guard url.scheme?.lowercased() == allowedURLScheme else { return nil }
         guard let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    /// A picture address: an https URL (as `validatedURL`) whose host is lineform.app or one of
+    /// its subdomains.
+    static func validatedImageURL(_ raw: String) -> URL? {
+        guard let url = validatedURL(raw), let host = url.host?.lowercased() else { return nil }
+        guard host == allowedImageHost || host.hasSuffix("." + allowedImageHost) else { return nil }
         return url
     }
 

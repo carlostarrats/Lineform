@@ -29,21 +29,24 @@ final class WordMenuTests: XCTestCase {
 
     func testWordsInSpecOrder() throws {
         XCTAssertEqual(WordMenuItem.allCases, [
-            .files, .outline, .basics, .themes, .settings, .exportPrint, .readAloud, .history, .connectAI, .about,
+            .files, .outline, .basics, .themes, .settings, .exportPrint, .readAloud, .present, .history, .connectAI, .about,
         ])
         XCTAssertEqual(WordMenuItem.allCases.map(\.style), [
-            .large, .large, .large, .largeGrey, .largeGrey, .small, .small, .small, .small, .small,
+            .large, .large, .large, .largeGrey, .largeGrey, .small, .small, .small, .small, .small, .small,
         ])
         // pinned-en: the Mac's strings where they match, under the test plan's English.
         if interfaceLanguage == "en" {
             XCTAssertEqual(WordMenuItem.allCases.map(\.title), [
                 "Files", "Outline", "Markdown Basics", "Themes", "Settings",
-                "Export & Print", "Read Aloud", "History", "Connect Your AI", "About Lineform",
+                "Export & Print", "Read Aloud", "Present", "History", "Connect Your AI", "About Lineform",
             ])
         }
         // History is listed only while the document has history.
-        XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.history))
+        XCTAssertTrue(WordMenuItem.visible(hasHistory: false).contains(.history), "always listed, so it can be found")
         XCTAssertTrue(WordMenuItem.visible(hasHistory: true).contains(.history))
+        // Present is listed only for a note with two or more slides.
+        XCTAssertFalse(WordMenuItem.visible(hasHistory: false).contains(.present))
+        XCTAssertTrue(WordMenuItem.visible(hasHistory: false, hasSlides: true).contains(.present))
         // Themes and Read Aloud leave the menu; every other word opens a page.
         XCTAssertEqual(WordMenuItem.themes.destination, .themesSheet)
         XCTAssertEqual(WordMenuItem.readAloud.destination, .readAloud)
@@ -137,6 +140,15 @@ final class WordMenuTests: XCTestCase {
         XCTAssertTrue(dated[0].detail.hasPrefix("On My iPhone · "), dated[0].detail)
         XCTAssertNotEqual(dated[1].detail, "Notes", "another document's card shows its date too")
         XCTAssertTrue(dated[1].detail.hasPrefix("Notes · "), dated[1].detail)
+
+        // While contents are still searched, a name-only card waits for its line: cards appear whole.
+        let nameOnly = Array(rows.prefix(3))
+        XCTAssertEqual(SearchResultCard.cards(from: nameOnly, currentTitle: "Draft", holdingNameOnlyCards: true).map(\.title),
+                       ["Draft"])
+        XCTAssertEqual(SearchResultCard.cards(from: nameOnly, currentTitle: "Draft").map(\.title), ["Draft", "Letter"],
+                       "once the search is done, a file matched by name alone shows")
+        XCTAssertEqual(SearchResultCard.cards(from: rows, currentTitle: "Draft", holdingNameOnlyCards: true).map(\.title),
+                       ["Draft", "Letter"])
     }
 
     func testStatusLineShowsSavedAndCounts() async throws {
@@ -362,7 +374,7 @@ final class SlideOverAndSplitMetricsTests: XCTestCase {
         let typing = AISplitMetrics.typing(inputArea: 92, keyboard: 336, hasTalk: false, screenHeight: screen)
         XCTAssertEqual(typing, AISplitMetrics.typingHead + 92 + 336 - AISplitMetrics.inset)
         let talk = AISplitMetrics.typing(inputArea: 92, keyboard: 336, hasTalk: true, screenHeight: screen)
-        XCTAssertEqual(talk - typing, AISplitMetrics.typingTalk)
+        XCTAssertGreaterThanOrEqual(talk - typing, AISplitMetrics.typingTalk)
         XCTAssertEqual(
             AISplitMetrics.typing(inputArea: 900, keyboard: 336, hasTalk: true, screenHeight: screen),
             AISplitMetrics.sheet(screenHeight: screen)

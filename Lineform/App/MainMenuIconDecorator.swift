@@ -423,6 +423,7 @@ enum MainMenuIconDecorator {
         "pdf": "doc.plaintext",
         "styled pdf": "doc.richtext",
         "rich text (.rtf)": "textformat",
+        "plain text": "text.alignleft",
         "rename": "pencil",
         "delete": "trash",
         "select next tab": "arrow.right",
@@ -499,6 +500,7 @@ enum MainMenuIconDecorator {
         "reading experience": "slider.horizontal.3",
         // The sidebar History tab's own glyph.
         "history": "clock.arrow.circlepath",
+        "present": "play.rectangle",
         "show toolbar": "menubar.rectangle",
         "hide toolbar": "menubar.rectangle",
         "customize toolbar": "wrench.adjustable",

@@ -90,7 +90,9 @@ final class PhonePDFExportTests: XCTestCase {
         let text = [header, rule, row, row].joined(separator: "\n")
         let document = try pdf(text, preset: .styled, paper: .a5)
         let page = try XCTUnwrap(document.page(at: 0))
-        XCTAssertTrue(collapsed(page.string).contains("Column heading 1"), "the table did not print")
+        // Cells wrap at their natural widths, so compare the letters without spacing.
+        let letters = (page.string ?? "").filter { !$0.isWhitespace }
+        XCTAssertTrue(letters.contains("Columnheading") && letters.contains("Alongcellvalue"), "the table did not print")
 
         let scale: CGFloat = 2
         let scan = try PhoneRasterInk(thumbnail(page, scale: scale))

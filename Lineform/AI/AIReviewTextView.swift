@@ -69,9 +69,8 @@ final class AIReviewTextView: NSTextView {
     // MARK: - Presenting
 
     /// Draws `composition`: Markdown highlighting as the editor has it, the removed originals in
-    /// History's receded ink with a single strikethrough, and the replacements on
-    /// `HistoryPalette.reviewInsertTint` (their inks re-measured against it,
-    /// `reviewReplacementInk`). All are layout-manager TEMPORARY attributes: the
+    /// History's receded ink with a single strikethrough, and the replacements with the thin AI
+    /// purple underline (`ChangeMarkPalette.aiUnderline`). All are layout-manager TEMPORARY attributes: the
     /// storage keeps only the highlighter's attributes, so a span pass and a whole pass agree.
     ///
     /// A decision re-presents with the SAME profile, and its composition differs from the last
@@ -110,7 +109,7 @@ final class AIReviewTextView: NSTextView {
         }
 
         let whole = NSRange(location: 0, length: textStorage.length)
-        for key in [NSAttributedString.Key.foregroundColor, .strikethroughStyle, .backgroundColor] {
+        for key in [NSAttributedString.Key.foregroundColor, .strikethroughStyle, .backgroundColor, .underlineStyle, .underlineColor] {
             layoutManager.removeTemporaryAttribute(key, forCharacterRange: whole)
         }
         for range in composition.removedRanges.values.joined() {
@@ -120,25 +119,17 @@ final class AIReviewTextView: NSTextView {
                                                   .strikethroughStyle: NSUnderlineStyle.single.rawValue],
                                                  forCharacterRange: clamped)
         }
-        // The CURRENT change's replacement is on the full review highlight; with several pending
-        // (Proofread), the others are on a lighter one. Accepted ones are plain text.
-        for (id, ranges) in composition.replacementRanges {
-            let isCurrent = id == currentID || composition.replacementRanges.count == 1
-            let tint = isCurrent ? HistoryPalette.reviewInsertTint(for: theme) : HistoryPalette.reviewInsertOtherTint(for: theme)
-            for range in ranges {
-                let clamped = NSIntersectionRange(range, whole)
-                guard clamped.length > 0 else { continue }
-                layoutManager.addTemporaryAttribute(.backgroundColor, value: tint, forCharacterRange: clamped)
-                // The highlighter's inks are set against the page; on the tint a link (and, on
-                // Quiet, code) falls under AA. Re-ink just the runs that need it; body text keeps
-                // its ink.
-                textStorage.enumerateAttribute(.foregroundColor, in: clamped) { value, run, _ in
-                    guard let ink = value as? NSColor else { return }
-                    let onTint = HistoryPalette.reviewReplacementInk(ink, for: theme, on: tint)
-                    guard onTint !== ink else { return }
-                    layoutManager.addTemporaryAttribute(.foregroundColor, value: onTint, forCharacterRange: run)
-                }
-            }
+        // Insertions: the thin AI purple underline (`ChangeMarkPalette.aiUnderline`, change
+        // marks), the same for every pending change — on the text's own ink, so nothing needs
+        // re-inking. Accepted ones are plain text.
+        let underline = ChangeMarkPalette.aiUnderline(for: theme)
+        let text = textStorage.string as NSString
+        for range in composition.replacementRanges.values.joined() {
+            let clamped = ChangeMarkPalette.underlineRange(NSIntersectionRange(range, whole), in: text)
+            guard clamped.length > 0 else { continue }
+            layoutManager.addTemporaryAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue,
+                                                  .underlineColor: underline],
+                                                 forCharacterRange: clamped)
         }
         // A whole pass sizes the view now (the scroll hand-over reads line positions at once). A
         // span pass leaves it to the layout manager: `sizeToFit` would lay out the WHOLE

@@ -38,7 +38,8 @@ public struct FontOption: Equatable, Identifiable, Sendable {
         FontOptionGroup(
             name: String(localized: "Reading & Accessibility", bundle: .module),
             options: [
-                FontOption(id: .atkinsonHyperlegible, name: "Atkinson Hyperlegible", familyName: "Atkinson Hyperlegible", source: .bundled),
+                // `.atkinsonHyperlegible` keeps its raw value (persisted) and draws with Next.
+                FontOption(id: .atkinsonHyperlegible, name: "Atkinson Hyperlegible Next", familyName: "Atkinson Hyperlegible Next", source: .bundled),
                 FontOption(id: .openDyslexic, name: "OpenDyslexic", familyName: "OpenDyslexic", source: .bundled),
                 FontOption(id: .comicSans, name: "Comic Sans MS", familyName: "Comic Sans MS", source: .system)
             ]
@@ -96,9 +97,21 @@ public struct FontOption: Equatable, Identifiable, Sendable {
             return PlatformFont(name: familyName, size: size) ?? systemSerifFont(size: size)
         case .jetBrainsMono:
             return .monospacedSystemFont(ofSize: size, weight: .regular)
+        case .atkinsonHyperlegible:
+            return AtkinsonNextFace.font(size: size)
+        case .openDyslexic:
+            return PlatformFont(name: familyName, size: size * Self.drawnSizeScale(for: id))
         default:
             return PlatformFont(name: familyName, size: size)
         }
+    }
+
+    /// The drawn size as a share of the nominal size. OpenDyslexic draws much bigger than other
+    /// fonts at the same point size, so it is drawn at about 86 %, where the font is resolved, so
+    /// Write, Read, Preview, Styled PDF and print agree. The profile and the Font Size slider keep
+    /// the nominal size. Every other font draws at its nominal size.
+    public static func drawnSizeScale(for id: FontID) -> CGFloat {
+        id == .openDyslexic ? 0.86 : 1
     }
 
     public func resolvedFont(size: CGFloat) -> PlatformFont {
@@ -122,4 +135,26 @@ public struct FontOptionGroup: Equatable, Identifiable, Sendable {
     public var id: String { name }
     public var name: String
     public var options: [FontOption]
+}
+
+/// Atkinson Hyperlegible Next's size-to-weight step. Regular is 400 and bold 700 up to
+/// `stepStart`; above it both ease lighter, reaching about 360 and 640 at `stepEnd` (the Font
+/// Size slider's maximum) and staying there. The weight follows the drawn point size of each
+/// run, the way Apple's optical sizes do, so a large body and a large heading both step down.
+/// Regular never goes above 400 and never gets heavier as the size grows; bold stays clearly
+/// heavier than regular at every size.
+public enum FontWeightStep {
+    public static let regular: CGFloat = 400
+    public static let bold: CGFloat = 700
+    static let stepStart: CGFloat = 24
+    static var stepEnd: CGFloat { CGFloat(ReadingExperienceControls.fontSizeRange.upperBound) }
+    /// The share each weight loses at `stepEnd`: 400 → 360, 700 → 640.
+    static let regularDrop: CGFloat = 40
+    static let boldDrop: CGFloat = 60
+
+    public static func weight(base: CGFloat, pointSize: CGFloat) -> CGFloat {
+        let progress = min(max((pointSize - stepStart) / (stepEnd - stepStart), 0), 1)
+        let drop = base >= bold ? boldDrop : regularDrop * base / regular
+        return base - drop * progress
+    }
 }

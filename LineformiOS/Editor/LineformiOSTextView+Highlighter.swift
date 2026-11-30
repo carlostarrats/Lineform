@@ -34,6 +34,7 @@ extension LineformTextView {
             let hidden = HiddenSelectionHighlightView(frame: .zero)
             hidden.onSelectionRectsChange = { [weak self] in self?.highlighterSelectionDidChange() }
             display.highlightView = hidden
+            state.hiddenSelectionHighlightView = hidden
             state.replacesSystemSelectionHighlight = true
             setNeedsHighlighterSelectionRedraw()
             return
@@ -43,7 +44,17 @@ extension LineformTextView {
     /// The selection changed (`textViewDidChangeSelection`). Typing with a caret and no strokes on
     /// screen (the common case) asks for nothing.
     func highlighterSelectionDidChange() {
-        guard selectedRange.length > 0 || highlighterSelectionView?.isHidden == false else { return }
+        guard selectedRange.length > 0 || highlighterSelectionView?.isHidden == false
+            || state.hiddenSelectionHighlightView?.selectionRects.isEmpty == false else { return }
+        setNeedsHighlighterSelectionRedraw()
+    }
+
+    /// Ask AI's card is up (owner, 2026-11-28: "the selection must stay while asking"): the
+    /// passage the requests go to stays on the highlighter although the page has given up the
+    /// keyboard.
+    func setShowsSelectionWithoutFocus(_ shows: Bool) {
+        guard state.showsSelectionWithoutFocus != shows else { return }
+        state.showsSelectionWithoutFocus = shows
         setNeedsHighlighterSelectionRedraw()
     }
 
@@ -70,9 +81,43 @@ extension LineformTextView {
     /// focus (UIKit hides a resigned text view's selection; so does the highlighter), and something
     /// is selected.
     var shownHighlighterRange: NSRange? {
-        guard state.replacesSystemSelectionHighlight, isFirstResponder else { return nil }
-        let range = selectedRange
+        guard state.replacesSystemSelectionHighlight, isFirstResponder || state.showsSelectionWithoutFocus else { return nil }
+        let range = liveSelectionRange ?? selectedRange
         return range.length > 0 && NSMaxRange(range) <= textStorage.length ? range : nil
+    }
+
+    /// The range UIKit's own highlight shows right now, from the rects it hands the hidden
+    /// highlight view. While a handle is dragged UIKit moves those rects at once but may commit
+    /// `selectedRange` later, so drawing from `selectedRange` alone left the stroke stuck a few
+    /// characters in until the finger lifted (owner, 2026-11-28). Nil when there are no rects.
+    /// Only while a handle (or the loupe) is being dragged: at rest the rects UIKit hands over can
+    /// lag the selection (Select All drew from the third line), and `selectedRange` is right.
+    var liveSelectionRange: NSRange? {
+        guard isDraggingSelection, let hidden = state.hiddenSelectionHighlightView else { return nil }
+        let rects = hidden.selectionRects.filter { !$0.rect.isEmpty && $0.rect.width > 0 }
+        guard !rects.isEmpty, selectedRange.length > 0 else { return nil }
+        let startRect = rects.first(where: \.containsStart) ?? rects.min { ($0.rect.minY, $0.rect.minX) < ($1.rect.minY, $1.rect.minX) }!
+        let endRect = rects.first(where: \.containsEnd) ?? rects.max { ($0.rect.maxY, $0.rect.maxX) < ($1.rect.maxY, $1.rect.maxX) }!
+        let startFrame = hidden.convert(startRect.rect, to: self)
+        let endFrame = hidden.convert(endRect.rect, to: self)
+        let isRTL = startRect.writingDirection == .rightToLeft
+        let startPoint = CGPoint(x: isRTL ? startFrame.maxX - 0.5 : startFrame.minX + 0.5, y: startFrame.midY)
+        let endPoint = CGPoint(x: isRTL ? endFrame.minX + 0.5 : endFrame.maxX - 0.5, y: endFrame.midY)
+        guard let start = closestPosition(to: startPoint), let end = closestPosition(to: endPoint) else { return nil }
+        let lower = offset(from: beginningOfDocument, to: start)
+        let upper = offset(from: beginningOfDocument, to: end)
+        let range = NSRange(location: min(lower, upper), length: abs(upper - lower))
+        guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return nil }
+        return range
+    }
+
+    /// A text-interaction gesture (handle, loupe) is moving: not the scroll view's own pan.
+    var isDraggingSelection: Bool {
+        (gestureRecognizers ?? []).contains { recognizer in
+            recognizer !== panGestureRecognizer && recognizer !== pinchGestureRecognizer
+                && (recognizer.state == .began || recognizer.state == .changed)
+                && !(recognizer is UITapGestureRecognizer)
+        }
     }
 
     /// The strokes for `range`'s visible lines, in content coordinates.
@@ -91,21 +136,25 @@ extension LineformTextView {
             return
         }
         let view = highlighterSelectionViewPlacedBehindText()
-        let increased = traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
-        let fill = HighlighterSelection.fillColor(for: Theme.theme(for: profile), increasedContrast: increased)
+        let theme = Theme.theme(for: profile)
+        // The system setting, or the Styling sheet's Increase Contrast row carried on the display
+        // profile (`Theme.increasesContrast`): one rule for every grey ink and the stroke.
+        let increased = theme.increasesContrast
+            || traitCollection.accessibilityContrast == .high || UIAccessibility.isDarkerSystemColorsEnabled
+        let fill = HighlighterSelection.fillColor(for: theme, increasedContrast: increased)
         view.show(highlighterSelectionLines(for: range).map { HighlighterSelection.path(for: $0) },
                   fill: fill.cgColor,
                   separate: HighlighterSelection.darkensOverlaps(increasedContrast: increased))
     }
 
-    /// Under the text, above the Reading Ruler and History's wash.
+    /// Under the text, above the orange change marks, the Reading Ruler and History's wash.
     private func highlighterSelectionViewPlacedBehindText() -> HighlighterSelectionView {
         let view = highlighterSelectionView ?? {
             let made = HighlighterSelectionView(frame: .zero)
             highlighterSelectionView = made
             return made
         }()
-        let below = [historyWashView, readingRulerView].compactMap { $0 }.first { $0.superview === self }
+        let below = [changeMarksView, historyWashView, readingRulerView].compactMap { $0 }.first { $0.superview === self }
         if let below, let index = subviews.firstIndex(of: below) {
             if subviews.firstIndex(of: view) != index + 1 { insertSubview(view, aboveSubview: below) }
         } else if subviews.first !== view {

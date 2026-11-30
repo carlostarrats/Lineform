@@ -226,8 +226,9 @@ struct FilesSection: View {
     /// The iCloud root's heading: the place, not the folder's name.
     static var iCloudHeading: String { String(localized: "iCloud") }
 
-    /// A root's heading and its icon: iCloud with a cloud, On My iPhone with a phone. (The dormant
-    /// Workspace root never shows on iPhone: `phoneRoots`.)
+    /// A root's heading and its icon: iCloud with a cloud, On My iPhone with a phone, a Workspace
+    /// Folder with a folder and its own name. A root's icon never changes when it opens (owner,
+    /// 2026-11-28): only folders inside a root open and close.
     static func heading(for root: FilesRoot) -> (title: String, systemImage: String) {
         switch root.id {
         case .icloud: (iCloudHeading, "icloud")
@@ -236,9 +237,10 @@ struct FilesSection: View {
         }
     }
 
-    /// The roots the iPhone shows, in order: iCloud, then On My iPhone. Never the Workspace.
+    /// The roots the iPhone shows, in order: iCloud, On My iPhone, then each Workspace Folder
+    /// (the store lists workspaces only while Settings › Workspace Folders is on).
     static func phoneRoots(_ roots: [FilesRoot]) -> [FilesRoot] {
-        roots.filter { $0.id != .workspace }
+        roots
     }
 
     /// What a root lists under its folders: its own documents (not those in its folders), newest
@@ -294,8 +296,13 @@ struct FilesSection: View {
             // Option C's page: the box, the scope pill and the results 10 pt apart.
             searchBox
                 .padding(.bottom, 2)
-            scopeButton
-                .padding(.bottom, 2)
+            // The scope belongs to the search, so it shows only once there is one: something
+            // typed, or this document already chosen (owner review B, 2026-11-27).
+            if showsScope {
+                scopeButton
+                    .padding(.bottom, 2)
+                    .transition(.opacity)
+            }
             if hasQuery, let search {
                 FilesSearchResults(controller: search, scope: scope, document: document, store: store, onDismiss: onDismiss)
             } else if !searchesOpenDocument {
@@ -318,6 +325,9 @@ struct FilesSection: View {
     }
 
     private var hasQuery: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// The scope pill shows while a search is under way, or while this document is the scope.
+    private var showsScope: Bool { hasQuery || searchesOpenDocument }
 
     private var searchesOpenDocument: Bool { scope == .openDocument }
 
@@ -519,6 +529,12 @@ struct FilesSection: View {
 
     private func setScope(_ newScope: FilesSearchScope) {
         guard newScope != scope else { return }
+        // This document: the find bar on the page itself (field, "3 of 12", ↑/↓, matches marked
+        // in place), never a list in the menu (owner, 2026-11-28).
+        if newScope == .openDocument, let find = session.findInDocument {
+            find(query)
+            return
+        }
         WordMenuTiming.begin(.scope)
         scope = newScope
         // Replace only ever touches the open document: leaving its scope closes the replace row.
@@ -608,11 +624,12 @@ struct FilesSection: View {
     private func rootSection(_ root: FilesRoot) -> some View {
         // Each root is a card holding its rows; a tap on its heading collapses it, so a long root
         // does not have to be scrolled past (owner review 4). No motion: it opens and closes at once.
-        let heading = Self.heading(for: root)
         // An empty root (scanned, nothing in it) has nothing to show: no chevron, nothing to
         // expand; its "+" still works (owner review 6).
-        let isEmpty = root.hasScanned && root.items.isEmpty
+        let isUnavailable = root.state == .unavailable
+        let isEmpty = !isUnavailable && root.hasScanned && root.items.isEmpty
         let collapsed = isEmpty || isCollapsed(root.id)
+        let heading = Self.heading(for: root)
         let shape = RoundedRectangle(cornerRadius: WordMenuMetrics.rowRadius + 4, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
@@ -646,14 +663,24 @@ struct FilesSection: View {
                 .accessibilityIdentifier("files.root.\(root.id.rawValue)")
                 if let folder = root.folderURL, root.state == .available {
                     // A document made here saves here.
-                    WordMenuRoundButton(systemImage: "plus", label: Self.newDocumentLabel(in: heading.title)) {
-                        newDocument(in: folder)
+                    // Document / Scan where the camera can scan; the note saves here either way.
+                    NewDocumentChoices(folder: folder, accessibilityLabel: Self.newDocumentLabel(in: heading.title),
+                                       onDocument: { newDocument(in: folder) }) {
+                        WordMenuRoundButtonLabel(systemImage: "plus")
                     }
                     .accessibilityIdentifier("files.add.\(root.id.rawValue)")
                 }
             }
             if !collapsed {
-                if !root.hasScanned {
+                if isUnavailable {
+                    // A workspace whose folder or bookmark is gone keeps its heading and says so.
+                    Text(FilesStore.unavailableNotice)
+                        .font(.subheadline)
+                        .foregroundStyle(palette.color(palette.secondary))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 4)
+                } else if !root.hasScanned {
                     ProgressView()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 4)
@@ -759,11 +786,12 @@ struct FilesFolderRows: View {
                     .filesSwipeActions(FilesSwipeAction.actions(for: folder, store: store))
                     .contextMenu {
                         ForEach(FilesRowAction.menuActions(for: folder), id: \.self) { action in
-                            Button {
+                            Button(role: action == .delete ? .destructive : nil) {
                                 actions.perform(action, on: folder)
                             } label: {
                                 Label(action.title, systemImage: action.systemImage)
                             }
+                            .menuIconMatchesText(isDestructive: action == .delete)
                         }
                     }
                 }
@@ -806,11 +834,12 @@ struct FilesDocumentRows: View {
                 .filesSwipeActions(FilesSwipeAction.actions(for: item, store: store))
                 .contextMenu {
                     ForEach(FilesRowAction.menuActions(for: item), id: \.self) { action in
-                        Button {
+                        Button(role: action == .delete ? .destructive : nil) {
                             actions.perform(action, on: item)
                         } label: {
                             Label(action.title, systemImage: action.systemImage)
                         }
+                        .menuIconMatchesText(isDestructive: action == .delete)
                     }
                 }
             }

@@ -127,6 +127,7 @@ extension LineformTextView {
         controller.anchorRange = range
         model.mode = .toolbar
         model.aiName = aiName
+        model.isAskEnabled = !isAIChatOpen
         model.showsFormatting = showsFormatting
         model.usesDarkChrome = Theme.theme(for: appliedReadingProfile).usesDarkChrome
         if !controller.isVisible {

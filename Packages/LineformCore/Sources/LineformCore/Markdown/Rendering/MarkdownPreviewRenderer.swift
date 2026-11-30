@@ -36,6 +36,12 @@ extension NSAttributedString.Key {
     /// span's LENGTH bounds the sub-line offset the reader adds, so a position inside a multi-line
     /// block can never overshoot past the block (which would mis-restore and mis-bold the outline).
     public static let sourceSpan = NSAttributedString.Key("lineform.sourceSpan")
+
+    /// Attached to a rendered link's text (`[text](url)`, `<url>`, or a bare `https://…`/`www.…`
+    /// URL); value is the `URL` a tap or click opens. Only web and mail links carry it
+    /// (`MarkdownPreviewRenderer.openableURL`). A custom key, not `.link`, so the text view never
+    /// restyles the run or opens it on its own — Read opens it only on a tap the app handles.
+    public static let lineformLinkURL = NSAttributedString.Key("lineform.linkURL")
 }
 
 @MainActor
@@ -135,7 +141,16 @@ public struct MarkdownPreviewRenderer {
         // block's FIRST source line is the line after the previous block's last — which lets a
         // `lastLineIndex`-only block still know its full source span.
         var sourceLineCursor = 0
-        for block in markdownBlocks(in: lines, lineRanges: lineRanges) {
+        let blocks = markdownBlocks(in: lines, lineRanges: lineRanges, recognizesFrontMatter: true)
+        // A front matter title shows as the document's heading. When the document's first heading
+        // says the same, it shows once — as the header's title, which then carries that heading's
+        // source range for the outline and VoiceOver.
+        let repeatedTitleHeadingLine = Self.headingLineRepeatingTitle(blocks: blocks, lines: lines)
+        // The hidden heading takes the blank lines just above it along, so the header's title is
+        // followed by the same gap a visible first heading would have (one blank line), not by the
+        // blank lines that used to sit on both sides of the hidden heading.
+        let skippedLines = Self.linesSkipped(withHeadingLine: repeatedTitleHeadingLine, lines: lines)
+        for block in blocks {
             let blockRenderStart = output.length
             let blockFirstLine = sourceLineCursor
             switch block {
@@ -153,8 +168,21 @@ public struct MarkdownPreviewRenderer {
                     blockSpacingLineIndexes: blockSpacingLineIndexes,
                     imagesAsText: imagesAsText,
                     headingScale: headingScale,
+                    skippedLines: skippedLines,
                     displayMetrics: displayMetrics
                 )
+            case .frontMatter(let frontMatter, let lastLineIndex):
+                let rendered = appendFrontMatterHeader(
+                    frontMatter,
+                    to: output,
+                    profile: profile,
+                    theme: theme,
+                    headingScale: headingScale,
+                    titleHeadingSourceRange: repeatedTitleHeadingLine.map { lineRanges[$0] }
+                )
+                if let rendered {
+                    appendBlockSeparator(afterLine: lastLineIndex, to: output, totalLines: lines.count, attributes: rendered)
+                }
             case .singleLineMath(let latex, let lineIndex):
                 appendMathBlock(
                     latex: latex,
@@ -312,14 +340,99 @@ public struct MarkdownPreviewRenderer {
             return closingIndex ?? (totalLines - 1)
         case .image(_, _, _, let lineIndex):
             return lineIndex
+        case .frontMatter(_, let lastLineIndex):
+            return lastLineIndex
         }
     }
 
-    /// Emit a GFM table as live, selectable, theme-colored text (`MarkdownTableEmitter`: a native
-    /// `NSTextTable` on macOS that lays out responsively to the reading column and wraps cell text
-    /// when narrow; tab-aligned rows on iOS). The header row is distinguished; per-column
-    /// alignment comes from the delimiter row; gridlines are quiet and contrast-derived from the
-    /// theme so they read on light and dark pages.
+    /// The source line of the document's first heading when it repeats the front matter title,
+    /// else nil. Only the first heading is compared.
+    private static func headingLineRepeatingTitle(blocks: [MarkdownBlock], lines: [String]) -> Int? {
+        guard case .frontMatter(let frontMatter, _) = blocks.first, frontMatter.title != nil else { return nil }
+        for block in blocks {
+            guard case .lines(let range) = block else { continue }
+            for index in range {
+                guard let heading = MarkdownHeadingParser.heading(in: lines[index]) else { continue }
+                return frontMatter.titleMatches(heading: heading.title) ? index : nil
+            }
+        }
+        return nil
+    }
+
+    /// The source lines Read leaves out for a heading that repeats the front matter title: the
+    /// heading itself and the blank lines directly above it.
+    private static func linesSkipped(withHeadingLine headingLine: Int?, lines: [String]) -> Set<Int> {
+        guard let headingLine else { return [] }
+        var skipped: Set<Int> = [headingLine]
+        var index = headingLine - 1
+        while index >= 0, lines[index].trimmingCharacters(in: markdownLineTrimCharacters).isEmpty {
+            skipped.insert(index)
+            index -= 1
+        }
+        return skipped
+    }
+
+    /// Front matter as Read shows it: a small "date · author" line in the secondary ink, then the
+    /// title at the Title level. Every other key is hidden, and the raw YAML never shows. Returns
+    /// nil when nothing was drawn (no shown key), so no separator follows an empty header; else
+    /// the attributes of the header's last paragraph, for the separator that ends it.
+    private func appendFrontMatterHeader(
+        _ frontMatter: MarkdownFrontMatter,
+        to output: NSMutableAttributedString,
+        profile: ReadingProfile,
+        theme: Theme,
+        headingScale: CGFloat,
+        titleHeadingSourceRange: NSRange?
+    ) -> [NSAttributedString.Key: Any]? {
+        guard !frontMatter.isEmpty else { return nil }
+        var lastAttributes = MarkdownTextStyle.baseAttributes(for: profile)
+        let titleAttributes: [NSAttributedString.Key: Any] = {
+            var attributes = headingAttributes(level: 1, profile: profile, usesBlockSpacing: true, headingScale: headingScale)
+            if let titleHeadingSourceRange {
+                attributes[.headingSourceRange] = NSValue(range: titleHeadingSourceRange)
+            }
+            return attributes
+        }()
+
+        if let line = frontMatter.headerLine() {
+            var attributes = MarkdownTextStyle.baseAttributes(for: profile)
+            let bodyFont = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: CGFloat(profile.fontSize))
+            let font = Self.font(bodyFont, size: max(11, bodyFont.pointSize * Self.frontMatterLineScale))
+            attributes[.font] = font
+            // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+            attributes[.foregroundColor] = theme.secondaryInk(alpha: 0.6)
+            let paragraph = frontMatter.title == nil
+                ? MarkdownTextStyle.blockSpacingParagraphStyle(for: profile, font: font)
+                : {
+                    let style = MarkdownTextStyle.paragraphStyle(for: profile, font: font)
+                    let mutable = (style.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+                    mutable.paragraphSpacing = 2
+                    return mutable
+                }()
+            attributes[.paragraphStyle] = paragraph
+            output.append(NSAttributedString(string: line, attributes: attributes))
+            lastAttributes = attributes
+            if frontMatter.title != nil {
+                output.append(NSAttributedString(string: "\n", attributes: attributes))
+            }
+        }
+        if let title = frontMatter.title {
+            output.append(inlineMarkdown(in: title, baseAttributes: titleAttributes, profile: profile))
+            // Ended like a visible heading: the line break carries the heading's attributes, so
+            // its paragraph spacing is the heading's, as `appendLines` does for a heading line.
+            lastAttributes = titleAttributes
+        }
+        return lastAttributes
+    }
+
+    /// The front matter's "date · author" line, as a share of the body size (the mockup's 13 on 16).
+    public static let frontMatterLineScale: CGFloat = 0.82
+
+    /// Emit a GFM table as live, selectable, theme-colored text (`MarkdownTableEmitter`: on screen
+    /// tab-stop rows at natural column widths that never wrap, on both apps; on paper scaled to
+    /// fit, wrapping only below a floor). The header row is distinguished; per-column alignment
+    /// comes from the delimiter row, and a column of numbers is right-aligned with even digits.
+    /// The rules are drawn by the Read views (on screen) or the page (paper), never attributes.
     private func appendTable(
         _ table: MarkdownTable,
         to output: NSMutableAttributedString,
@@ -352,11 +465,13 @@ public struct MarkdownPreviewRenderer {
         MarkdownTableEmitter.append(
             rows: allRows,
             alignments: table.alignments,
+            numberColumns: MarkdownTableNumbers.numberColumns(of: table),
             columnPercentages: columnPercentages,
             columnWidth: columnWidth,
             fitToWidth: fitToWidth,
             cellFont: cellFont,
             headerFont: headerFont,
+            resize: { Self.font($0, size: $1) },
             baseAttributes: baseAttributes,
             theme: theme,
             to: output
@@ -366,11 +481,9 @@ public struct MarkdownPreviewRenderer {
     /// `font`'s face at `size`. macOS: `NSFont(descriptor:size:)`, falling back to `font` when
     /// that fails, exactly as the renderer always has. iOS: `UIFont(descriptor:size:)`.
     private static func font(_ font: PlatformFont, size: CGFloat) -> PlatformFont {
-        #if os(macOS)
-        NSFont(descriptor: font.fontDescriptor, size: size) ?? font
-        #else
-        UIFont(descriptor: font.fontDescriptor, size: size)
-        #endif
+        // The descriptor resize, except for Atkinson Hyperlegible Next, which is rebuilt so its
+        // weight step follows the new size (`lineformFont(_:resizedTo:)`).
+        lineformFont(font, resizedTo: size)
     }
 
     /// Sets the VoiceOver description of a rendered image. macOS: `accessibilityDescription`.
@@ -441,18 +554,35 @@ public struct MarkdownPreviewRenderer {
             attributes[.paragraphStyle] = paragraph
 
             if let checkbox = item.checkbox {
-                // A task item: draw a check glyph carrying its source range for click-to-toggle,
-                // then the item text. The glyph replaces the bullet.
-                var glyphAttributes = attributes
-                glyphAttributes[.checkboxSourceRange] = NSValue(range: checkbox.sourceRange)
-                let glyph = checkbox.isChecked ? "☑" : "☐"
-                output.append(NSAttributedString(string: glyph, attributes: glyphAttributes))
+                // A task item: the box carries its source range for click-to-toggle, then the item
+                // text. The box replaces the bullet. On screen and on paper it is an SF Symbol
+                // attachment (`square` / `checkmark.square.fill` in the theme's ink); plain-text
+                // exports (`imagesAsText`, RTF) keep the ☐ / ☑ characters.
+                let marker = NSMutableAttributedString(attributedString: checkboxMarker(
+                    isChecked: checkbox.isChecked,
+                    sourceRange: checkbox.sourceRange,
+                    attributes: attributes,
+                    theme: theme,
+                    asText: imagesAsText
+                ))
+                // The box is wider than a bullet, so the text column moves past it with a gap
+                // (the mockup's 10 on a 16 pt body). Without it the tab stop sat inside or just
+                // after the box and the item's words touched it. Only the paragraph's indents
+                // change: the box and the tab are the same two characters as before.
+                let font = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: 16)
+                let boxWidth = Self.checkboxMarkerWidth(marker, font: font)
+                let taskTextIndent = base + max(markerColumn, ceil(boxWidth + font.pointSize * Self.checkboxTextGapScale))
+                paragraph.headIndent = taskTextIndent
+                paragraph.tabStops = [NSTextTab(textAlignment: .left, location: taskTextIndent)]
+                attributes[.paragraphStyle] = paragraph
+                marker.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: marker.length))
+                output.append(marker)
                 output.append(NSAttributedString(string: "\t", attributes: attributes))
             } else {
                 let marker = item.ordinal.map { "\($0)." } ?? "•"
                 output.append(NSAttributedString(string: "\(marker)\t", attributes: attributes))
             }
-            output.append(inlineWithMath(
+            let itemText = NSMutableAttributedString(attributedString: inlineWithMath(
                 in: item.text,
                 baseAttributes: attributes,
                 profile: profile,
@@ -461,10 +591,101 @@ public struct MarkdownPreviewRenderer {
                 imagesAsText: imagesAsText,
                 displayMetrics: displayMetrics
             ))
+            if item.checkbox?.isChecked == true {
+                // A done task reads as done: the whole item line (links and inline code too) in
+                // the secondary ink, struck. Only the rendered run changes; nested items keep
+                // their own state.
+                let done = theme.secondaryInk()
+                let whole = NSRange(location: 0, length: itemText.length)
+                itemText.addAttributes([
+                    .foregroundColor: done,
+                    .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                    .strikethroughColor: done,
+                ], range: whole)
+            }
+            output.append(itemText)
             if offset < items.count - 1 {
                 output.append(NSAttributedString(string: "\n", attributes: attributes))
             }
         }
+    }
+
+    /// The ☐ / ☑ a plain-text export writes for a task's box.
+    public static let checkboxTextGlyphs = "☐☑"
+
+    /// A rendered task line's words for an accessibility action name: without the box (the
+    /// attachment character, or ☐ / ☑ in plain text), the tab after it and surrounding space.
+    public static func taskLineText(_ renderedLine: String) -> String {
+        renderedLine.trimmingCharacters(
+            in: CharacterSet(charactersIn: checkboxTextGlyphs + "\u{FFFC}").union(.whitespacesAndNewlines)
+        )
+    }
+
+    /// How much larger than the item's font the box symbol is drawn (the mockup's box is a touch
+    /// taller than its text).
+    static let checkboxSymbolScale: CGFloat = 1.05
+
+    /// The gap between a task's box and its words, as a share of the item's font size.
+    static let checkboxTextGapScale: CGFloat = 0.6
+
+    /// The drawn width of a task's box: the attachment's bounds, or the ☐ / ☑ glyph's advance.
+    private static func checkboxMarkerWidth(_ marker: NSAttributedString, font: PlatformFont) -> CGFloat {
+        guard marker.length > 0 else { return 0 }
+        if let attachment = marker.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment {
+            return attachment.bounds.width
+        }
+        return (marker.string as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    /// A task's box, carrying `.checkboxSourceRange` on its one character. An attachment holding
+    /// the SF Symbol sized from the item's font, baseline-aligned like the callout symbol; the
+    /// image is named "Task done" / "Task not done" so assistive tech says the state.
+    private func checkboxMarker(
+        isChecked: Bool,
+        sourceRange: NSRange,
+        attributes: [NSAttributedString.Key: Any],
+        theme: Theme,
+        asText: Bool
+    ) -> NSAttributedString {
+        var markerAttributes = attributes
+        markerAttributes[.checkboxSourceRange] = NSValue(range: sourceRange)
+        let font = (attributes[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: 16)
+        guard !asText, let symbol = checkboxSymbolImage(isChecked: isChecked, theme: theme,
+                                                        pointSize: font.pointSize * Self.checkboxSymbolScale) else {
+            return NSAttributedString(string: isChecked ? "☑" : "☐", attributes: markerAttributes)
+        }
+        let attachment = NSTextAttachment()
+        attachment.image = symbol
+        // Centred on the cap height, so the box sits on the line like a capital letter.
+        let y = (font.capHeight - symbol.size.height) / 2
+        attachment.bounds = CGRect(x: 0, y: y, width: symbol.size.width, height: symbol.size.height)
+        let marker = NSMutableAttributedString(attachment: attachment)
+        marker.addAttributes(markerAttributes, range: NSRange(location: 0, length: marker.length))
+        return marker
+    }
+
+    /// `square` for an open task, outlined in the secondary ink (the mockup's grey border);
+    /// `checkmark.square.fill` for a done one, the box filled with the theme's ink and the check in
+    /// the page colour. Both inks go through `Theme.readableInk`.
+    private func checkboxSymbolImage(isChecked: Bool, theme: Theme, pointSize: CGFloat) -> PlatformImage? {
+        let ink = isChecked ? theme.readableInk(theme.textColor) : theme.secondaryInk()
+        let name = isChecked ? "checkmark.square.fill" : "square"
+        let label = isChecked
+            ? String(localized: "Task done", bundle: .module)
+            : String(localized: "Task not done", bundle: .module)
+        let palette = isChecked ? [theme.backgroundColor, ink] : [ink]
+        #if os(macOS)
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: label) else { return nil }
+        let config = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: palette))
+        return base.withSymbolConfiguration(config) ?? base
+        #else
+        let config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+            .applying(UIImage.SymbolConfiguration(paletteColors: palette))
+        let image = UIImage(systemName: name, withConfiguration: config)
+        image?.accessibilityLabel = label
+        return image
+        #endif
     }
 
     /// A mutable copy of the base paragraph style (or a fresh one) for block emitters that layer
@@ -503,7 +724,7 @@ public struct MarkdownPreviewRenderer {
         imagesAsText: Bool = false,
         displayMetrics: RenderDisplayMetrics
     ) {
-        appendQuoteLines(quoteLines, to: output, baseAttributes: baseBody, profile: profile, theme: theme, mathProvider: mathProvider, imagesAsText: imagesAsText, displayMetrics: displayMetrics)
+        appendQuoteLines(quoteLines, to: output, baseAttributes: baseBody, profile: profile, theme: theme, mathProvider: mathProvider, imagesAsText: imagesAsText, displayMetrics: displayMetrics, marksQuoteBars: true)
     }
 
     /// Emit a run of blockquote lines: each indented by its nesting depth (markers hidden) and gently
@@ -517,7 +738,8 @@ public struct MarkdownPreviewRenderer {
         theme: Theme,
         mathProvider: MathImageProviding,
         imagesAsText: Bool = false,
-        displayMetrics: RenderDisplayMetrics
+        displayMetrics: RenderDisplayMetrics,
+        marksQuoteBars: Bool = false
     ) {
         let quoteColor = theme.textColor.withAlphaComponent(0.8)
         let indentStep: CGFloat = 22
@@ -532,6 +754,7 @@ public struct MarkdownPreviewRenderer {
             attributes[.paragraphStyle] = paragraph
             attributes[.foregroundColor] = quoteColor
 
+            let lineStart = output.length
             output.append(inlineWithMath(
                 in: quote.text,
                 baseAttributes: attributes,
@@ -543,6 +766,11 @@ public struct MarkdownPreviewRenderer {
             ))
             if offset < quoteLines.count - 1 {
                 output.append(NSAttributedString(string: "\n", attributes: attributes))
+            }
+            // The quote bar (`QuoteBarLayout`), not for a callout's body (callouts carry no bar).
+            if marksQuoteBars, output.length > lineStart {
+                output.addAttribute(.quoteDepth, value: max(1, quote.depth),
+                                    range: NSRange(location: lineStart, length: output.length - lineStart))
             }
         }
     }
@@ -623,7 +851,7 @@ public struct MarkdownPreviewRenderer {
         theme: Theme
     ) {
         let attachment = HorizontalRuleAttachment(
-            color: theme.textColor.withAlphaComponent(0.22),
+            color: theme.hairline(alpha: 0.22),
             height: CGFloat(profile.fontSize)
         )
         output.append(NSAttributedString(attachment: attachment))
@@ -648,9 +876,13 @@ public struct MarkdownPreviewRenderer {
         blockSpacingLineIndexes: Set<Int>,
         imagesAsText: Bool = false,
         headingScale: CGFloat = 1.0,
+        skippedLines: Set<Int> = [],
         displayMetrics: RenderDisplayMetrics
     ) {
         for index in range {
+            // The first heading repeating the front matter title already shows as the header
+            // (with the blank lines above it, `linesSkipped(withHeadingLine:lines:)`).
+            if skippedLines.contains(index) { continue }
             let line = lines[index]
             let usesBlockSpacing = blockSpacingLineIndexes.contains(index)
             let activeBodyAttributes = usesBlockSpacing ? bodyBlockSpacingAttributes : bodyAttributes
@@ -829,8 +1061,8 @@ public struct MarkdownPreviewRenderer {
         var captionAttributes = MarkdownTextStyle.baseAttributes(for: profile)
         // Through the contrast floor: a flat 0.6 alpha put this below AA on four of five themes,
         // and the caption is already drawn smaller than body text.
-        captionAttributes[.foregroundColor] = Theme.theme(for: profile)
-            .readableInk(Theme.theme(for: profile).textColor.withAlphaComponent(0.6))
+        // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+        captionAttributes[.foregroundColor] = Theme.theme(for: profile).secondaryInk(alpha: 0.6)
         if let font = captionAttributes[.font] as? PlatformFont {
             captionAttributes[.font] = PlatformFont.systemFont(ofSize: max(10, font.pointSize - 2))
         }
@@ -894,8 +1126,8 @@ public struct MarkdownPreviewRenderer {
         var captionAttributes = MarkdownTextStyle.baseAttributes(for: profile)
         // Through the contrast floor: a flat 0.6 alpha put this below AA on four of five themes,
         // and the caption is already drawn smaller than body text.
-        captionAttributes[.foregroundColor] = Theme.theme(for: profile)
-            .readableInk(Theme.theme(for: profile).textColor.withAlphaComponent(0.6))
+        // Increase Contrast darkens it through the shared rule (`Theme.secondaryInk`).
+        captionAttributes[.foregroundColor] = Theme.theme(for: profile).secondaryInk(alpha: 0.6)
         if let font = captionAttributes[.font] as? PlatformFont {
             captionAttributes[.font] = PlatformFont.systemFont(ofSize: max(10, font.pointSize - 2))
         }
@@ -1028,10 +1260,16 @@ public struct MarkdownPreviewRenderer {
         let bodyFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
         let sizeBoost = Self.headingSizeBoosts[level] ?? 0
         let headingFont = lineformFont(bodyFont, adding: .bold)
-        let resolvedHeadingFont = Self.font(headingFont, size: bodyFont.pointSize + sizeBoost * headingScale)
-        let paragraphStyle = usesBlockSpacing
-            ? MarkdownTextStyle.blockSpacingParagraphStyle(for: profile, font: resolvedHeadingFont, additionalSpacing: 4)
-            : MarkdownTextStyle.paragraphStyle(for: profile, font: resolvedHeadingFont)
+        var resolvedHeadingFont = Self.font(headingFont, size: bodyFont.pointSize + sizeBoost * headingScale)
+        // Atkinson's title (#) is a lighter bold; every other font keeps its bold.
+        if level == 1, AtkinsonNextFace.isNext(resolvedHeadingFont),
+           let lighter = AtkinsonNextFace.font(size: resolvedHeadingFont.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
+            resolvedHeadingFont = lighter
+        }
+        let paragraphStyle = MarkdownTextStyle.headingParagraphStyle(
+            for: profile, font: resolvedHeadingFont,
+            blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) + 4 : 0
+        )
 
         return [
             NSAttributedString.Key.font: resolvedHeadingFont,
@@ -1119,7 +1357,15 @@ public struct MarkdownPreviewRenderer {
             earliest: &earliest
         )
         consider(
-            inlineToken(regex: MarkdownInlineSyntax.link, kind: .link, in: line, nsLine: nsLine, from: location),
+            linkToken(in: line, nsLine: nsLine, from: location),
+            earliest: &earliest
+        )
+        consider(
+            autolinkToken(in: line, nsLine: nsLine, from: location),
+            earliest: &earliest
+        )
+        consider(
+            bareURLToken(in: line, nsLine: nsLine, from: location),
             earliest: &earliest
         )
 
@@ -1143,6 +1389,61 @@ public struct MarkdownPreviewRenderer {
         }
 
         return InlineToken(kind: kind, text: nsLine.substring(with: match.range(at: 1)), range: match.range)
+    }
+
+    /// `[text](url)`: the text, carrying the destination when it is a web or mail link.
+    private func linkToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = MarkdownInlineSyntax.link.firstMatch(in: line, range: searchRange) else { return nil }
+        let destination = nsLine.substring(with: match.range(at: 2))
+        return InlineToken(
+            kind: .link,
+            text: nsLine.substring(with: match.range(at: 1)),
+            range: match.range,
+            url: Self.openableURL(destination)
+        )
+    }
+
+    /// A CommonMark autolink `<https://…>`: drawn as the URL without its angle brackets.
+    private func autolinkToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = Self.autolink.firstMatch(in: line, range: searchRange) else { return nil }
+        let address = nsLine.substring(with: match.range(at: 1))
+        guard let url = Self.openableURL(address) else { return nil }
+        return InlineToken(kind: .link, text: address, range: match.range, url: url)
+    }
+
+    /// A GFM bare URL (`https://…` or `www.…`), drawn as written. Never starts inside a word.
+    private func bareURLToken(in line: String, nsLine: NSString, from location: Int) -> InlineToken? {
+        let searchRange = NSRange(location: location, length: nsLine.length - location)
+        guard let match = Self.bareURL.firstMatch(in: line, range: searchRange) else { return nil }
+        let address = nsLine.substring(with: match.range)
+        guard let url = Self.openableURL(address) else { return nil }
+        return InlineToken(kind: .link, text: address, range: match.range, url: url)
+    }
+
+    private static let autolink = try! NSRegularExpression(pattern: #"(?<!\\)<((?:https?://|mailto:)[^<>\s]+)>"#)
+    /// `MarkdownStructureMap`'s bare-URL rule, not starting inside a word or right after `(`/`<`.
+    private static let bareURL = try! NSRegularExpression(
+        pattern: #"(?<![\w/(<@.])(?:https?://|www\.)[^\s<]*[^\s<?!.,:*_~)\]'"]"#,
+        options: [.caseInsensitive]
+    )
+
+    /// The URL a tap may open for a link destination as written: `http`, `https` and `mailto`
+    /// only (a `www.` address gets `https://`); anything else (a relative path, a file, a script
+    /// scheme) opens nothing.
+    nonisolated public static func openableURL(_ destination: String) -> URL? {
+        var address = destination.trimmingCharacters(in: .whitespaces)
+        // A title after the destination (`url "Title"`) is not part of it.
+        if let space = address.firstIndex(of: " ") { address = String(address[..<space]) }
+        if address.hasPrefix("<"), address.hasSuffix(">") { address = String(address.dropFirst().dropLast()) }
+        if address.lowercased().hasPrefix("www.") { address = "https://" + address }
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased() else { return nil }
+        switch scheme {
+        case "http", "https": return url.host?.isEmpty == false ? url : nil
+        case "mailto": return address.count > 7 ? url : nil
+        default: return nil
+        }
     }
 
     /// An `![alt](url)` image rendered as a quiet, file-free, network-free placeholder: a small
@@ -1348,6 +1649,7 @@ private struct InlineToken {
     var kind: Kind
     var text: String
     var range: NSRange
+    var url: URL? = nil
 
     func attributes(_ base: [NSAttributedString.Key: Any], _ profile: ReadingProfile) -> [NSAttributedString.Key: Any] {
         var attributes = base
@@ -1370,6 +1672,7 @@ private struct InlineToken {
             attributes[.foregroundColor] = PlatformColor.lineformLink
         case .link:
             attributes[.foregroundColor] = PlatformColor.lineformLink
+            if let url { attributes[.lineformLinkURL] = url }
         }
         return attributes
     }

@@ -13,6 +13,9 @@ final class ReadingPresetTests: XCTestCase {
             "Code",
             "Calm",
             "Focus",
+            "Low vision",
+            "Dyslexia",
+            "Listening",
         ])
     }
 
@@ -53,10 +56,9 @@ final class ReadingPresetTests: XCTestCase {
             .code,
             .calm,
             .focus,
-            .accessible,
+            .lowVision,
             .dyslexia,
-            .lowLight,
-            .highContrast,
+            .listening,
         ]
 
         for preset in presets {

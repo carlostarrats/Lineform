@@ -86,6 +86,15 @@ public final class ReadingProfileStore: ObservableObject {
         activeProfile = preset.profile
     }
 
+    /// Whether `presetID` holds edits that differ from its own defaults — what Reset to Default
+    /// (Reset to Theme on iPhone) would undo. Its card draws a dashed outline.
+    public func isEdited(_ presetID: UUID) -> Bool {
+        guard let override = overrides[presetID],
+              let preset = ReadingPreset.builtIn.first(where: { $0.id == presetID })
+        else { return false }
+        return override != preset.profile
+    }
+
     public func update(_ mutate: (inout ReadingProfile) -> Void) {
         var profile = activeProfile
         mutate(&profile)

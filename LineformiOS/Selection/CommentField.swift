@@ -151,6 +151,7 @@ struct CommentField: View {
                                 Text(SelectionToolbarPresentation.menuTitle(for: action))
                             }
                         }
+                        .menuIconMatchesText()
                     }
                 }
             }

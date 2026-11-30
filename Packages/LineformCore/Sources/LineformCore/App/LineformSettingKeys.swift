@@ -15,6 +15,12 @@ public enum LineformSettingKeys {
     public static let checksSpellingWhileTyping = "Lineform.settings.checksSpellingWhileTyping"
     public static let checksForAnnouncements = "Lineform.settings.checksForAnnouncements"
     public static let automaticDarkMode = "Lineform.settings.automaticDarkMode"
+    /// The Reading panel's Increase Contrast row (`IncreaseContrast`). Per device, not per preset.
+    public static let increaseContrast = "Lineform.settings.increaseContrast"
+    /// Settings › Files › Workspace Folders: whether the added folders show in Files.
+    public static let showWorkspaceFolders = "Lineform.settings.workspaceFolders"
+    /// The Mac sidebar's last dragged width, one value for every window (points).
+    public static let sidebarWidth = "Lineform.settings.sidebarWidth"
 
     /// The value of each Boolean setting when its key is absent. `allowRootFolderCollapse` has no
     /// entry: absent means "the user never chose", which the Mac reads as nil.
@@ -24,6 +30,10 @@ public enum LineformSettingKeys {
         public static let checksSpellingWhileTyping = true
         public static let checksForAnnouncements = true
         public static let automaticDarkMode = true
+        public static let increaseContrast = false
+        /// Off by default: iCloud stays the default. The one-time migration turns it on for a
+        /// device that already had a workspace (`WorkspaceFolderList.migrateIfNeeded`).
+        public static let showWorkspaceFolders = false
     }
 
     // MARK: Files tree (`Lineform.outline.*`)
@@ -35,6 +45,10 @@ public enum LineformSettingKeys {
     public static let iCloudSortOrder = "Lineform.outline.sortOrder.icloud"
     public static let workspaceSortOrder = "Lineform.outline.sortOrder.workspace"
     public static let lastKnownICloudAvailable = "Lineform.outline.lastKnownICloudAvailable"
+    /// The ordered Workspace Folders (`WorkspaceFolderList`), JSON. Per device.
+    public static let workspaceFolders = "Lineform.outline.workspaceFolders"
+    /// Set once the single `workspaceBookmark` has been carried into `workspaceFolders`.
+    public static let workspaceFoldersMigrated = "Lineform.outline.workspaceFoldersMigrated"
 
     /// A Boolean that defaults to `fallback` when its key is absent. `bool(forKey:)` cannot be
     /// used for a setting that is on by default: it reads an absent key as false.

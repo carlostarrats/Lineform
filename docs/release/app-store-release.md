@@ -68,6 +68,9 @@ Use an **Apple Distribution** certificate and Mac App Store provisioning profile
 
 - [ ] The app profile is for `com.lineform.app` and carries CloudDocuments access to
       `iCloud.com.lineform.app`.
+- [ ] The app profile also carries `com.apple.developer.ubiquity-kvstore-identifier`
+      (`<TEAMID>.com.lineform.app`, change marks' fingerprints; added 2026-11-27, Release only). A
+      profile made before that date lacks it: regenerate it.
 - [ ] The Quick Look profile is for `com.lineform.app.quicklook` and matches the extension's own
       sandbox entitlements.
 - [ ] No unused App Group or temporary-exception entitlement is present.
@@ -183,6 +186,16 @@ The App Privacy answer is **Data Not Collected**:
   user chooses Lineform ▸ Check for Updates…. It uses an ephemeral session with no cookies and no
   identifier, and nothing from it is stored, so Data Not Collected stands.
 - Diagram failures remain local and cannot be submitted from the app.
+- **Change marks do not change this answer (Build 4, 2026-11-27).** The save/seen fingerprints
+  (12 bytes of SHA-256 of a document's bytes, its size and modification date, and a per-document
+  path key) go into the writer's OWN iCloud key-value store (`NSUbiquitousKeyValueStore`,
+  entitlement `com.apple.developer.ubiquity-kvstore-identifier`, Release only) so their own devices
+  recognise each other's saves. That is the user's iCloud account, the same footing as documents
+  in their iCloud Drive: the developer has no access to it, there is no Lineform server, and a hash
+  cannot be read back into text. The last-seen records stay on the device (Application Support in
+  the app container). Nothing is collected. Provisioning: the App ID needs the iCloud capability
+  with key-value storage, and BOTH apps' profiles must be regenerated before the next archive
+  (dump the profile's whole `Entitlements` dict and look for the kvstore identifier, § 2).
 - **Bring-your-own AI does not change this answer (checked 2026-11-12).** With an AI
   connected, the prose of a selection the writer acts on goes from the writer's Mac DIRECTLY to the
   provider the writer chose (Anthropic, OpenAI, Google, or an address they typed — often a model on
@@ -365,8 +378,12 @@ The answer stays **Data Not Collected**, for the Mac's reasons in §5, which hol
   from the iPhone directly to the provider they chose, under their own key, kept in the Keychain.
   The developer receives nothing. The §5 owner check applies unchanged.
 - The iPhone build has no announcements request and no Check for Updates today (Settings keeps the
-  In-app notifications choice only). If either is added, it must be the Mac's request (no body,
+  Lineform announcements choice only). If either is added, it must be the Mac's request (no body,
   query identifier or cookie; announcements gated by the switch) and this section updated.
+- Scan (Build 5) does not change it: the camera photos are read on the iPhone with Vision and
+  released; they are never written, uploaded or kept, and only the recognized text is saved, as a
+  Markdown file in the writer's chosen folder. The iPhone Info.plist carries
+  `NSCameraUsageDescription` (six languages, `LineformiOS/InfoPlist.xcstrings`); the Mac has none.
 - The App Privacy answer is per app, not per platform: the one answer covers both.
 
 ### vi. App Store metadata draft (iPhone)
@@ -419,7 +436,12 @@ own AI provider (Menu ▸ Settings ▸ Connect Your AI…) with their own API ke
 Keychain. The Connect button states which company will receive the text. Nothing is sent on
 connect. Afterwards, only the prose of a selection the user chooses an AI action for (or the whole
 document, when the user chooses Ask AI for it) is sent, directly from the iPhone to that provider;
-the developer operates no server and receives nothing."
+the developer operates no server and receives nothing. Files ▸ + ▸ Scan opens Apple's document
+camera (VisionKit). The text is recognized on the device with Vision. The photos are not stored or
+sent anywhere; only the recognized text is saved, as a Markdown file in the folder the user chose.
+Save fingerprints (a short hash of each saved version, never the text) sync through the user's own
+iCloud key-value store so their devices recognise each other's saves; the developer cannot read
+them."
 
 Before submitting, check every claim above against the build being submitted
 (`docs/architecture/iphone-app.md`).

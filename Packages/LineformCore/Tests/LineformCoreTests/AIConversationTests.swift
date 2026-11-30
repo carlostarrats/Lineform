@@ -381,6 +381,25 @@ final class AIConversationTests: XCTestCase {
         XCTAssertEqual(fake.prompts.count, 1)
     }
 
+    /// A typed instruction for a long document: the length question comes first, and Cancel
+    /// keeps what the writer typed; Send clears it as the request starts.
+    func testTheWholeDocumentQuestionKeepsTheDraftUntilSend() async {
+        let text = Array(repeating: "word", count: 1_600).joined(separator: " ") + "."
+        let (conversation, controller, _, fake) = make(text, replies: [segmentsReply { $0 }], selection: NSRange(location: 0, length: 0))
+        var proceed: (() -> Void)?
+        conversation.confirmWholeDocument = { _, go in proceed = go }
+        conversation.draft = "tighten it"
+        conversation.send()
+        XCTAssertNotNil(proceed)
+        XCTAssertEqual(conversation.draft, "tighten it", "Cancel keeps the instruction")
+        XCTAssertTrue(conversation.messages.isEmpty)
+        XCTAssertTrue(fake.prompts.isEmpty)
+        proceed?()
+        XCTAssertEqual(conversation.draft, "")
+        await settle(controller)
+        XCTAssertEqual(fake.prompts.count, 1)
+    }
+
     func testResetClearsEverything() async {
         let (conversation, controller, _, _) = make("Text.", replies: [{ _ in #"{"answer": "Yes."}"# }])
         conversation.draft = "Is this fine?"

@@ -1,8 +1,17 @@
 import Foundation
 
 public struct ReadingPreset: Equatable, Identifiable, Sendable {
+    /// Which group of the panel a preset's card sits in.
+    public enum Group: Equatable, Sendable {
+        /// "Themes": today's six.
+        case themes
+        /// "Accessibility": Low vision, Dyslexia, Listening, one full row.
+        case accessibility
+    }
+
     public var id: UUID { profile.id }
     public var profile: ReadingProfile
+    public var group: Group = .themes
 
     static let original = ReadingPreset(profile: .original)
 
@@ -111,15 +120,24 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         adaptiveReadabilityEnabled: false
     ))
 
-    static let accessible = ReadingPreset(profile: ReadingProfile(
-        id: UUID(uuidString: "0DF7B3A2-A29E-4EA4-AE36-CC0B26FE6B72")!,
-        name: "Accessible",
-        fontID: .sfPro,
+    // MARK: - Accessibility presets
+    //
+    // Shortcuts like the six themes: tapping one sets the controls, every control stays below,
+    // and each keeps its own edits. New UUIDs: the four presets hidden since May 2026
+    // (Accessible, Dyslexia, Low Light, High Contrast) are retired and their ids never reused, so
+    // an old override saved under one can never load under a new card. These are starting
+    // values; the owner tunes them in the simulator review, and no test pins them.
+
+    /// Bigger Atkinson Hyperlegible Next, more line height, full-contrast text.
+    static let lowVision = ReadingPreset(profile: ReadingProfile(
+        id: UUID(uuidString: "C74826C5-696A-447F-8783-ABC39B667F79")!,
+        name: "Low vision",
+        fontID: .atkinsonHyperlegible,
         themeID: .system,
-        fontSize: 19,
+        fontSize: 21,
         lineHeightMultiple: 1.55,
         paragraphSpacing: 12,
-        letterSpacing: 0.2,
+        letterSpacing: 0.5,
         columnWidth: 720,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -127,16 +145,17 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         typewriterModeEnabled: false,
         readingRulerEnabled: false,
         reduceMarkdownNoise: false,
-        highContrastEnabled: false,
+        highContrastEnabled: true,
         reduceMotionEnabled: false,
         adaptiveReadabilityEnabled: false
-    ))
+    ), group: .accessibility)
 
+    /// OpenDyslexic, more letter and line spacing, a narrower column, Line focus at 1 line.
     static let dyslexia = ReadingPreset(profile: ReadingProfile(
-        id: UUID(uuidString: "3BE5704B-B4DC-468B-A1B1-28031C046946")!,
+        id: UUID(uuidString: "4C7F564C-9687-4BB3-A5D5-971CCBF031A9")!,
         name: "Dyslexia",
-        fontID: .sfPro,
-        themeID: .system,
+        fontID: .openDyslexic,
+        themeID: .calm,
         fontSize: 19,
         lineHeightMultiple: 1.6,
         paragraphSpacing: 14,
@@ -146,23 +165,25 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         insertionPointWidth: 2,
         focusMode: .off,
         typewriterModeEnabled: false,
-        readingRulerEnabled: true,
+        readingRulerEnabled: false,
         reduceMarkdownNoise: false,
         highContrastEnabled: false,
-        reduceMotionEnabled: true,
-        adaptiveReadabilityEnabled: false
-    ))
+        reduceMotionEnabled: false,
+        adaptiveReadabilityEnabled: false,
+        storedLineFocus: .one
+    ), group: .accessibility)
 
-    static let lowLight = ReadingPreset(profile: ReadingProfile(
-        id: UUID(uuidString: "5B5BAEB3-7D4E-4E2A-B1E8-0E90A8DBA292")!,
-        name: "Low Light",
+    /// Read-aloud word highlight on, and Line focus on so the band follows the voice.
+    static let listening = ReadingPreset(profile: ReadingProfile(
+        id: UUID(uuidString: "2D35DC03-8C75-49FB-9022-61B803BF3D48")!,
+        name: "Listening",
         fontID: .sfPro,
-        themeID: .night,
-        fontSize: 18,
-        lineHeightMultiple: 1.45,
-        paragraphSpacing: 10,
-        letterSpacing: 0,
-        columnWidth: 680,
+        themeID: .system,
+        fontSize: 19,
+        lineHeightMultiple: 1.5,
+        paragraphSpacing: 12,
+        letterSpacing: 0.5,
+        columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -171,38 +192,29 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         reduceMarkdownNoise: false,
         highContrastEnabled: false,
         reduceMotionEnabled: false,
-        adaptiveReadabilityEnabled: false
-    ))
+        adaptiveReadabilityEnabled: false,
+        storedLineFocus: .one
+        // The word highlight is on by default now (nil), as in every profile.
+    ), group: .accessibility)
 
-    static let highContrast = ReadingPreset(profile: ReadingProfile(
-        id: UUID(uuidString: "8C4AEBB6-80E3-40B1-8F86-AFB9F8BC8137")!,
-        name: "High Contrast",
-        fontID: .sfPro,
-        themeID: .system,
-        fontSize: 18,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0,
-        columnWidth: 700,
-        marginWidth: 40,
-        insertionPointWidth: 3,
-        focusMode: .off,
-        typewriterModeEnabled: false,
-        readingRulerEnabled: false,
-        reduceMarkdownNoise: false,
-        highContrastEnabled: true,
-        reduceMotionEnabled: false,
-        adaptiveReadabilityEnabled: false
-    ))
-
+    /// Every preset, in panel order. One list with a group tag, so `applyPreset`,
+    /// `resetCurrentPreset` and `matchingPresetID` need no second path.
     public static let builtIn: [ReadingPreset] = [
         .original,
         .quiet,
         .paper,
         .code,
         .calm,
-        .focus
+        .focus,
+        .lowVision,
+        .dyslexia,
+        .listening
     ]
+
+    /// The "Themes" group's cards.
+    public static var themes: [ReadingPreset] { builtIn.filter { $0.group == .themes } }
+    /// The "Accessibility" group's cards.
+    public static var accessibility: [ReadingPreset] { builtIn.filter { $0.group == .accessibility } }
 
     /// Display name. `profile.name` stays English forever — `ReadingProfile` is `Codable` and
     /// the name is written into the persisted active profile, so translating it would rewrite
@@ -217,6 +229,9 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         case Self.code.profile.id: return String(localized: "Code", bundle: .module)
         case Self.calm.profile.id: return String(localized: "Calm", bundle: .module)
         case Self.focus.profile.id: return String(localized: "Focus", bundle: .module)
+        case Self.lowVision.profile.id: return String(localized: "Low vision", bundle: .module)
+        case Self.dyslexia.profile.id: return String(localized: "Dyslexia", bundle: .module)
+        case Self.listening.profile.id: return String(localized: "Listening", bundle: .module)
         default: return profile.name
         }
     }

@@ -10,6 +10,18 @@ import SwiftUI
 /// preset draws a dark sheet with readable labels whatever the phone is set to.
 struct StylingSheet: View {
     @ObservedObject var store: ReadingProfileStore
+    /// The Increase Contrast row is a per-device setting, not a profile value.
+    @ObservedObject var settings: AppSettings = .shared
+    /// The phone's own Increase Contrast, which holds the row on.
+    @ObservedObject var systemContrast: SystemContrast = .shared
+    /// Automatic Dark Mode is drawing the page dark over a light theme or tint: the tint row says
+    /// so, or tapping a light colour seemed to do nothing (owner TestFlight review, 2026-11-27).
+    var darkModeHidesTint: Bool = false
+
+    /// Under the tint row while Automatic Dark Mode hides a light page.
+    static var darkModeTintNote: String {
+        String(localized: "In Dark Mode the page stays dark.")
+    }
 
     static let detents: Set<PresentationDetent> = [.medium, .large]
 
@@ -20,8 +32,9 @@ struct StylingSheet: View {
     /// The sheet's surface, always a step apart from the page so the sheet reads as its own
     /// surface (owner review 4): on a light theme the page colour a little darker
     /// (`lightSurfaceBrightness`); on a dark one #1F1F1F, so the Quiet card (the page's own
-    /// colour) never blends into the sheet. Every ink on it is measured on this surface
-    /// (`Inks`).
+    /// colour) never blends into the sheet. On a page darker than that (Night's near-black) the
+    /// sheet is Quiet's grey instead: a black sheet on a black page blended into it (owner,
+    /// 2026-11-29). Every ink on it is measured on this surface (`Inks`).
     static func surface(for theme: Theme) -> UIColor {
         guard theme.usesDarkChrome else {
             let page = theme.backgroundColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
@@ -30,8 +43,10 @@ struct StylingSheet: View {
             return UIColor(hue: hue, saturation: saturation, brightness: brightness * lightSurfaceBrightness, alpha: 1)
         }
         let darker = UIColor(white: 0x1F / 255, alpha: 1)
-        // A page darker still (Low Light) keeps its own colour: the sheet never gets lighter.
-        return Theme.relativeLuminance(theme.backgroundColor) < Theme.relativeLuminance(darker) ? theme.backgroundColor : darker
+        // A page darker still: the sheet steps up to Quiet's grey, the inverse of the usual
+        // dark sheet on a grey page.
+        return Theme.relativeLuminance(theme.backgroundColor) < Theme.relativeLuminance(darker)
+            ? Theme.quiet.backgroundColor : darker
     }
     static let cornerRadius: CGFloat = LineformDesign.Radius.modal
     /// The Mac panel's section spacing and padding.
@@ -50,6 +65,13 @@ struct StylingSheet: View {
     // The Mac panel's labels, in its order (`ReadingExperienceInspector.visibleControlLabels`).
     // The rows draw these same constants, so the inventory and the screen cannot disagree.
     static var themesTitle: String { String(localized: "Themes") }
+    static var accessibilityTitle: String { String(localized: "Accessibility") }
+    static var pageTintTitle: String { String(localized: "Page tint") }
+    static var lineFocusTitle: String { String(localized: "Line Focus") }
+    static var increaseContrastTitle: String { String(localized: "Increase Contrast") }
+    static var increaseContrastDescription: String {
+        String(localized: "Darkens grey text, lines and highlights. The page color stays the same.")
+    }
     static var fontTitle: String { String(localized: "Font") }
     static var fontSizeTitle: String { String(localized: "Font Size") }
     static var lineHeightTitle: String { String(localized: "Line Height") }
@@ -80,6 +102,8 @@ struct StylingSheet: View {
     static var controlLabels: [String] {
         [
             themesTitle,
+            accessibilityTitle,
+            pageTintTitle,
             fontTitle,
             fontSizeTitle,
             lineHeightTitle,
@@ -87,6 +111,9 @@ struct StylingSheet: View {
             blockSpacingQualifier,
             letterSpacingTitle,
             columnWidthTitle,
+            lineFocusTitle,
+            increaseContrastTitle,
+            increaseContrastDescription,
             readingRulerTitle,
             readingRulerDescription,
             typewriterModeTitle,
@@ -102,7 +129,14 @@ struct StylingSheet: View {
         guard size.isAccessibilitySize else { return presetGridColumnCount }
         return size >= .accessibility3 ? 1 : 2
     }
+    /// The Accessibility group is three cards or one per row, never two, so no card is left
+    /// alone in a row.
+    static func accessibilityGridColumnCount(for size: DynamicTypeSize) -> Int {
+        size.isAccessibilitySize ? 1 : presetGridColumnCount
+    }
     static let presetGridSpacing: CGFloat = 10
+    /// A tint circle's drawn diameter: smaller than the mockup's, each in a 44 pt target.
+    static let tintCircleDiameter: CGFloat = 26
     /// 13 pt at the default text size, scaled like `.footnote`.
     static let themeTitleFontSize: CGFloat = 13
     static let themeToFontSpacing: CGFloat = 10
@@ -146,6 +180,10 @@ struct StylingSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Self.sectionSpacing) {
                     presetGrid
+
+                    accessibilityGrid
+
+                    pageTintRow
                         .padding(.bottom, Self.themeToFontSpacing)
 
                     StylingPickerRow(title: Self.fontTitle) {
@@ -174,6 +212,28 @@ struct StylingSheet: View {
                     )
                     sliderRow(Self.letterSpacingTitle, \.letterSpacing, ReadingExperienceControls.letterSpacingRange)
                     sliderRow(Self.columnWidthTitle, \.columnWidth, ReadingExperienceControls.columnWidthRange)
+
+                    StylingPickerRow(title: Self.lineFocusTitle) {
+                        Picker(Self.lineFocusTitle, selection: bindings.lineFocus) {
+                            ForEach(ReadingExperienceControls.lineFocusOptions, id: \.self) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .tint(Color(uiColor: inks.pickerInk))
+                    }
+                    // The word highlight is read aloud's own switch now: the eye that takes ⋯'s
+                    // place while reading (owner review B, 2026-11-27).
+                    StylingToggleRow(
+                        title: Self.increaseContrastTitle,
+                        subtitle: Self.increaseContrastDescription,
+                        isOn: increaseContrast,
+                        secondaryInk: secondaryInk,
+                        switchFill: Color(uiColor: inks.switchFill),
+                        isLocked: systemContrast.increasesContrast,
+                        lockedHint: ReadingExperienceControls.increaseContrastForcedHint
+                    )
 
                     StylingToggleRow(
                         title: Self.readingRulerTitle,
@@ -249,10 +309,11 @@ struct StylingSheet: View {
                 .foregroundStyle(secondaryInk)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: columns, alignment: .leading, spacing: Self.presetGridSpacing) {
-                ForEach(ReadingPreset.builtIn) { preset in
+                ForEach(ReadingPreset.themes) { preset in
                     StylingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
+                        isEdited: bindings.store.isEdited(preset.id),
                         usesDarkChrome: usesDarkChrome
                     ) {
                         bindings.selectPreset(preset)
@@ -260,6 +321,98 @@ struct StylingSheet: View {
                 }
             }
         }
+    }
+
+    /// The Accessibility group: its label, then one full row of three cards (one per row at the
+    /// accessibility text sizes), the Themes cards' design.
+    private var accessibilityGrid: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: Self.presetGridSpacing),
+            count: Self.accessibilityGridColumnCount(for: dynamicTypeSize)
+        )
+        let selectedPresetID = bindings.selectedPresetID
+        let usesDarkChrome = theme.usesDarkChrome
+        return VStack(alignment: .leading, spacing: Self.presetGridSpacing) {
+            Text(Self.accessibilityTitle)
+                .stylingFont(size: Self.themeTitleFontSize, relativeTo: StylingRowStyle.labelTextStyle, weight: .semibold)
+                .foregroundStyle(secondaryInk)
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: columns, alignment: .leading, spacing: Self.presetGridSpacing) {
+                ForEach(ReadingPreset.accessibility) { preset in
+                    StylingPresetCard(
+                        preset: preset,
+                        isSelected: selectedPresetID == preset.id,
+                        isEdited: bindings.store.isEdited(preset.id),
+                        usesDarkChrome: usesDarkChrome
+                    ) {
+                        bindings.selectPreset(preset)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Page tint: its label, then the five circles (`PageTint.row`) on one row, each a 44 pt
+    /// target; two rows of four when one row would squeeze the targets, and always at the
+    /// accessibility text sizes.
+    private var pageTintRow: some View {
+        let tints = ReadingExperienceControls.pageTints
+        let half = tints.count / 2
+        return VStack(alignment: .leading, spacing: Self.presetGridSpacing) {
+            Text(Self.pageTintTitle)
+                .stylingFont(size: Self.themeTitleFontSize, relativeTo: StylingRowStyle.labelTextStyle, weight: .semibold)
+                .foregroundStyle(secondaryInk)
+                .accessibilityAddTraits(.isHeader)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 0) {
+                    tintCircles(Array(tints[..<half]))
+                    tintCircles(Array(tints[half...]))
+                }
+            } else {
+                tintCircles(tints)
+            }
+            if darkModeHidesTint {
+                Text(Self.darkModeTintNote)
+                    .stylingFont(size: 13, relativeTo: .footnote)
+                    .foregroundStyle(secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("styling.tint.darkModeNote")
+            }
+        }
+    }
+
+    private func tintCircles(_ tints: [PageTint]) -> some View {
+        let baseTheme = Theme.theme(for: store.activeProfile.themeID)
+        let selected = store.activeProfile.shownPageTint
+        let usesDarkChrome = theme.usesDarkChrome
+        return HStack(spacing: 0) {
+            ForEach(tints, id: \.self) { tint in
+                StylingTintCircle(
+                    tint: tint,
+                    swatch: tint.swatch(for: baseTheme),
+                    isSelected: selected == tint,
+                    usesDarkChrome: usesDarkChrome,
+                    diameter: Self.tintCircleDiameter
+                ) {
+                    bindings.selectTint(tint)
+                }
+                .frame(minWidth: WordMenuMetrics.minimumTarget, maxWidth: .infinity, minHeight: WordMenuMetrics.minimumTarget)
+            }
+        }
+    }
+
+    /// On whenever the phone's own Increase Contrast is on (and then not switchable); otherwise
+    /// the writer's own per-device value.
+    private var increaseContrast: Binding<Bool> {
+        let settings = settings
+        let systemContrast = systemContrast
+        return Binding(
+            get: { IncreaseContrast.isEffective(setting: settings.increaseContrast, system: systemContrast.increasesContrast) },
+            set: { value in
+                guard !systemContrast.increasesContrast else { return }
+                settings.increaseContrast = value
+            }
+        )
     }
 
     private func sliderRow(
@@ -337,6 +490,19 @@ extension StylingSheet {
             store.applyPreset(preset)
         }
 
+        /// The page tint, the current preset's own (Reset clears it).
+        func selectTint(_ tint: PageTint) {
+            store.update { $0.choosePageTint(tint) }
+        }
+
+        var lineFocus: Binding<LineFocus> {
+            let store = store
+            return Binding(
+                get: { store.activeProfile.lineFocus },
+                set: { value in store.update { $0.lineFocus = value } }
+            )
+        }
+
         /// Drops only the current preset's edits; the other presets keep theirs.
         func reset() {
             store.resetCurrentPreset()
@@ -387,7 +553,9 @@ extension StylingSheet {
             let resetFill = PhoneInk.flatten(blue, alpha: Self.resetFillAlpha, over: surface)
             self.resetFill = resetFill
             resetInk = sheet.readableInk(blue, minimumRatio: PhoneInk.Role.textMinimum, on: resetFill)
-            switchFill = WordMenuPalette.forTheme(theme).blueFill
+            // Lightened where the sheet needs it (Quiet's grey under a black page) to stay 3:1.
+            switchFill = sheet.readableInk(WordMenuPalette.forTheme(theme).blueFill,
+                                           minimumRatio: PhoneInk.Role.nonTextMinimum)
             grabber = sheet.readableInk(sheet.textColor.withAlphaComponent(0.3), minimumRatio: PhoneInk.Role.nonTextMinimum)
         }
 

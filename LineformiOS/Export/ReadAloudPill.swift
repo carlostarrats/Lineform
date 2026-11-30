@@ -23,6 +23,7 @@ struct ReadAloudPill: View {
     static var endTitle: String { String(localized: "End read aloud") }
     static var finishedText: String { String(localized: "Finished reading") }
     static var readAgainTitle: String { String(localized: "Read again") }
+    static var followTitle: String { String(localized: "Follow reading") }
 
     static func statusText(for state: ReadAloudPillState) -> String {
         switch state {
@@ -53,7 +54,13 @@ struct ReadAloudPill: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: WordMenuMetrics.minimumTarget)
+                .contentShape(Rectangle())
+                // After the reader scrolls away, the status area brings the page back to the
+                // spoken line and following resumes.
+                .onTapGesture { commands.resumeFollowingReading() }
                 .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityAction(named: Text(Self.followTitle)) { commands.resumeFollowingReading() }
             roundButton(systemImage: play.systemImage, label: play.label, ink: ink) {
                 commands.pauseOrResumeReading()
             }

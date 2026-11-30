@@ -139,7 +139,7 @@ final class FilesSectionTests: XCTestCase {
             XCTAssertNotNil(Self.find("On My iPhone", in: window))
             XCTAssertNotNil(Self.find("Recent", in: window))
             XCTAssertNotNil(Self.find("New Document in On My iPhone", in: window), "the root's + makes a document there")
-            XCTAssertNil(Self.find("Workspace", in: window), "the Workspace never shows on iPhone")
+            XCTAssertNil(Self.find("Workspace", in: window), "no Workspace while Workspace Folders is off (the default)")
             XCTAssertNil(Self.find("Choose", in: window))
             XCTAssertNil(Self.find("Open from Files…", in: window))
             XCTAssertNil(Self.find("New Folder", in: window))
@@ -192,6 +192,20 @@ final class FilesSectionTests: XCTestCase {
         window.isHidden = true
         window.rootViewController = nil
         try await Task.sleep(for: .milliseconds(200))
+    }
+
+    // MARK: - Card preview
+
+    /// A card's preview skips a front matter block whole (the shared `MarkdownFrontMatter`
+    /// rule), on LF, CRLF and a BOM'd file, and the heading after it, never showing the YAML.
+    func testCardPreviewSkipsFrontMatter() {
+        let body = "---\ntitle: Review sample\nauthor: Carlos\n---\n\n# Review sample\n\nA short paragraph to read.\n"
+        for text in [body, body.replacingOccurrences(of: "\n", with: "\r\n"), "\u{FEFF}" + body] {
+            XCTAssertEqual(DocumentCardPreview.excerpt(from: text), "A short paragraph to read.", text.debugDescription)
+        }
+        // Not front matter: an unclosed block, and a rule later on, keep their text.
+        XCTAssertTrue(DocumentCardPreview.excerpt(from: "---\ntitle: open\nBody").contains("title: open"))
+        XCTAssertEqual(DocumentCardPreview.excerpt(from: "Intro\n\n---\n\nAfter"), "Intro After")
     }
 
     // MARK: - Helpers

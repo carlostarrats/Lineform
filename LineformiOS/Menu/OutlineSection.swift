@@ -101,7 +101,8 @@ struct OutlineSection: View {
     }
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.outline.title) {
+        // With no headings the grey line sits where every page's grey note does.
+        WordMenuPageScaffold(title: WordMenuItem.outline.title, startsWithRows: model?.rows.isEmpty != true) {
             if let model {
                 list(model)
             }
@@ -115,13 +116,14 @@ struct OutlineSection: View {
     @ViewBuilder
     private func list(_ model: OutlineModel) -> some View {
         if model.rows.isEmpty {
+            // Where the first heading would be, left-aligned like every page's grey note (owner,
+            // 2026-11-28: centred and lower, it looked misplaced).
             Text(Self.emptyText)
-                .font(.callout)
+                .font(.subheadline)
                 .foregroundStyle(palette.color(palette.secondary))
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24)
-                .padding(.top, 40)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(model.rows) { row in

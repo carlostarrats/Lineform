@@ -172,6 +172,10 @@ final class LocalizationCatalogTests: XCTestCase {
         // the mode's noun ("Lectura", "Lecture", "閲覧") would be wrong in these sentences.
         "Made to be read",
         "Reading themes, accessible fonts and read aloud. AI only if you connect your own.",
+        // "Read" as the ordinary verb again, not Read mode: a note that could not be read from
+        // disk, and a "read-only" API key. The mode's noun would be wrong in both.
+        "That note couldn't be read.",
+        "The key wasn't accepted. A read-only or restricted key can't send requests: use a key that can.",
     ]
 
     /// An exemption names a catalog key VERBATIM, so a reworded key leaves a dead entry behind and

@@ -31,6 +31,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
 
     /// Files where no literal is ever drawn.
     private static let exemptFiles: [String: String] = [
+        "NotesToMarkdown.swift":
+            "Convert to Markdown's heading keywords (\"things to know\", \"to do\"…) are matched against the writer's own English text, never shown; its two UI strings use String(localized:).",
         "SystemMenuItemTitles.swift":
             "Generated table OF Apple's translations, keyed by English; regenerate with packaging/extract-system-menu-titles.py. Lineform never draws these.",
         "MainMenuIconDecorator.swift":
@@ -41,6 +43,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
             "The curated prompt-word vocabulary: its forms in six languages are matched against the typed instruction (never drawn), its directions are sent to the AI model (never drawn), and its questions and chip labels are catalog KEYS resolved at run time through `String(localized: String.LocalizationValue(key), bundle:)` (package catalog, six languages, `extractionState: manual`). The `Directions:` header and keep-constraint are model instructions. AIPromptLexiconTests and AIPromptLexiconLanguageTests pin it.",
         "WidgetRecents.swift":
             "The widget's Control Center intent (`NewLineformNoteControlIntent`): LocalizedStringResource / IntentDescription literals that localize by construction from the iPhone catalog, which holds both keys in all six languages.",
+        "LineformNoteIntents.swift":
+            "The Mac's note entity and Add / Get / Find / Open Note intents: every literal is a TypeDisplayRepresentation / LocalizedStringResource / IntentDescription / @Parameter / Summary, which localize by construction; every key is in the Mac catalog in six languages.",
         "PhoneAppIntents.swift":
             "The iPhone's copy of LineformAppIntents.swift: the same LocalizedStringResource / IntentDescription / @Parameter / AppShortcut literals, which localize by construction from the iPhone catalog and the Mac's AppShortcuts.xcstrings (by reference). PhoneAppIntentsTests.testTheIntentStringsAreLocalized checks every language.",
     ]
@@ -118,12 +122,28 @@ final class LocalizationSourceSweepTests: XCTestCase {
             "Debug description, never displayed; deliberately redacts the key.",
         "OpenAICompatibleClient.swift|Authorization": "HTTP header name.",
         "OpenAICompatibleClient.swift|Bearer %@": "HTTP header value.",
+        "AIServerModels.swift|Accept": "HTTP header name.",
+        "LastSeenStore.swift|Library/Application Support/Lineform/LastSeen.json": "File path, never displayed.",
+        "SaveFingerprintStore.swift|Library/Application Support/Lineform/Fingerprints.json": "File path, never displayed.",
+        "MacSpotlightIndex.swift|Spotlight could not be updated: %@": "Log message for Console, never displayed.",
+        "PresentationWindowController.swift|Presenting slides": "ProcessInfo activity reason for the system, never displayed.",
+        "ScanFlow.swift|Read scanned pages": "Background-task assertion name for the system, never displayed.",
+        "ScanFlow.swift|Birds of the Estuary": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Terns": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Common terns arrive in late April and nest on the": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Where to look": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Waders": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "ScanFlow.swift|Redshank and curlew feed on the mud as the tide": "Simulator stand-in scanned page: sample document text, never chrome.",
+        "AIServerModels.swift|Authorization": "HTTP header name.",
+        "AIServerModels.swift|Bearer %@": "HTTP header value.",
+        "AIConnectionCheck.swift|Reply with the single word OK.": "Fixed prompt sent to the AI by Connect's check, never displayed.",
 
         // Typeface names. Never translated (plan Global Constraints); only the descriptive
         // "Monospaced" label is, and it is String(localized:) in the same array.
         "FontOption.swift|SF Pro": "Typeface name.",
         "FontOption.swift|New York": "Typeface name.",
-        "FontOption.swift|Atkinson Hyperlegible": "Typeface name.",
+        "FontOption.swift|Atkinson Hyperlegible Next": "Typeface name.",
+        "PlatformFontSupport.swift|Atkinson Hyperlegible Next": "Typeface family name used to identify the bundled font, never drawn as UI text.",
         "FontOption.swift|Comic Sans MS": "Typeface name.",
 
         // Document content, which the CLAUDE.md invariant forbids translating.
@@ -147,10 +167,9 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "ReadingPreset.swift|Code": "ReadingProfile.name — persisted Codable identity.",
         "ReadingPreset.swift|Calm": "ReadingProfile.name — persisted Codable identity.",
         "ReadingPreset.swift|Focus": "ReadingProfile.name — persisted Codable identity.",
-        "ReadingPreset.swift|Accessible": "ReadingProfile.name — persisted Codable identity (not a built-in preset; never drawn).",
-        "ReadingPreset.swift|Dyslexia": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
-        "ReadingPreset.swift|Low Light": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
-        "ReadingPreset.swift|High Contrast": "ReadingProfile.name — persisted Codable identity (not a built-in preset).",
+        "ReadingPreset.swift|Dyslexia": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
+        "ReadingPreset.swift|Low vision": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
+        "ReadingPreset.swift|Listening": "ReadingProfile.name — persisted Codable identity; ReadingPreset.title is the display name.",
         "ReadingProfile.swift|Original": "ReadingProfile.name — persisted Codable identity.",
 
         // Types with no UI consumer today. Recorded by the 2026-08-05 final review: nothing
@@ -165,7 +184,6 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "Theme.swift|Calm": "Theme.name has no UI consumer.",
         "Theme.swift|Quiet": "Theme.name has no UI consumer.",
         "Theme.swift|Night": "Theme.name has no UI consumer.",
-        "Theme.swift|High Contrast": "Theme.name has no UI consumer.",
         "ExportTypographyPreset.swift|Normal": "ExportTypographyPreset.displayName has no UI consumer.",
         "ExportTypographyPreset.swift|Styled": "ExportTypographyPreset.displayName has no UI consumer.",
         // `testTheNoUIConsumerClaimsAreStillTrue` is what keeps the ten entries above honest:
@@ -195,6 +213,11 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "FilesStore.swift|The stale Workspace bookmark could not be refreshed": "os_log diagnostic (Logger.error), never drawn.",
         "FilesStore.swift|Could not make a bookmark for the chosen Workspace": "os_log diagnostic (Logger.error), never drawn.",
         "FilesStore.swift|Rename failed: %@": "os_log diagnostic (Logger.error), never drawn.",
+        "WorkspaceLocationLabel.swift|Google Drive": "A provider's own product name (as Finder and Files show it), never translated.",
+        "WorkspaceLocationLabel.swift|Dropbox": "A provider's own product name (as Finder and Files show it), never translated.",
+        "WorkspaceLocationLabel.swift|Box": "A provider's own product name (as Finder and Files show it), never translated.",
+        "WorkspaceLocationLabel.swift|Library": "A path component matched in ~/Library/CloudStorage, never drawn.",
+        "WorkspaceLocationLabel.swift|Volumes": "A path component matched in /Volumes, never drawn.",
         "FilesStore.swift|Trash failed: %@": "os_log diagnostic (Logger.error), never drawn.",
         "FilesStore.swift|Move failed: %@": "os_log diagnostic (Logger.error), never drawn.",
         "FilesStore.swift|New Folder failed: %@": "os_log diagnostic (Logger.error), never drawn.",

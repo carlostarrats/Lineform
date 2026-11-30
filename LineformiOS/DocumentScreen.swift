@@ -42,10 +42,17 @@ struct DocumentScreen: View {
     /// reporting the phone once that applies; it stands in only until the window is known.
     @StateObject private var systemAppearance: SystemAppearance
     private var systemStyle: UIUserInterfaceStyle { systemAppearance.style ?? UIUserInterfaceStyle(colorScheme) }
+    /// The phone's own Increase Contrast, which holds the Styling sheet's row on.
+    @ObservedObject private var systemContrast = SystemContrast.shared
     private var profile: ReadingProfile {
-        settings.displayProfile(profileStore.activeProfile, userInterfaceStyle: systemStyle)
+        settings.displayProfile(
+            profileStore.activeProfile, userInterfaceStyle: systemStyle,
+            systemIncreasesContrast: systemContrast.increasesContrast
+        )
     }
     @State private var isShowingMenu = false
+    /// A close has begun and not yet finished (`closeWordMenu`): the page already takes touches.
+    @State private var isMenuClosing = false
     /// The slide-over: 0 the page fills the screen, 1 the card sits at the strip with the words
     /// out (`MenuSlideOver`).
     @State private var menuReveal: CGFloat = 0
@@ -98,8 +105,16 @@ struct DocumentScreen: View {
     @State private var presentedAnnouncement: Announcement?
     /// The keyboard is up: no announcement sheet comes up over typing.
     @State private var isKeyboardUp = false
+    /// The page's find bar is up: the ⋯ button steps aside until it closes (owner, 2026-11-28).
+    @State private var isFindBarUp = false
     /// The page name's Rename… (`DocumentNameTag`), shown with Files' own alerts.
     @State private var pageFileActions = FilesItemActions()
+    /// Files' + ▸ Scan: the camera, the reading and the new note (iPhone only).
+    @State private var scanFlow: ScanFlow
+    /// ⋯ ▸ Present: the slides over the whole screen, while they show.
+    @State private var slides: SlidesPresentation?
+    /// The background check of whether the text has slides, after it settles (`SlidesAvailability`).
+    @State private var slidesCheck: Task<Void, Never>?
 
     /// The quiet notice over the bottom of the page, if any: a failed save, else an image that
     /// could not be written beside the document, else a Check for Updates result whose alert
@@ -139,6 +154,7 @@ struct DocumentScreen: View {
         _storedDisplayMode = SceneStorage(wrappedValue: initialMode, "displayMode")
         _firstRun = State(initialValue: FirstRunPresentation(launchWantsFirstRun: showsFirstRun))
         _selection = StateObject(wrappedValue: selection ?? SelectionController())
+        _scanFlow = State(initialValue: ScanFlow(document: document))
         _systemAppearance = StateObject(wrappedValue: systemAppearance ?? SystemAppearance())
     }
 
@@ -175,6 +191,20 @@ struct DocumentScreen: View {
         FirstRunGate.markCompleted()
     }
 
+    private var stylingSheet: some View {
+        StylingSheet(store: profileStore, settings: settings, systemContrast: systemContrast,
+                     darkModeHidesTint: darkModeHidesTint,
+                     displayTheme: Theme.theme(for: profile))
+            .stylingSheetChrome(theme: Theme.theme(for: profile))
+    }
+
+    /// Automatic Dark Mode draws the page dark over a light theme or tint (the Themes sheet says so).
+    private var darkModeHidesTint: Bool {
+        let stored: Theme = Theme.theme(for: profileStore.activeProfile)
+        let shown: Theme = Theme.theme(for: profile)
+        return !stored.usesDarkChrome && shown.usesDarkChrome
+    }
+
     /// The mode control's binding: every switch goes through the position keeper first.
     private var modeSelection: Binding<EditorDisplayMode> {
         Binding(get: { displayMode }, set: { switchMode(to: $0) })
@@ -205,8 +235,11 @@ struct DocumentScreen: View {
         commands.removeExports()
         SaveAsStaging.removeAll()
         let selection = self.selection
+        let endSlides = { slides = nil }
         document.onDocumentSwap = { [weak commands, weak selection] in
             commands?.documentWillChange()
+            // The note closes: so does its presentation.
+            endSlides()
             // The AI conversation belongs to the document being replaced.
             selection?.documentWillSwap()
         }
@@ -237,11 +270,20 @@ struct DocumentScreen: View {
         .overlay {
             if document.downloadingName != nil {
                 DownloadingView(profile: profile)
+            } else if let name = document.openingName {
+                OpeningView(name: name, profile: profile)
             }
         }
         .overlay(alignment: .bottom) {
-            // A failed save matters more than a failed image, and stays until a save succeeds.
-            if let message = noticeMessage {
+            // While scanned pages are read, the progress line (with Cancel) takes the place.
+            if let reading = scanFlow.readingMessage {
+                QuietNotice(message: reading, profile: profile,
+                            action: (ScanFlow.cancelTitle, { scanFlow.cancelReading() }))
+                    .padding(.bottom, MarkdownEditor.chromeMargin + MoreButton.diameter + 12)
+                    .padding(.horizontal, MarkdownEditor.chromeMargin)
+                    .transition(.opacity)
+            } else if let message = noticeMessage {
+                // A failed save matters more than a failed image, and stays until a save succeeds.
                 QuietNotice(message: message, profile: profile)
                     .padding(.bottom, MarkdownEditor.chromeMargin + MoreButton.diameter + 12)
                     .padding(.horizontal, MarkdownEditor.chromeMargin)
@@ -249,8 +291,12 @@ struct DocumentScreen: View {
             }
         }
         .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.2), reduceMotion: reduceMotion), value: noticeMessage)
+        .animation(EditorMotionPolicy.animation(.easeInOut(duration: 0.2), reduceMotion: reduceMotion), value: scanFlow.readingMessage)
         .onChange(of: noticeMessage) { _, message in
             // The notice never takes the focus; VoiceOver hears it as it appears.
+            if let message { ChromeAnnouncer.announce(message) }
+        }
+        .onChange(of: scanFlow.readingMessage) { _, message in
             if let message { ChromeAnnouncer.announce(message) }
         }
         .overlay(alignment: .top) {
@@ -274,7 +320,7 @@ struct DocumentScreen: View {
             // these float just above it, so ⋯ stays reachable. A message or Find's marks leave
             // these reachable: that card sits above them (`SelectionBottomChrome`). History's
             // card replaces them all, the ⋯ button included, so nothing sits behind its Done.
-            if !isHistoryModeActive,
+            if !isHistoryModeActive, !isFindBarUp,
                SelectionController.showsBottomButtons(phase: selection.phase, aiState: selection.aiState) {
                 // The bottom row's glass (←, Read aloud's pill, the link button, ⋯) renders as one
                 // set; a spacing of 0 keeps each piece its own shape (none blends into another).
@@ -304,7 +350,13 @@ struct DocumentScreen: View {
                             arePanesLinked = linkedScroll.isLinked
                         }
                     }
-                    MoreButton(profile: profile) { openWordMenu() }
+                    if let exportCommands, exportCommands.readAloudPill != .hidden {
+                        WordHighlightButton(profile: profile, isOn: profileStore.activeProfile.wordHighlightEnabled) {
+                            profileStore.update { $0.wordHighlightEnabled.toggle() }
+                        }
+                    } else {
+                        MoreButton(profile: profile) { openWordMenu() }
+                    }
                 }
                 }
                 .padding(MarkdownEditor.chromeMargin)
@@ -338,12 +390,17 @@ struct DocumentScreen: View {
         .modifier(MenuSlideOver(
             reveal: menuReveal,
             isActive: isShowingMenu,
+            isClosing: isMenuClosing,
             showsPage: !menuSession.navigation.isOnWordList,
+            isPageParked: menuSession.navigation.isParked,
+            stripLabel: menuSession.navigation.isParked
+                ? menuSession.resumeAccessibilityLabel
+                : WordMenuCornerButton.Glyph.close.accessibilityLabel,
             cardColor: Color(uiColor: Theme.theme(for: profile).backgroundColor),
             cornerFill: AnyView(WordMenuPalette.forTheme(Theme.theme(for: profile)).wash),
             words: wordMenu(.words),
             page: wordMenu(.pages),
-            onStripTap: { closeWordMenu() },
+            onStripTap: { leaveMenuWords() },
             onStripDrag: { reveal in
                 menuMotion += 1
                 var transaction = Transaction()
@@ -352,7 +409,7 @@ struct DocumentScreen: View {
             },
             onStripDragEnd: { reveal in
                 if reveal < 0.5 {
-                    closeWordMenu()
+                    leaveMenuWords()
                 } else {
                     withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
                 }
@@ -419,8 +476,7 @@ struct DocumentScreen: View {
         }) {
             // The live profile's theme: the sheet recolours as a preset is picked.
             // The display theme for the inks too, so they always match the surface.
-            StylingSheet(store: profileStore, displayTheme: Theme.theme(for: profile))
-                .stylingSheetChrome(theme: Theme.theme(for: profile))
+            stylingSheet
         }
         .fileImporter(
             isPresented: $isPickingReconnectImage,
@@ -433,6 +489,35 @@ struct DocumentScreen: View {
             }
             guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
             document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
+        }
+        .fullScreenCover(isPresented: Binding(get: { slides != nil }, set: { if !$0 { slides = nil } })) {
+            if let slides {
+                SlidesView(presentation: slides, profile: profile, documentDirectory: document.documentDirectory) {
+                    self.slides = nil
+                }
+            }
+        }
+        .onChange(of: document.text, initial: true) { _, text in
+            // A reload while presenting (becoming active): split again, same slide, clamped.
+            slides?.update(text: text)
+            scheduleSlidesCheck()
+        }
+        .onChange(of: orientationContext, initial: true) { _, context in
+            OrientationGate.shared.update(context)
+        }
+        .fullScreenCover(isPresented: $scanFlow.isShowingCamera) {
+            DocumentCamera { scanFlow.cameraFinished($0) }
+                .ignoresSafeArea()
+        }
+        .alert(ScanFlow.cameraOffNotice, isPresented: $scanFlow.isShowingCameraOff) {
+            Button(ScanFlow.settingsTitle) {
+                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            }
+            Button(ScanFlow.cancelTitle, role: .cancel) {}
+        }
+        .onChange(of: document.saveFailed) { _, failed in
+            // Saving works again: a scanned note that could not be written anywhere goes now.
+            if !failed, scanFlow.heldNote != nil { Task { await scanFlow.retryHeldNote() } }
         }
         .alert(
             String(localized: "That file couldn't be opened in Lineform."),
@@ -449,7 +534,10 @@ struct DocumentScreen: View {
                 hasCheckedFirstRunRestore = true
             }
             makeExportCommandsIfNeeded()
-            // In-app notifications off takes the card away at once (the request is gated at the check).
+            // Scan: Save closes the menu to the page (the progress shows there); the note opens in Read.
+            scanFlow.onWillRead = { closeWordMenu() }
+            scanFlow.onShowInRead = { switchMode(to: .read) }
+            // Lineform announcements off takes the card away at once (the request is gated at the check).
             announcements.follow(settings)
             // A write that reached disk is use, for the review prompt (single subscriber).
             document.onConfirmedWrite = { [reviewPrompt] in reviewPrompt.recordSuccessfulWrite() }
@@ -460,6 +548,13 @@ struct DocumentScreen: View {
             positionKeeper.adopt(displayMode)
             let linkedScroll = linkedScroll
             positionKeeper.isPreviewLinked = { [weak linkedScroll] in linkedScroll?.isLinked ?? true }
+            // A selection carried back from Read raises its row once the keyboard is up.
+            positionKeeper.onSelectionRestored = { [weak selection] in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.45))
+                    selection?.showRowNow()
+                }
+            }
         }
         .task {
             await document.prepare(
@@ -476,6 +571,8 @@ struct DocumentScreen: View {
             openDocumentBookmark = document.storedBookmark
             // A new file, a first-line rename or a deleted file: Spotlight's titles follow.
             PhoneSpotlightIndex.shared.scheduleRefresh()
+            // A removed Workspace Folder's scope was kept while this document lived in it.
+            files.releaseUnusedWorkspaceScopes(keeping: document.url)
             if document.url != nil {
                 withAnimation(firstRunFade) {
                     endFirstRun(firstRun.documentOpened())
@@ -494,6 +591,7 @@ struct DocumentScreen: View {
             // The file may have changed on another device meanwhile: re-read it (off the main
             // thread, never over unsaved edits), and bring iCloud's newer version in.
             if phase == .active { Task { await document.reconcileWithDisk() } }
+            if phase == .active, scanFlow.heldNote != nil { Task { await scanFlow.retryHeldNote() } }
         }
         .task(id: reviewPrompt.activityRevision) {
             // A new write restarts the quiet period; the sheet comes up only with nothing in the way.
@@ -542,7 +640,7 @@ struct DocumentScreen: View {
             .first { $0.activationState == .foregroundActive }
     }
 
-    /// The announcement the store holds, while In-app notifications is on.
+    /// The announcement the store holds, while Lineform announcements is on.
     private var shownAnnouncement: Announcement? {
         guard let visible = announcements.visible, settings.checksForAnnouncements else { return nil }
         return visible
@@ -568,13 +666,23 @@ struct DocumentScreen: View {
     private func openWordMenu() {
         WordMenuTiming.tapped()
         positionKeeper.editor?.resignFirstResponder()
+        // Save first, so the name and "Saved" never change after the menu shows.
+        document.saveBeforeMenu()
         // ⋯ starts at the word list; the ← (if it showed) goes, and its session with it.
         endResumeOffer()
         menuSession = WordMenuSession()
         menuMotion += 1
+        isMenuClosing = false
         isShowingMenu = true
         MenuSlideOverMotion.bump()
-        withAnimation(MenuSlideOverMotion.open(reduceMotion: reduceMotion)) { menuReveal = 1 }
+        // The words are built in this pass with the card still full screen; the slide starts on
+        // the next run-loop turn, so building them never stalls the card mid-move (owner review
+        // B, 2026-11-27: the open "jumped").
+        let animation = MenuSlideOverMotion.open(reduceMotion: reduceMotion)
+        DispatchQueue.main.async {
+            guard isShowingMenu, menuReveal == 0 else { return }
+            withAnimation(animation) { menuReveal = 1 }
+        }
     }
 
     /// The ←: the menu opens again on the session the writer left it in (page, search, scroll).
@@ -590,8 +698,12 @@ struct DocumentScreen: View {
         // Straight back to the page the writer left, inside the card: no motion.
         menuMotion += 1
         menuReveal = 0
+        isMenuClosing = false
         isShowingMenu = true
     }
+
+    /// The latest a close ends, whether or not its animation reported completion.
+    static let menuCloseFallback: TimeInterval = 0.9
 
     /// How long the ← stays when it is not used.
     static let resumeButtonDuration: Duration = .seconds(4)
@@ -630,7 +742,19 @@ struct DocumentScreen: View {
     /// once it is (nearly) home: Themes, Read Aloud and the rest act on the page that came back.
     /// From a section (already inside the card) it is at once: a card or search result that
     /// opened a document lands straight on the page (the owner's review of 2026-11-24).
-    private func closeWordMenu(then action: (() -> Void)? = nil) {
+    /// `overlapping`: `then` starts with the close rather than once the card has settled —
+    /// for a sheet that rises over the page (Themes). Waiting for the spring's tail left a
+    /// beat where ⋯ came back and nothing moved before the sheet rose (owner TestFlight
+    /// review, 2026-11-27: "going to themes… things need to be better").
+    private func closeWordMenu(overlapping: Bool = false, then action: (() -> Void)? = nil) {
+        // Closed from the words with a section parked in the card (Themes, Read Aloud…): the
+        // section fades out of the card as it slides home, so the document is what lands.
+        if menuSession.navigation.isParked {
+            withAnimation(EditorMotionPolicy.animation(.easeOut(duration: LineformDesign.Motion.standard),
+                                                       reduceMotion: reduceMotion)) {
+                menuSession.navigation.leaveParked()
+            }
+        }
         // A card or search result opened a document: the ← offers the way back.
         if menuSession.openedDocument {
             WordMenuTiming.end(.openCard)
@@ -640,12 +764,32 @@ struct DocumentScreen: View {
         }
         menuMotion += 1
         let motion = menuMotion
-        let finish = {
-            guard motion == menuMotion else { return }
-            isShowingMenu = false
+        var actionRan = false
+        let runAction = {
+            guard !actionRan else { return }
+            actionRan = true
             action?()
         }
+        let finish = {
+            guard motion == menuMotion else { return }
+            isMenuClosing = false
+            isShowingMenu = false
+            runAction()
+        }
+        isMenuClosing = true
+        // The close animation's completion is the usual end; if it never comes (an interrupted
+        // spring, a drag on the strip in the same moment), the menu still ends, so the page is
+        // never left believing the menu is up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.menuCloseFallback) {
+            guard isMenuClosing, isShowingMenu else { return }
+            isMenuClosing = false
+            isShowingMenu = false
+            runAction()
+        }
         if menuReveal > 0.001, let animation = MenuSlideOverMotion.move(reduceMotion: reduceMotion) {
+            // A sheet takes a few frames to start rising: begun with the close, it rises as the
+            // card lands.
+            if overlapping { runAction() }
             withAnimation(animation, completionCriteria: .logicallyComplete) {
                 menuReveal = 0
             } completion: {
@@ -657,8 +801,28 @@ struct DocumentScreen: View {
         }
     }
 
+    /// A tap (or drag) on the card at the strip: back to the section parked in it, or, with none,
+    /// the menu closes to the document.
+    private func leaveMenuWords() {
+        if menuSession.navigation.isParked {
+            returnToParkedMenuPage()
+        } else {
+            closeWordMenu()
+        }
+    }
+
+    /// The card slides back over the words, showing the section that was parked in it.
+    private func returnToParkedMenuPage() {
+        guard menuSession.navigation.isParked else { return }
+        menuSession.navigation.unpark()
+        menuMotion += 1
+        MenuSlideOverMotion.bump()
+        withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 0 }
+    }
+
     private func wordMenu(_ layer: WordMenu.Layer) -> some View {
-        WordMenu(
+        menuSession.findInDocument = { query in findInDocument(query) }
+        return WordMenu(
             document: document,
             editor: LiveEditorCommands(positionKeeper: positionKeeper, document: document, mode: displayMode),
             files: files,
@@ -671,9 +835,10 @@ struct DocumentScreen: View {
             onClose: { closeWordMenu() },
             onThemes: {
                 WordMenuTiming.begin(.themes)
-                closeWordMenu { isShowingStyling = true }
+                closeWordMenu(overlapping: true) { isShowingStyling = true }
             },
             onReadAloud: { readAloudFromMenu() },
+            onPresent: { presentFromMenu() },
             onShowHistoryPassage: { id in showHistoryFromMenu(passage: id) },
             onAskAI: {
                 closeWordMenu()
@@ -687,9 +852,27 @@ struct DocumentScreen: View {
                 withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 0 }
             },
             onBackToWords: {
+                menuMotion += 1
                 withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
-            }
+            },
+            onReturnToPage: { returnToParkedMenuPage() }
         )
+        .environment(\.scanFlow, scanFlow)
+    }
+
+    /// "Search this document": the menu closes, then the system find bar opens on the page (the
+    /// editor, or Read's text) with the query typed so far. Done, or a tap in the text, closes it.
+    private func findInDocument(_ query: String) {
+        closeWordMenu {
+            let view: UITextView? = positionKeeper.editor ?? positionKeeper.reader
+            guard let view else { return }
+            view.isFindInteractionEnabled = true
+            guard let find = view.findInteraction else { return }
+            find.searchText = query
+            find.presentFindNavigator(showingReplace: false)
+            isFindBarUp = true
+            PageFindEnd.watch(view) { isFindBarUp = false }
+        }
     }
 
     /// Read Aloud: the menu closes and reading starts (the selection in Write and Preview, the
@@ -700,6 +883,43 @@ struct DocumentScreen: View {
             guard let exportCommands, exportCommands.speechState == .idle else { return }
             ExportRows.perform(.start, commands: exportCommands, selection: positionKeeper.editor?.selectedRange, mode: displayMode)
         }
+    }
+
+    /// Present: the menu closes, then the slides cover the screen from the slide the writer is
+    /// reading (the top of Read; the top visible line of the editor in Write and Preview).
+    private func presentFromMenu() {
+        closeWordMenu {
+            let location = positionKeeper.topSourceLocation(in: displayMode) ?? 0
+            let presentation = SlidesPresentation(text: document.text, startingAt: location)
+            guard presentation.count >= 2 else { return }
+            positionKeeper.editor?.resignFirstResponder()
+            slides = presentation
+        }
+    }
+
+    /// Whether the settled text has slides, worked out in the background so the menu's open path
+    /// only reads the answer.
+    private func scheduleSlidesCheck() {
+        slidesCheck?.cancel()
+        let text = document.text
+        slidesCheck = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            await SlidesAvailability.check(text)
+        }
+    }
+
+    /// What the orientation gate needs to know (`OrientationGate.mask(for:)`).
+    private var orientationContext: OrientationGate.Context {
+        OrientationGate.Context(
+            displayMode: displayMode,
+            isShowingSlides: slides != nil,
+            isShowingMenu: isShowingMenu,
+            isShowingStyling: isShowingStyling,
+            isShowingFirstRun: presentsFirstRun,
+            isShowingOtherSheet: presentedAnnouncement != nil || isPickingReconnectImage
+                || scanFlow.isShowingCamera || document.failedOpenURL != nil
+        )
     }
 
     /// The word menu's History (D10): the menu closes, Write comes up, and History mode opens on
@@ -800,9 +1020,10 @@ extension DocumentScreen {
             checksSpelling: settings.checksSpellingWhileTyping,
             history: document.history,
             selectionController: selection,
-            documentName: WordMenu.documentTitle(for: document.url),
+            documentName: FilesSearchScope.fileName(for: document.url),
             canRename: document.url != nil,
-            onRename: { renameOpenDocument() }
+            onRename: { renameOpenDocument() },
+            speechController: displayMode == .write ? exportCommands?.speechForReading : nil
         )
         // Above the editor (Write, and Preview's top pane) and below the chrome, which overlays
         // the whole page.
@@ -856,10 +1077,22 @@ extension DocumentScreen {
             linkedScroll: displayMode == .split ? linkedScroll : nil,
             textDelay: displayMode == .split ? LineformReadView.previewTextDelay : 0,
             // Read shows the name as Write does; Preview's lower pane does not repeat it.
-            documentName: displayMode == .split ? nil : WordMenu.documentTitle(for: document.url),
+            documentName: displayMode == .split ? nil : FilesSearchScope.fileName(for: document.url),
             canRename: document.url != nil,
-            onRename: { renameOpenDocument() }
+            onRename: { renameOpenDocument() },
+            speechController: displayMode == .split ? nil : exportCommands?.speechForReading,
+            changeMarks: readChangeMarks
         )
+    }
+
+    /// The open document's change marks for Read and Preview. History mode and an AI review draw
+    /// only themselves, so the orange waits for them to end.
+    private var readChangeMarks: ReadChangeMarks {
+        let marks = document.changeMarks
+        var isReviewing = false
+        if case .reviewing = selection.aiState { isReviewing = true }
+        return ReadChangeMarks(changed: marks.changed, ai: marks.ai.marks, sourceLength: marks.textLength,
+                               showsChanged: !isHistoryModeActive && !isReviewing)
     }
 
     /// The page's name was tapped: Files' Rename, for the open document (the document follows the
@@ -874,6 +1107,31 @@ extension DocumentScreen {
 }
 
 /// Shown in place of the text while iCloud downloads the file being opened: quiet, no buttons.
+/// Covers the previous document while a long file the writer chose is laid out, so the page
+/// never shows the old file while the new one loads (`OpenDocument.openingName`).
+private struct OpeningView: View {
+    var name: String
+    var profile: ReadingProfile
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = Theme.theme(for: profile)
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(name)
+                .font(.callout)
+                .lineLimit(1)
+                .foregroundStyle(PhoneInk(theme: theme, colorScheme: colorScheme).secondary)
+        }
+        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: theme.backgroundColor))
+        .ignoresSafeArea()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(String(localized: "Opening \(name)"))
+    }
+}
+
 private struct DownloadingView: View {
     var profile: ReadingProfile
     @Environment(\.colorScheme) private var colorScheme
@@ -899,6 +1157,8 @@ private struct DownloadingView: View {
 private struct QuietNotice: View {
     var message: String
     var profile: ReadingProfile
+    /// A button at its end (Scan's Cancel while pages are read); nil for a plain notice.
+    var action: (title: String, perform: () -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -915,10 +1175,19 @@ private struct QuietNotice: View {
     private func notice<Shape: InsettableShape>(in shape: Shape) -> some View {
         let theme = Theme.theme(for: profile)
         let isDark = theme.usesDarkChrome
-        return Text(message)
+        return HStack(spacing: 12) {
+            Text(message)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isStaticText)
+            if let action {
+                Button(action.title, action: action.perform)
+                    .fontWeight(.semibold)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+        }
             .font(.footnote)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(Color(uiColor: theme.textColor))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -931,8 +1200,8 @@ private struct QuietNotice: View {
                     lineWidth: LineformDesign.FloatingCard.hairlineWidth
                 )
             )
-            .allowsHitTesting(false)
-            .accessibilityAddTraits(.isStaticText)
+            .allowsHitTesting(action != nil)
+            .accessibilityElement(children: action == nil ? .combine : .contain)
     }
 }
 
@@ -993,14 +1262,117 @@ private struct ThemeChromeScheme: ViewModifier {
     }
 }
 
-/// The bottom-trailing buttons' lift while the format row is on screen: only while it shows AND
-/// the keyboard (which carries it) is up, so a row left behind by a keyboard going down never
-/// holds the buttons off their margin.
+/// The bottom-trailing buttons sit `bottomChromeSpacing` above whatever is under them while a
+/// keyboard is up: the format row, or the software keyboard itself when the row is hidden (the
+/// edit menu, a composing input method). The same gap every time (owner, 2026-11-28: ⋯ floated
+/// higher above a bare keyboard). A row left behind by a keyboard going down never holds the
+/// buttons off their margin.
 private struct SelectionRowClearance: ViewModifier {
     @ObservedObject var keyboard: SelectionKeyboardTracker
     var rowShows: Bool
 
+    private var lifted: Bool {
+        (rowShows && keyboard.overlap > 0) || keyboard.overlap >= SelectionController.minimumSoftwareKeyboardOverlap
+    }
+
     func body(content: Content) -> some View {
-        content.padding(.bottom, rowShows && keyboard.overlap > 0 ? DocumentScreen.selectionRowClearance : 0)
+        content
+            .padding(.bottom, (lifted ? DocumentScreen.selectionRowClearance : 0)
+                + max(0, keyboard.overlap - keyboard.windowBottomInset))
+            // The lift is the measured overlap above; SwiftUI's own keyboard inset is ignored.
+            // Right after a sheet closed, SwiftUI's inset counted the format row twice and ⋯
+            // floated about 50 pt high until the next keystroke (owner, 2026-11-28).
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            .ignoresSafeArea(.keyboard)
     }
 }
+
+/// The page's find bar closing (Done, or a tap in the text): the bar is gone. In Write the
+/// keyboard comes back with the caret where the search left it. Two signals, whichever comes
+/// first: the bar's field stops editing, or (Done with no field editing, as after a hardware
+/// keyboard) the navigator is simply no longer visible, checked a few times a second while it is.
+@MainActor
+enum PageFindEnd {
+    private static var observer: NSObjectProtocol?
+    private static var poll: Timer?
+    private static weak var view: UITextView?
+    private static var onEnd: (@MainActor () -> Void)?
+
+    static func watch(_ view: UITextView, onEnd: @escaping @MainActor () -> Void) {
+        stop()
+        Self.view = view
+        Self.onEnd = onEnd
+        observer = NotificationCenter.default.addObserver(
+            forName: UITextField.textDidEndEditingNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { DispatchQueue.main.async { endIfClosed() } }
+        }
+        // The navigator appears a moment after it is asked for: polling starts after that.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard observer != nil, poll == nil else { return }
+            poll = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated { endIfClosed() }
+            }
+        }
+    }
+
+    /// The match the find bar shows (its query and which occurrence), noted while it is up: the
+    /// bar highlights a match without selecting it, so the caret is placed from this.
+    private static var shown: (query: String, index: Int)?
+
+    private static func endIfClosed() {
+        guard let view else { return stop() }
+        if let find = view.findInteraction, find.isFindNavigatorVisible {
+            if let session = find.activeFindSession, let query = find.searchText, !query.isEmpty {
+                shown = (query, session.highlightedResultIndex)
+            }
+            return
+        }
+        let onEnd = onEnd
+        let shown = shown
+        stop()
+        onEnd?()
+        // The caret goes after the match the bar showed (else after the selection).
+        let match = shown.flatMap { Self.range(of: $0.query, occurrence: $0.index, in: view.text) } ?? view.selectedRange
+        // Tear the find session down fully (owner, 2026-11-28: after search + ✓ a single tap no
+        // longer placed the caret and the format row came back short): the found-text marks go,
+        // the interaction is switched off until the next search, and the editor's own accessory
+        // (the format row) is put back on the keyboard.
+        view.findInteraction?.dismissFindNavigator()
+        view.clearAllDecoratedFoundText()
+        view.isFindInteractionEnabled = false
+        view.reloadInputViews()
+        if view.isEditable, !view.isFirstResponder { _ = view.becomeFirstResponder() }
+        if view.isEditable { view.selectedRange = NSRange(location: NSMaxRange(match), length: 0) }
+        view.scrollRangeToVisible(match)
+    }
+
+    /// The `occurrence`-th match of `query` in `text`, matched as the find bar does (case and
+    /// diacritics ignored).
+    static func range(of query: String, occurrence: Int, in text: String) -> NSRange? {
+        guard occurrence >= 0 else { return nil }
+        let string = text as NSString
+        var searchStart = 0
+        var found = 0
+        while searchStart < string.length {
+            let hit = string.range(of: query, options: [.caseInsensitive, .diacriticInsensitive],
+                                   range: NSRange(location: searchStart, length: string.length - searchStart))
+            guard hit.location != NSNotFound else { return nil }
+            if found == occurrence { return hit }
+            found += 1
+            searchStart = NSMaxRange(hit)
+        }
+        return nil
+    }
+
+    private static func stop() {
+        shown = nil
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        observer = nil
+        poll?.invalidate()
+        poll = nil
+        view = nil
+        onEnd = nil
+    }
+}
+

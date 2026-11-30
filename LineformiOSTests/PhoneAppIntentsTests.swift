@@ -449,6 +449,34 @@ final class PhoneAppIntentsTests: XCTestCase {
         XCTAssertEqual(library.find("zebra", searchingContents: true, overrides: overrides), [])
     }
 
+    /// Workspace Folders are roots too, each by its stable id (the Mac's rule): their notes are
+    /// listed with the folder's name as their place, and once a workspace is removed its ids
+    /// resolve to nothing while the others keep theirs.
+    func testWorkspaceFoldersAreRootsByTheirStableID() throws {
+        let (base, _, _) = try library()
+        let kept = UUID(), removed = UUID()
+        let keptFolder = folder.appendingPathComponent("Kept", isDirectory: true)
+        let removedFolder = folder.appendingPathComponent("Removed", isDirectory: true)
+        for (dir, name) in [(keptFolder, "Plan.md"), (removedFolder, "Old.md")] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: dir.appendingPathComponent(name))
+        }
+        var library = base
+        library.roots += [.init(id: .workspace(kept), folder: keptFolder, name: "Kept"),
+                          .init(id: .workspace(removed), folder: removedFolder, name: "Removed")]
+        let keptID = "workspace-\(kept.uuidString):Plan.md"
+        let removedID = "workspace-\(removed.uuidString):Old.md"
+        let plan = try XCTUnwrap(library.entity(forID: keptID))
+        XCTAssertEqual(plan.location, .workspace(kept))
+        XCTAssertEqual(plan.locationName, "Kept")
+        XCTAssertTrue(library.notes().contains { $0.entity.id == removedID })
+
+        library.roots.removeAll { $0.id == .workspace(removed) }
+        XCTAssertNil(library.url(forID: removedID), "a removed workspace's notes are gone")
+        XCTAssertNotNil(library.url(forID: keptID))
+        XCTAssertNotNil(library.url(forID: "icloud:Groceries.md"))
+    }
+
     // MARK: Spotlight
 
     /// The first refresh replaces everything; later ones send only what changed. The entity carries

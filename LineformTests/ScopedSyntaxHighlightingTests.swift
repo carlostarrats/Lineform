@@ -136,6 +136,11 @@ final class ScopedSyntaxHighlightingTests: XCTestCase {
             let range = NSRange(location: token.range.location + scope.location, length: token.range.length)
             guard NSMaxRange(range) <= storage.length else { continue }
             storage.addAttributes(preMoveAttributes(for: token.kind, profile: profile), range: range)
+            // Added after the move, on purpose (build 47): the quote bar's depth on a `>` run.
+            if token.kind == .blockquoteMarker {
+                let depth = text.substring(with: range).filter { $0 == ">" }.count
+                if depth > 0 { storage.addAttribute(.quoteDepth, value: depth, range: range) }
+            }
         }
     }
 

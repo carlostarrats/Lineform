@@ -177,12 +177,16 @@ struct OutlineSidebarView: View {
     static let filesTreeIndentStep: CGFloat = 6
 
     static func filesRootCardStartColor(usesDarkChrome: Bool) -> Color {
-        Color(nsColor: NSColor(
+        Color(nsColor: filesRootCardStartNSColor(usesDarkChrome: usesDarkChrome))
+    }
+
+    static func filesRootCardStartNSColor(usesDarkChrome: Bool) -> NSColor {
+        NSColor(
             srgbRed: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             green: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             blue: usesDarkChrome ? 43.0 / 255.0 : 245.0 / 255.0,
             alpha: 1
-        ))
+        )
     }
 
     /// A root shows a disclosure chevron only when it has an expandable child area — i.e. it
@@ -258,7 +262,25 @@ struct OutlineSidebarView: View {
     }
     static let minimumColumnWidth: CGFloat = 220
     static let idealColumnWidth: CGFloat = 260
-    static let maximumColumnWidth: CGFloat = 300
+    static let maximumColumnWidth: CGFloat = 480
+
+    /// The width the writer last dragged the sidebar to, in any window (app-wide, per device),
+    /// used as the column's ideal width for new windows. Unset or out of range reads as the
+    /// default ideal width.
+    static func rememberedColumnWidth(defaults: UserDefaults = .standard) -> CGFloat {
+        let stored = defaults.double(forKey: LineformSettingKeys.sidebarWidth)
+        guard stored >= minimumColumnWidth, stored <= maximumColumnWidth else { return idealColumnWidth }
+        return stored
+    }
+
+    /// Remembers a settled sidebar width. Widths outside the column's range (the column
+    /// collapsing while it hides) are ignored, so hiding the sidebar never resets the width.
+    static func rememberColumnWidth(_ width: CGFloat, defaults: UserDefaults = .standard) {
+        guard width >= minimumColumnWidth, width <= maximumColumnWidth else { return }
+        let rounded = width.rounded()
+        guard defaults.double(forKey: LineformSettingKeys.sidebarWidth) != rounded else { return }
+        defaults.set(Double(rounded), forKey: LineformSettingKeys.sidebarWidth)
+    }
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var collapsedNodeIDs: Set<String> = []
@@ -288,7 +310,17 @@ struct OutlineSidebarView: View {
 
     /// VoiceOver label for a Files-tab row. Rows previously exposed only text + selection
     /// trait; folders and de-emphasized hidden items need to say what they are.
-    static func fileRowAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool) -> String {
+    static func fileRowAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool,
+                                          unread: UnreadState? = nil) -> String {
+        let base = fileRowBaseAccessibilityLabel(name: name, isDirectory: isDirectory, isHidden: isHidden)
+        guard !isDirectory, let unread, unread.isUnread else { return base }
+        // The dot is never colour alone: its meaning, and the other editor when one is named.
+        var parts = [base, String(localized: "Changed since you last opened it")]
+        if let editor = unread.editorName { parts.append(String(localized: "Edited by \(editor)")) }
+        return parts.joined(separator: ", ")
+    }
+
+    private static func fileRowBaseAccessibilityLabel(name: String, isDirectory: Bool, isHidden: Bool) -> String {
         switch (isDirectory, isHidden) {
         case (true, true): return String(localized: "\(name), hidden folder")
         case (true, false): return String(localized: "\(name), folder")
@@ -446,7 +478,10 @@ struct OutlineSidebarView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(minWidth: Self.minimumColumnWidth, idealWidth: Self.idealColumnWidth, maxWidth: Self.maximumColumnWidth)
+        .frame(minWidth: Self.minimumColumnWidth, idealWidth: Self.rememberedColumnWidth(), maxWidth: Self.maximumColumnWidth)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            Self.rememberColumnWidth(width)
+        }
         .accessibilityLabel(String(localized: "Document outline"))
         .onChange(of: hasHistory) { _, nowHasHistory in
             guard !nowHasHistory else { return }
@@ -518,12 +553,22 @@ struct OutlineSidebarView: View {
                 fileBrowserStore.refreshICloud()
                 fileBrowserStore.refreshWorkspace()
             }
+            // Settings or another window may have changed the Workspace Folders list or switch
+            // while this tab was hidden. Folders added now are scanned once by the reconcile.
+            fileBrowserStore.reloadWorkspaceFolders()
             // Start live watching after the refresh above so the resolved
             // iCloud container URL is available to watch.
             fileBrowserStore.beginWatchingForExternalChanges()
+            // The amber dots are worked out only while this tab is on screen.
+            fileBrowserStore.setShowsUnreadDots(true)
         }
         .onDisappear {
             fileBrowserStore.endWatchingForExternalChanges()
+            fileBrowserStore.setShowsUnreadDots(false)
+        }
+        .onChange(of: currentFileURL) { _, _ in
+            // A file just opened (no dot now) or the one left was seen.
+            fileBrowserStore.refreshUnread()
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.toggleHiddenFolders.name)) { _ in
             // Live update while the Files tab is visible (its iCloud container is
@@ -532,6 +577,12 @@ struct OutlineSidebarView: View {
             // don't observe this, preserving the deferred-scan invariant; they
             // reconcile via .onAppear when the Files tab next appears.
             fileBrowserStore.showsHiddenFolders = HiddenFoldersMenuState.shared.isOn
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.workspaceFoldersChanged.name)) { _ in
+            // The Workspace Folders list or switch changed (Settings, or another window's Add
+            // Folder…). Only visible Files tabs observe this, like Show Hidden Folders; hidden
+            // ones reconcile on their next appearance.
+            fileBrowserStore.reloadWorkspaceFolders()
         }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.refreshSidebarFiles.name)) { notification in
             // An in-app rename/delete happened (any window). Refresh
@@ -1049,6 +1100,35 @@ struct URLSecurityScopedResourceAccessor: SecurityScopedResourceAccessing {
     func endAccess(to url: URL) { url.stopAccessingSecurityScopedResource() }
 }
 
+/// One Workspace Folder's live state inside a window's `OutlineFileBrowserStore`. Every rule the
+/// single workspace had holds per workspace: its own held security scope, FSEvents monitor,
+/// debounced rescan, scan generation, cached snapshot (keyed by `id`, never the path) and root.
+final class WorkspaceSlot {
+    let id: UUID
+    var folder: WorkspaceFolder
+    /// Written ONLY through `OutlineFileBrowserStore.setURL(_:for:)`, which retargets this
+    /// workspace's watcher on every write.
+    fileprivate(set) var url: URL?
+    var heldScopeURL: URL?
+    var monitor: DirectoryChangeMonitoring?
+    var pendingRescan: DispatchWorkItem?
+    var generation: UInt64 = 0
+    var lastItems: [OutlineFileTreeItem] = []
+    var root: OutlineFileRoot
+
+    init(folder: WorkspaceFolder) {
+        id = folder.id
+        self.folder = folder
+        root = OutlineFileRoot(
+            id: OutlineFileBrowserStore.workspaceRootID(for: folder.id),
+            title: folder.name,
+            systemImage: "folder",
+            state: .unassigned,
+            items: []
+        )
+    }
+}
+
 final class OutlineFileBrowserStore: ObservableObject {
     // Production container. Debug builds intentionally ship no iCloud entitlement,
     // so this resolves to nil there and the Files sidebar shows iCloud as
@@ -1077,7 +1157,7 @@ final class OutlineFileBrowserStore: ObservableObject {
     static let excludedDirectoryNames = OutlineFileScanner.excludedDirectoryNames
     static let workspacePickerTitle = String(localized: "Choose a Lineform Workspace")
     static let workspacePickerMessage = String(localized: "Select the folder you want to show in Lineform's Files sidebar. Your files stay where they are.")
-    static let workspacePickerPrompt = String(localized: "Choose")
+    static let workspacePickerPrompt = String(localized: "Add")
 
     @Published var iCloudRoot = OutlineFileRoot(
         id: "icloud",
@@ -1086,30 +1166,45 @@ final class OutlineFileBrowserStore: ObservableObject {
         state: .unavailable,
         items: []
     )
-    @Published var workspaceRoot = OutlineFileRoot(
-        id: "workspace",
-        title: String(localized: "Workspace"),
-        systemImage: "folder",
-        state: .unassigned,
-        items: []
-    )
+    /// One root per Workspace Folder, in the order they were added (empty while the Workspace
+    /// Folders switch is off or no folder is added). Published from `slots` by `publishWorkspaceRoots`.
+    @Published private(set) var workspaceRoots: [OutlineFileRoot] = []
+
+    /// The root the sidebar shows when there is no workspace to show: the "Workspace" header with
+    /// the Choose pill (which opens Add Folder…), so the Files tab is never blank.
+    static var unassignedWorkspaceRoot: OutlineFileRoot {
+        OutlineFileRoot(
+            id: workspacePlaceholderRootID,
+            title: String(localized: "Workspace"),
+            systemImage: "folder",
+            state: .unassigned,
+            items: []
+        )
+    }
+    static let workspacePlaceholderRootID = "workspace"
+    /// A workspace root's id: stable per workspace (its UUID), never its path, so collapse state
+    /// and the cached tree survive a rename in Finder.
+    static func workspaceRootID(for id: UUID) -> String { "workspace:" + id.uuidString }
+    static func isWorkspaceRootID(_ id: String) -> Bool {
+        id == workspacePlaceholderRootID || id.hasPrefix("workspace:")
+    }
+
+    /// The first workspace's root, or the unassigned placeholder.
+    var workspaceRoot: OutlineFileRoot { workspaceRoots.first ?? Self.unassignedWorkspaceRoot }
+
+    /// The roots ⌘K and All Files search read: iCloud, then every workspace.
+    var searchableRoots: [OutlineFileRoot] { [iCloudRoot] + workspaceRoots }
+
     @Published var showsHiddenFolders = false {
         didSet {
             guard oldValue != showsHiddenFolders else { return }
             defaults.set(showsHiddenFolders, forKey: Self.showsHiddenFoldersDefaultsKey)
-            if showsHiddenFolders {
-                // Hidden entries were never enumerated, so a re-scan is required. This runs
-                // the same refresh path used when the Files tab appears (main-actor,
-                // user-initiated).
-                refreshICloudRoot()
-                refreshWorkspaceRoot()
-            } else {
-                // Toggling OFF re-scans live roots so the backing snapshot and the display stay
-                // in sync. Cached/disconnected fallbacks still filter in memory because no live
-                // scan is possible there.
-                refreshICloudRoot()
-                refreshWorkspaceRoot()
-            }
+            // Showing hidden entries needs a scan (they were never enumerated); hiding them
+            // re-scans live roots too so the backing snapshot and the display stay in sync.
+            // Cached/disconnected fallbacks still filter in memory because no live scan is
+            // possible there. Same path as the Files tab appearing (main-actor, user-initiated).
+            refreshICloudRoot()
+            refreshAllWorkspaceRoots()
         }
     }
 
@@ -1162,14 +1257,17 @@ final class OutlineFileBrowserStore: ObservableObject {
                 }
             }
         } else {
-            if workspaceURL != nil, workspaceRoot.state == .available {
-                refreshWorkspaceRoot()
-            } else {
-                lastWorkspaceItems = OutlineFileSortOrder.sorted(lastWorkspaceItems, by: workspaceSortOrder)
-                if workspaceRoot.showsTree {
-                    workspaceRoot.items = filteredForDisplay(lastWorkspaceItems)
+            for slot in slots {
+                if slot.url != nil, slot.root.state == .available {
+                    refreshWorkspaceRoot(slot)
+                } else {
+                    slot.lastItems = OutlineFileSortOrder.sorted(slot.lastItems, by: workspaceSortOrder)
+                    if slot.root.showsTree {
+                        slot.root.items = filteredForDisplay(slot.lastItems)
+                    }
                 }
             }
+            publishWorkspaceRoots()
         }
     }
 
@@ -1183,7 +1281,6 @@ final class OutlineFileBrowserStore: ObservableObject {
     /// test fast-path). Only the FSEvents `onChange` path is debounced; every user-initiated
     /// refresh stays instant.
     private let directoryRescanDebounce: TimeInterval
-    private var pendingWorkspaceRescan: DispatchWorkItem?
     private var pendingICloudRescan: DispatchWorkItem?
     /// When true (production), the recursive `items(in:)` walk runs on `scanQueue` and its
     /// result is applied back on the main thread — so a ~35ms+ scan of thousands of files never
@@ -1194,9 +1291,7 @@ final class OutlineFileBrowserStore: ObservableObject {
     private let scanQueue = DispatchQueue(label: "com.lineform.outline.directory-scan", qos: .userInitiated)
     /// Latest-wins guards: bumped at each refresh entry so a background scan whose apply arrives
     /// after a newer refresh started (e.g. the workspace was reassigned meanwhile) is discarded.
-    private(set) var workspaceScanGeneration: UInt64 = 0
     private(set) var iCloudScanGeneration: UInt64 = 0
-    private var workspaceMonitor: DirectoryChangeMonitoring?
     private var iCloudMonitor: DirectoryChangeMonitoring?
     /// Whether the Files tab wants live watching right now. Tracked separately from the
     /// monitors because a root can be watchable-but-unassigned (no workspace chosen yet):
@@ -1206,14 +1301,117 @@ final class OutlineFileBrowserStore: ObservableObject {
     /// deferred first scan has run (so watching can never resolve the container itself).
     private var resolvedICloudDocumentsURL: URL?
     private var lastICloudItems: [OutlineFileTreeItem] = []
-    /// Readable so the sidebar can show WHICH folder it is scanning; writes stay internal to the
-    /// store because every one of them must also retarget the FSEvents watcher.
-    private(set) var workspaceURL: URL?
-    private var lastWorkspaceItems: [OutlineFileTreeItem] = []
-    /// The workspace URL whose security scope is currently held (nil when none is active).
-    /// Held for the store's lifetime so every read under the workspace — opening a document
-    /// from the sidebar, live reload, the directory scan — happens under a live grant.
-    private var heldWorkspaceScopeURL: URL?
+    /// This window's workspaces, in order. Each carries every per-folder rule the single workspace
+    /// had (held scope, monitor, debounced rescan, generation, snapshot, root).
+    private var slots: [WorkspaceSlot] = []
+    /// Scopes of removed workspaces still held because a tab in this window has a file under
+    /// them: releasing one would bring back "you don't have permission" mid-session (the 1.1.1
+    /// bug). Released by `releaseUnusedWorkspaceScopes()` once no tab holds such a file.
+    private var deferredScopeReleases: [URL] = []
+    /// The files this window's tabs hold, read when a workspace's scope would be released.
+    /// Set by `EditorContainerView`; empty in tests unless they set it.
+    var openFileURLs: () -> [URL] = { [] }
+    /// The Workspace Folders switch as this store last applied it.
+    @Published private(set) var workspaceFoldersEnabled = false
+
+    // MARK: Amber dots (change marks)
+
+    /// Each listed document's dot, keyed by `FileIdentity.key`, as last worked out. Folders never
+    /// get one; a file open in any tab or window never does.
+    @Published private(set) var unreadStates: [String: UnreadState] = [:]
+    /// True only while a Files tab shows this store's tree: the dots are worked out then and
+    /// never otherwise (the deferred-scan rule; nothing at launch or view construction).
+    private var showsUnreadDots = false
+    private var unreadGeneration: UInt64 = 0
+    private var fingerprintObserver: NSObjectProtocol?
+
+    func unreadState(for url: URL) -> UnreadState? {
+        unreadStates[FileIdentity.key(for: url)]
+    }
+
+    /// The Files tab appeared (true) or went (false).
+    func setShowsUnreadDots(_ shows: Bool) {
+        guard shows != showsUnreadDots else { return }
+        showsUnreadDots = shows
+        if shows {
+            // Another device's fingerprints arrived: a dot shown before them may go.
+            // Delivered on the main queue, where the store runs.
+            nonisolated(unsafe) weak let store = self
+            fingerprintObserver = NotificationCenter.default.addObserver(
+                forName: SaveFingerprintStore.didChangeNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated { store?.refreshUnread() }
+            }
+            refreshUnread()
+        } else if let observer = fingerprintObserver {
+            NotificationCenter.default.removeObserver(observer)
+            fingerprintObserver = nil
+        }
+    }
+
+    /// Works out every listed document's dot OFF the main thread (the scanner stats, and hashes
+    /// only a file whose size or date moved, cached), then publishes on the main thread. A newer
+    /// refresh drops an older one's result.
+    func refreshUnread() {
+        guard showsUnreadDots else { return }
+        let roots = [iCloudRoot] + workspaceRoots
+        let urls = roots.flatMap { Self.dotCandidates(in: $0.items) }
+        guard !urls.isEmpty else {
+            if !unreadStates.isEmpty { unreadStates = [:] }
+            return
+        }
+        // The store runs on the main thread (its scans apply there); a file open in any tab or
+        // window never gets a dot.
+        let open = MainActor.assumeIsolated {
+            Set(EditorTabStore.allOpenTabs.compactMap(\.fileURL).map { FileIdentity.key(for: $0) })
+        }
+        unreadGeneration &+= 1
+        let generation = unreadGeneration
+        // The same main-thread convention as `performScan` (the store is not @MainActor).
+        nonisolated(unsafe) weak let store = self
+        DispatchQueue.global(qos: .utility).async {
+            // Made here on first use, off the main thread.
+            let scanner = MacChangeMarks.records.unread
+            var found: [String: UnreadState] = [:]
+            for url in urls {
+                let key = FileIdentity.key(for: url)
+                let state = scanner.state(for: url, isOpen: open.contains(key))
+                if state.isUnread { found[key] = state }
+            }
+            DispatchQueue.main.async {
+                guard let store, store.showsUnreadDots, generation == store.unreadGeneration else { return }
+                if found != store.unreadStates { store.unreadStates = found }
+            }
+        }
+    }
+
+    private static let dotExtensions: Set<String> = ["md", "markdown", "txt"]
+
+    private static func dotCandidates(in items: [OutlineFileTreeItem]) -> [URL] {
+        var result: [URL] = []
+        var stack = items
+        while let item = stack.popLast() {
+            if item.isDirectory {
+                stack.append(contentsOf: item.children)
+            } else if dotExtensions.contains(item.url.pathExtension.lowercased()) {
+                result.append(item.url)
+            }
+        }
+        return result
+    }
+
+    /// The first workspace's folder (the save panel's proposal), or nil.
+    var workspaceURL: URL? { slots.first?.url }
+
+    /// The folder a workspace root scans, for the path shown on the row and in the empty state.
+    func workspaceURL(forRootID id: String) -> URL? {
+        slots.first { $0.root.id == id }?.url
+    }
+
+    /// Where a workspace root's folder lives ("Dropbox", "This Mac"), or nil.
+    func workspaceLocation(forRootID id: String) -> String? {
+        slots.first { $0.root.id == id }?.folder.location
+    }
 
     init(
         defaults: UserDefaults = .standard,
@@ -1272,13 +1470,18 @@ final class OutlineFileBrowserStore: ObservableObject {
             initialValue: defaults.object(forKey: Self.lastKnownICloudAvailableDefaultsKey) as? Bool ?? true
         )
         loadICloudSnapshot()
-        loadWorkspaceSnapshot()
-        loadWorkspaceBookmark()
-        // The live iCloud scan resolves the ubiquity container and enumerates the
-        // directory, which is expensive and must not run on the main thread at
-        // construction (it blocks launch and perturbs hosted-view layout). It is
+        // One-time move of the single workspace bookmark into the list (switch stored ON only
+        // when a bookmark existed). Reads defaults and resolves one bookmark; scans nothing.
+        WorkspaceFolderList.migrateIfNeeded(in: defaults) { data in
+            Self.resolveWorkspaceBookmark(data)?.url.lastPathComponent
+        }
+        _workspaceFoldersEnabled = Published(initialValue: WorkspaceFolderList.isEnabled(in: defaults))
+        // Each workspace: its cached snapshot, its bookmark resolved and its scope HELD, then the
+        // same workspace refresh init always ran. The live iCloud scan resolves the ubiquity
+        // container and enumerates the directory, which is expensive and must not run on the
+        // main thread at construction (it blocks launch and perturbs hosted-view layout). It is
         // deferred to refreshICloud(), called when the Files tab is actually shown.
-        refreshWorkspaceRoot()
+        reconcileWorkspaceSlots(with: currentWorkspaceFolders())
     }
 
     /// Performs the live iCloud container scan. Call this when the Files tab
@@ -1291,19 +1494,23 @@ final class OutlineFileBrowserStore: ObservableObject {
     /// Re-scans the workspace folder (same path init uses). Exposed for tests that
     /// assert the held security scope survives re-scans.
     func refreshWorkspace() {
-        refreshWorkspaceRoot()
+        refreshAllWorkspaceRoots()
     }
 
-    /// Starts watching both roots for external file-system changes. Called when the
+    private func refreshAllWorkspaceRoots() {
+        for slot in slots {
+            refreshWorkspaceRoot(slot)
+        }
+    }
+
+    /// Starts watching every root for external file-system changes. Called when the
     /// Files tab becomes visible, AFTER refreshICloud() has resolved the container —
     /// this never resolves or scans anything itself, preserving the deferred-scan
     /// invariant. Idempotent while watching.
     func beginWatchingForExternalChanges() {
         isWatchingForExternalChanges = true
-        if workspaceMonitor == nil, let workspaceURL {
-            workspaceMonitor = directoryMonitorFactory(workspaceURL) { [weak self] in
-                self?.scheduleWorkspaceRescan()
-            }
+        for slot in slots {
+            startMonitor(for: slot)
         }
         if iCloudMonitor == nil, let url = resolvedICloudDocumentsURL {
             iCloudMonitor = directoryMonitorFactory(url) { [weak self] in
@@ -1317,32 +1524,45 @@ final class OutlineFileBrowserStore: ObservableObject {
     /// the next tab-appear rescans anyway.
     func endWatchingForExternalChanges() {
         isWatchingForExternalChanges = false
-        workspaceMonitor?.stop()
-        workspaceMonitor = nil
+        for slot in slots {
+            slot.monitor?.stop()
+            slot.monitor = nil
+            slot.pendingRescan?.cancel()
+            slot.pendingRescan = nil
+        }
         iCloudMonitor?.stop()
         iCloudMonitor = nil
-        pendingWorkspaceRescan?.cancel()
-        pendingWorkspaceRescan = nil
         pendingICloudRescan?.cancel()
         pendingICloudRescan = nil
     }
 
-    /// Trailing-debounced rescan for the workspace root, fed by the FSEvents monitor only.
+    /// Starts one workspace's FSEvents monitor on its CURRENT url (no-op without one, or while
+    /// the Files tab is not watching).
+    private func startMonitor(for slot: WorkspaceSlot) {
+        guard isWatchingForExternalChanges, slot.monitor == nil, let url = slot.url else { return }
+        slot.monitor = directoryMonitorFactory(url) { [weak self, weak slot] in
+            guard let slot else { return }
+            self?.scheduleWorkspaceRescan(slot)
+        }
+    }
+
+    /// Trailing-debounced rescan for one workspace root, fed by its FSEvents monitor only.
     /// Autosave-while-typing churn keeps resetting the timer so the recursive directory walk
     /// runs once after the burst settles instead of on every coalesced tick (Task 5). Mirrors
     /// `DocumentReloadController`'s debounce, including the `interval == 0` synchronous
-    /// fast-path used by tests. User-initiated refreshes call `refreshWorkspaceRoot()` directly.
-    private func scheduleWorkspaceRescan() {
-        pendingWorkspaceRescan?.cancel()
+    /// fast-path used by tests. User-initiated refreshes call `refreshWorkspaceRoot(_:)` directly.
+    private func scheduleWorkspaceRescan(_ slot: WorkspaceSlot) {
+        slot.pendingRescan?.cancel()
         guard directoryRescanDebounce > 0 else {
-            refreshWorkspaceRoot()
+            refreshWorkspaceRoot(slot)
             return
         }
-        let work = DispatchWorkItem { [weak self] in
-            self?.pendingWorkspaceRescan = nil
-            self?.refreshWorkspaceRoot()
+        let work = DispatchWorkItem { [weak self, weak slot] in
+            guard let self, let slot else { return }
+            slot.pendingRescan = nil
+            self.refreshWorkspaceRoot(slot)
         }
-        pendingWorkspaceRescan = work
+        slot.pendingRescan = work
         DispatchQueue.main.asyncAfter(deadline: .now() + directoryRescanDebounce, execute: work)
     }
 
@@ -1372,109 +1592,292 @@ final class OutlineFileBrowserStore: ObservableObject {
             return path == rootPath || path.hasPrefix(rootPath + "/")
         }
 
-        let inWorkspace = rootContains(workspaceURL)
+        let containing = slots.filter { rootContains($0.url) }
         let inICloud = rootContains(resolvedICloudDocumentsURL)
-        if inWorkspace || !inICloud {
-            refreshWorkspaceRoot()
+        if containing.isEmpty, !inICloud {
+            // Nil or unmatched: every root, as before.
+            refreshAllWorkspaceRoots()
+            refreshICloudRoot()
+            return
         }
-        if inICloud || !inWorkspace {
+        for slot in containing {
+            refreshWorkspaceRoot(slot)
+        }
+        if inICloud {
             refreshICloudRoot()
         }
     }
 
+    // MARK: - Workspace Folders
+
+    /// The sidebar's Choose / Change pill: Add Folder… (the same panel as Settings). Adding from
+    /// the sidebar also turns the Workspace Folders switch on, so the folder shows.
     @MainActor
     func chooseWorkspaceFolder() {
-        let panel = folderSelectionPanel(prompt: Self.workspacePickerPrompt)
+        Self.presentAddWorkspaceFolderPanel(defaults: defaults, turnsSwitchOn: true)
+    }
+
+    /// The native folder panel, as a sheet on the key Lineform window (asynchronous `begin` when
+    /// there is none, never `runModal()`), with New Folder. Nothing is scanned before the writer
+    /// accepts a folder. Then the folder is checked (not twice, not inside or holding another
+    /// workspace or Lineform's iCloud folder), bookmarked with its security scope, appended, and
+    /// every window is told; each window's store resolves the bookmark and holds its own scope.
+    /// A refused folder shows the reason in an alert on the same window and nothing is added.
+    @MainActor
+    static func presentAddWorkspaceFolderPanel(
+        defaults: UserDefaults = .standard,
+        turnsSwitchOn: Bool = false,
+        completion: @escaping (WorkspaceFolder?) -> Void = { _ in }
+    ) {
+        let panel = folderSelectionPanel()
         let presentingWindow = NSApp.keyWindow
-        let completion: (NSApplication.ModalResponse) -> Void = { [weak self, weak panel] response in
-            guard response == .OK, let url = panel?.url else { return }
-            self?.setWorkspaceURL(url)
+        let handle: (NSApplication.ModalResponse) -> Void = { [weak panel] response in
+            guard response == .OK, let url = panel?.url else { return completion(nil) }
+            switch addWorkspaceFolder(url, defaults: defaults, ownFolders: lineformOwnFolders()) {
+            case .success(let folder):
+                if turnsSwitchOn { defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders) }
+                LineformAppNotification.workspaceFoldersChanged.post()
+                NSAccessibility.post(
+                    element: NSApp as Any,
+                    notification: .announcementRequested,
+                    userInfo: [.announcement: String(localized: "Added \(folder.name)"), .priority: NSAccessibilityPriorityLevel.high.rawValue]
+                )
+                completion(folder)
+            case .failure(let refusal):
+                let alert = NSAlert()
+                alert.messageText = refusal.message
+                alert.addButton(withTitle: String(localized: "OK"))
+                if let presentingWindow {
+                    alert.beginSheetModal(for: presentingWindow) { _ in }
+                } else {
+                    alert.runModal()
+                }
+                completion(nil)
+            }
         }
 
         // This folder augments the already-open editor window, so keep the native browser visibly
         // attached to that window. The former application-modal `runModal()` floated on its own and
         // could read as Finder rather than as the result of Lineform's Choose button.
         if let presentingWindow {
-            panel.beginSheetModal(for: presentingWindow, completionHandler: completion)
+            panel.beginSheetModal(for: presentingWindow, completionHandler: handle)
         } else {
             // A defensive fallback for tests or an unusual responder-chain invocation with no key
             // window. It remains asynchronous so selecting a folder never nests the app's run loop.
-            panel.begin(completionHandler: completion)
+            panel.begin(completionHandler: handle)
         }
     }
 
+    /// Lineform's own folders, which already show as their own root: its iCloud folder when the
+    /// container resolves (only after the writer accepted a folder — never at launch).
+    static func lineformOwnFolders(fileManager: FileManager = .default) -> [WorkspaceFolderList.ShownFolder] {
+        lineformICloudDocumentsURL(fileManager: fileManager).map { [.init(name: "Lineform", url: $0)] } ?? []
+    }
+
+    /// Checks and appends an accepted folder: the add rules, a security-scoped bookmark, the
+    /// location label, then the list is saved. Internal so tests can add without a panel.
+    static func addWorkspaceFolder(
+        _ url: URL,
+        defaults: UserDefaults,
+        ownFolders: [WorkspaceFolderList.ShownFolder]
+    ) -> Result<WorkspaceFolder, WorkspaceFolderList.Refusal> {
+        var list = WorkspaceFolderList.load(from: defaults)
+        let existing = list.folders.compactMap { folder -> WorkspaceFolderList.ShownFolder? in
+            guard let resolved = resolveWorkspaceBookmark(folder.bookmark)?.url else { return nil }
+            return .init(name: folder.name, url: resolved)
+        }
+        if let refusal = WorkspaceFolderList.refusal(adding: url, existing: existing, own: ownFolders) {
+            return .failure(refusal)
+        }
+        guard let bookmark = try? url.bookmarkData(
+            options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil
+        ) else {
+            return .failure(.unreadable(url.lastPathComponent))
+        }
+        let folder = WorkspaceFolder(
+            bookmark: bookmark,
+            name: url.lastPathComponent,
+            location: WorkspaceLocationLabel.label(for: url, localName: thisMacLabel)
+        )
+        list.append(folder)
+        list.save(to: defaults)
+        return .success(folder)
+    }
+
+    /// Removes a workspace from the list (Settings' ×). Only stops showing it: nothing on disk
+    /// is touched. Its cached tree goes too; each window drops its monitor and releases its
+    /// scope once no tab there holds a file under it.
+    static func removeWorkspaceFolder(id: UUID, defaults: UserDefaults = .standard) {
+        var list = WorkspaceFolderList.load(from: defaults)
+        guard let removed = list.remove(id: id) else { return }
+        list.save(to: defaults)
+        defaults.removeObject(forKey: WorkspaceFolderList.snapshotKey(for: id))
+        LineformAppNotification.workspaceFoldersChanged.post()
+        NSAccessibility.post(
+            element: NSApp as Any,
+            notification: .announcementRequested,
+            userInfo: [.announcement: String(localized: "Removed \(removed.name)"), .priority: NSAccessibilityPriorityLevel.high.rawValue]
+        )
+    }
+
+    static var thisMacLabel: String { String(localized: "This Mac") }
+
     @MainActor
-    private func folderSelectionPanel(prompt: String) -> NSOpenPanel {
+    private static func folderSelectionPanel() -> NSOpenPanel {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = false
+        // Apple's picker has New Folder built in: the answer to "the folder doesn't exist yet".
+        panel.canCreateDirectories = true
         panel.title = Self.workspacePickerTitle
         panel.message = Self.workspacePickerMessage
-        panel.prompt = prompt
+        panel.prompt = Self.workspacePickerPrompt
         return panel
     }
 
-    private func loadWorkspaceBookmark() {
-        guard let data = defaults.data(forKey: Self.workspaceBookmarkDefaultsKey) else {
-            workspaceURL = nil
-            return
-        }
-
-        workspaceURL = resolveBookmark(from: data, defaultsKey: Self.workspaceBookmarkDefaultsKey)
+    /// Resolves a workspace bookmark with its security scope. Does NOT begin access.
+    static func resolveWorkspaceBookmark(_ data: Data) -> (url: URL, isStale: Bool)? {
+        var isStale = false
+        guard let url = try? URL(
+            resolvingBookmarkData: data,
+            options: [.withSecurityScope],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        ) else { return nil }
+        return (url, isStale)
     }
 
-    private func resolveBookmark(from data: Data, defaultsKey: String) -> URL? {
-        do {
-            var isStale = false
-            let url = try URL(
-                resolvingBookmarkData: data,
-                options: [.withSecurityScope],
-                relativeTo: nil,
-                bookmarkDataIsStale: &isStale
-            )
+    /// The folders this store should show now: the list, while the switch is on.
+    private func currentWorkspaceFolders() -> [WorkspaceFolder] {
+        WorkspaceFolderList.isEnabled(in: defaults) ? WorkspaceFolderList.load(from: defaults).folders : []
+    }
 
-            if isStale {
-                saveBookmark(for: url, defaultsKey: defaultsKey)
+    /// Re-reads the switch and the list (Settings or another window changed them). Called by the
+    /// Files tab while it is visible and on its next appearance, like Show Hidden Folders, and
+    /// before ⌘K / All Files' first scan. Unchanged folders are left alone (no re-resolve).
+    func reloadWorkspaceFolders() {
+        let enabled = WorkspaceFolderList.isEnabled(in: defaults)
+        if enabled != workspaceFoldersEnabled { workspaceFoldersEnabled = enabled }
+        reconcileWorkspaceSlots(with: currentWorkspaceFolders())
+    }
+
+    /// Makes `slots` match `folders`: removed ones are torn down (scope released only when no tab
+    /// holds a file under it), new ones load their snapshot, resolve, hold their scope and scan.
+    private func reconcileWorkspaceSlots(with folders: [WorkspaceFolder]) {
+        let wanted = Set(folders.map(\.id))
+        for slot in slots where !wanted.contains(slot.id) {
+            tearDown(slot)
+        }
+        var next: [WorkspaceSlot] = []
+        var added: [WorkspaceSlot] = []
+        for folder in folders {
+            if let slot = slots.first(where: { $0.id == folder.id }) {
+                // Another window may have refreshed a stale bookmark or a new name.
+                slot.folder = folder
+                next.append(slot)
+            } else {
+                let slot = WorkspaceSlot(folder: folder)
+                slot.lastItems = OutlineFileSortOrder.sorted(
+                    loadSnapshot(defaultsKey: WorkspaceFolderList.snapshotKey(for: folder.id)),
+                    by: workspaceSortOrder
+                )
+                setURL(resolveAndHold(slot), for: slot)
+                next.append(slot)
+                added.append(slot)
             }
+        }
+        slots = next
+        for slot in added {
+            refreshWorkspaceRoot(slot)
+            startMonitor(for: slot)
+        }
+        releaseUnusedWorkspaceScopes()
+        publishWorkspaceRoots()
+    }
 
-            // Hold the resolved workspace's scope for the store's lifetime. A transient
-            // start/stop around the directory scan is NOT enough: the moment the scope is
-            // stopped, file reads under the workspace (opening a document from the sidebar,
-            // live reload) fail with "you don't have permission" — which is exactly what
-            // users hit on every launch after a relaunch, since only this bookmark carries
-            // the sandbox grant across launches.
-            holdWorkspaceScope(for: url)
-
-            return url
-        } catch {
-            return nil
+    /// Stops a removed workspace: its monitor and pending rescan go, a late scan is dropped (the
+    /// generation moves on), and its scope is released now or deferred while a tab holds a file
+    /// under it.
+    private func tearDown(_ slot: WorkspaceSlot) {
+        retargetWorkspaceWatcher(slot)
+        slot.generation &+= 1
+        if let held = slot.heldScopeURL {
+            slot.heldScopeURL = nil
+            deferredScopeReleases.append(held)
         }
     }
 
-    /// Begins (and keeps) security-scoped access to `url`, releasing any previously held
-    /// workspace scope first. No-ops when `url` is already the held workspace.
-    private func holdWorkspaceScope(for url: URL) {
-        guard heldWorkspaceScopeURL != url else { return }
-        releaseWorkspaceScope()
+    /// Releases every deferred scope no open tab in this window still reads under. Call when a
+    /// tab closes or moves to another file.
+    func releaseUnusedWorkspaceScopes() {
+        guard !deferredScopeReleases.isEmpty else { return }
+        let open = openFileURLs().map { FileIdentity.key(for: $0) }
+        deferredScopeReleases.removeAll { scope in
+            let scopeKey = FileIdentity.key(for: scope)
+            guard !open.contains(where: { $0 == scopeKey || WorkspaceFolderList.isInside($0, scopeKey) }) else {
+                return false
+            }
+            scopeAccessor.endAccess(to: scope)
+            return true
+        }
+    }
+
+    /// Resolves a workspace's bookmark, refreshes it when stale (and its name after a rename),
+    /// and HOLDS its scope. A transient start/stop around the directory scan is NOT enough: the
+    /// moment the scope is stopped, file reads under the workspace (opening a document from the
+    /// sidebar, live reload) fail with "you don't have permission" — which is exactly what users
+    /// hit on every launch after a relaunch, since only the bookmark carries the sandbox grant
+    /// across launches.
+    private func resolveAndHold(_ slot: WorkspaceSlot) -> URL? {
+        guard let (url, isStale) = Self.resolveWorkspaceBookmark(slot.folder.bookmark) else { return nil }
+        var refreshed = slot.folder
+        if isStale, let fresh = try? url.bookmarkData(
+            options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil
+        ) {
+            refreshed.bookmark = fresh
+        }
+        if refreshed.name != url.lastPathComponent { refreshed.name = url.lastPathComponent }
+        if refreshed != slot.folder {
+            slot.folder = refreshed
+            var list = WorkspaceFolderList.load(from: defaults)
+            list.update(refreshed)
+            list.save(to: defaults)
+        }
+        holdScope(for: url, in: slot)
+        return url
+    }
+
+    /// Begins (and keeps) security-scoped access to `url` for one workspace, releasing that
+    /// workspace's previously held scope first. No-ops when `url` is already held.
+    private func holdScope(for url: URL, in slot: WorkspaceSlot) {
+        guard slot.heldScopeURL != url else { return }
+        if let held = slot.heldScopeURL {
+            scopeAccessor.endAccess(to: held)
+            slot.heldScopeURL = nil
+        }
         if scopeAccessor.beginAccess(to: url) {
-            heldWorkspaceScopeURL = url
+            slot.heldScopeURL = url
         }
     }
 
-    private func releaseWorkspaceScope() {
-        guard let held = heldWorkspaceScopeURL else { return }
-        scopeAccessor.endAccess(to: held)
-        heldWorkspaceScopeURL = nil
+    /// Publishes each slot's root, skipping an identical list so SwiftUI does not re-diff it.
+    private func publishWorkspaceRoots() {
+        let roots = slots.map(\.root)
+        if roots != workspaceRoots { workspaceRoots = roots }
     }
 
     deinit {
-        workspaceMonitor?.stop()
         iCloudMonitor?.stop()
-        pendingWorkspaceRescan?.cancel()
         pendingICloudRescan?.cancel()
-        releaseWorkspaceScope()
+        for slot in slots {
+            slot.monitor?.stop()
+            slot.pendingRescan?.cancel()
+            if let held = slot.heldScopeURL { scopeAccessor.endAccess(to: held) }
+        }
+        for scope in deferredScopeReleases {
+            scopeAccessor.endAccess(to: scope)
+        }
     }
 
     private func loadICloudSnapshot() {
@@ -1483,13 +1886,6 @@ final class OutlineFileBrowserStore: ObservableObject {
         lastICloudItems = OutlineFileSortOrder.sorted(
             loadSnapshot(defaultsKey: Self.iCloudSnapshotDefaultsKey),
             by: iCloudSortOrder
-        )
-    }
-
-    private func loadWorkspaceSnapshot() {
-        lastWorkspaceItems = OutlineFileSortOrder.sorted(
-            loadSnapshot(defaultsKey: Self.workspaceSnapshotDefaultsKey),
-            by: workspaceSortOrder
         )
     }
 
@@ -1524,63 +1920,27 @@ final class OutlineFileBrowserStore: ObservableObject {
         }
     }
 
-    /// Tears down the workspace FSEvents stream so the next `beginWatchingForExternalChanges`
-    /// creates one on the CURRENT `workspaceURL`.
+    /// Tears down ONE workspace's FSEvents stream (and its pending rescan) so the next
+    /// `startMonitor(for:)` creates one on that workspace's CURRENT url. Other workspaces keep
+    /// theirs.
     ///
-    /// Every write to `workspaceURL` must call this. `DirectoryEventMonitor` binds the stream to a
-    /// path string and does not set `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or
-    /// renamed folder is silently dead — the tab keeps looking correct while it stops refreshing.
-    private func retargetWorkspaceWatcher() {
-        workspaceMonitor?.stop()
-        workspaceMonitor = nil
+    /// Every write to a workspace's url must call this (`setURL(_:for:)` is the only writer).
+    /// `DirectoryEventMonitor` binds the stream to a path string and does not set
+    /// `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently
+    /// dead — the tab keeps looking correct while it stops refreshing.
+    private func retargetWorkspaceWatcher(_ slot: WorkspaceSlot) {
+        slot.monitor?.stop()
+        slot.monitor = nil
         // Drop any debounced rescan queued against the old monitor; the caller re-scans directly,
         // so a late fire would only be redundant work.
-        pendingWorkspaceRescan?.cancel()
-        pendingWorkspaceRescan = nil
+        slot.pendingRescan?.cancel()
+        slot.pendingRescan = nil
     }
 
-    private func setWorkspaceURL(_ url: URL) {
-        // Retarget a live watcher at the newly chosen folder (stop now, restart after the
-        // refresh below re-resolves everything). Keyed off isWatchingForExternalChanges,
-        // not monitor existence — a first-ever workspace choice has no monitor yet but
-        // still needs one if the Files tab is watching.
-        retargetWorkspaceWatcher()
-
-        workspaceURL = url
-        saveBookmark(for: url, defaultsKey: Self.workspaceBookmarkDefaultsKey)
-        // A same-session NSOpenPanel URL carries an implicit grant (beginAccess returns
-        // false and nothing is held), but re-resolving our own saved bookmark yields a
-        // scoped URL whose grant outlives this session. Swap the held scope to the new
-        // workspace either way so the old folder's grant is released.
-        var isStale = false
-        if let bookmarkData = defaults.data(forKey: Self.workspaceBookmarkDefaultsKey),
-           let scopedURL = try? URL(
-               resolvingBookmarkData: bookmarkData,
-               options: [.withSecurityScope],
-               relativeTo: nil,
-               bookmarkDataIsStale: &isStale
-           ) {
-            holdWorkspaceScope(for: scopedURL)
-        } else {
-            releaseWorkspaceScope()
-        }
-        refreshWorkspaceRoot()
-        if isWatchingForExternalChanges {
-            beginWatchingForExternalChanges()
-        }
-    }
-
-    private func saveBookmark(for url: URL, defaultsKey: String) {
-        do {
-            let bookmark = try url.bookmarkData(
-                options: [.withSecurityScope],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-            defaults.set(bookmark, forKey: defaultsKey)
-        } catch {
-            defaults.removeObject(forKey: defaultsKey)
-        }
+    /// The ONLY write to a workspace's url. Always retargets that workspace's watcher.
+    private func setURL(_ url: URL?, for slot: WorkspaceSlot) {
+        retargetWorkspaceWatcher(slot)
+        slot.url = url
     }
 
     /// Runs the recursive `items(in:)` walk and hands the result to `apply`. In production
@@ -1694,6 +2054,7 @@ final class OutlineFileBrowserStore: ObservableObject {
         if newRoot != iCloudRoot {
             iCloudRoot = newRoot
         }
+        refreshUnread()
     }
 
     /// The workspace root's display title: the chosen folder's name, or "Workspace" when unassigned.
@@ -1701,38 +2062,42 @@ final class OutlineFileBrowserStore: ObservableObject {
         url?.lastPathComponent ?? String(localized: "Workspace")
     }
 
-    private func refreshWorkspaceRoot() {
+    private func refreshWorkspaceRoot(_ slot: WorkspaceSlot) {
         // Bumped up front so an in-flight background scan from a prior refresh (or from before
-        // the workspace was reassigned) is discarded by the generation guard in
+        // the workspace was moved or removed) is discarded by the generation guard in
         // applyWorkspaceScan (latest-wins).
-        workspaceScanGeneration &+= 1
-        let generation = workspaceScanGeneration
+        slot.generation &+= 1
+        let generation = slot.generation
+        let rootID = slot.root.id
 
-        guard let workspaceURL else {
-            workspaceRoot = OutlineFileRoot(
-                id: "workspace",
-                title: Self.workspaceTitle(for: nil),
-                systemImage: "folder",
-                state: .unassigned,
-                items: []
+        if slot.url == nil, let resolved = resolveAndHold(slot) {
+            // A bookmark that did not resolve before (a server not mounted then) may now.
+            setURL(resolved, for: slot)
+            startMonitor(for: slot)
+        }
+        guard let workspaceURL = slot.url else {
+            // The bookmark no longer resolves: the folder stays listed, unavailable, with its
+            // cached tree; it is never removed silently.
+            slot.root = OutlineFileRoot(
+                id: rootID,
+                title: slot.folder.name,
+                systemImage: "folder.badge.questionmark",
+                state: .disconnected,
+                items: filteredForDisplay(slot.lastItems)
             )
+            publishWorkspaceRoots()
             return
         }
 
-        if let data = defaults.data(forKey: Self.workspaceBookmarkDefaultsKey),
-           let resolvedURL = resolveBookmark(from: data, defaultsKey: Self.workspaceBookmarkDefaultsKey),
-           resolvedURL != workspaceURL {
-            self.workspaceURL = resolvedURL
+        if let resolvedURL = resolveAndHold(slot), resolvedURL != workspaceURL {
             // The bookmark followed the folder to a new path, so the FSEvents stream — created
             // with the OLD path string and no `kFSEventStreamCreateFlagWatchRoot` — is now dead
-            // and will never fire again. Every `workspaceURL` write must retarget the watcher;
-            // `setWorkspaceURL` did and this path did not, so renaming the workspace in Finder
-            // killed live refresh for the rest of the session while the tree still looked right.
-            retargetWorkspaceWatcher()
-            refreshWorkspaceRoot()
-            if isWatchingForExternalChanges {
-                beginWatchingForExternalChanges()
-            }
+            // and will never fire again. `setURL` retargets THIS workspace's watcher (every url
+            // write must); renaming the workspace in Finder used to kill live refresh for the
+            // rest of the session while the tree still looked right.
+            setURL(resolvedURL, for: slot)
+            refreshWorkspaceRoot(slot)
+            startMonitor(for: slot)
             return
         }
 
@@ -1741,20 +2106,21 @@ final class OutlineFileBrowserStore: ObservableObject {
             fileManager.fileExists(atPath: workspaceURL.path, isDirectory: &isDirectory),
             isDirectory.boolValue
         else {
-            workspaceRoot = OutlineFileRoot(
-                id: "workspace",
+            slot.root = OutlineFileRoot(
+                id: rootID,
                 title: Self.workspaceTitle(for: workspaceURL),
                 systemImage: "folder.badge.questionmark",
                 state: .disconnected,
                 // Cached snapshot may have been saved while the toggle was ON; re-filter it so
                 // hidden items don't leak into a toggle-OFF view while disconnected.
-                items: filteredForDisplay(lastWorkspaceItems)
+                items: filteredForDisplay(slot.lastItems)
             )
+            publishWorkspaceRoots()
             return
         }
 
         // No transient start/stop here: the workspace scope is held for the store's
-        // lifetime (see holdWorkspaceScope), which is what keeps file OPENS working —
+        // lifetime (see holdScope(for:in:)), which is what keeps file OPENS working —
         // a scope that ends when this scan returns leaves NSDocumentController reading
         // the user's files with no grant at all. The held scope is a PROCESS-wide grant, so
         // it also covers the background scan thread.
@@ -1765,39 +2131,40 @@ final class OutlineFileBrowserStore: ObservableObject {
         // while the background scan runs (the scan is off-main now, so it lands a frame + ~35ms
         // later). On a normal rescan the root is already `.available`, so this is skipped and
         // the background scan reconciles in place.
-        if workspaceRoot.state != .available {
+        if slot.root.state != .available {
             let seededRoot = OutlineFileRoot(
-                id: "workspace",
+                id: rootID,
                 title: Self.workspaceTitle(for: url),
                 systemImage: "folder",
                 state: .available,
-                items: filteredForDisplay(lastWorkspaceItems)
+                items: filteredForDisplay(slot.lastItems)
             )
-            if seededRoot != workspaceRoot {
-                workspaceRoot = seededRoot
+            if seededRoot != slot.root {
+                slot.root = seededRoot
+                publishWorkspaceRoots()
             }
         }
 
-        performScan(in: url, showsHidden: showsHiddenFolders, sortOrder: workspaceSortOrder) { [weak self] items in
-            self?.applyWorkspaceScan(items, url: url, generation: generation)
+        performScan(in: url, showsHidden: showsHiddenFolders, sortOrder: workspaceSortOrder) { [weak self, weak slot] items in
+            guard let self, let slot else { return }
+            self.applyWorkspaceScan(items, url: url, generation: generation, to: slot)
         }
     }
 
-    /// Applies a completed workspace scan on the main thread. Internal + generation-guarded so
-    /// it is synchronously unit-testable and so a stale background scan is dropped (e.g. one
-    /// dispatched before the workspace was reassigned or the tab went unassigned/disconnected).
-    /// The `url` guard is belt-and-suspenders alongside the generation guard: never publish a
-    /// scan of a folder that is no longer the current workspace.
-    func applyWorkspaceScan(_ items: [OutlineFileTreeItem], url: URL, generation: UInt64) {
+    /// Applies a completed scan to ONE workspace on the main thread. Generation-guarded so a
+    /// stale background scan is dropped (one dispatched before the workspace moved or was
+    /// removed), and url-guarded (belt-and-suspenders): a scan never lands in a workspace whose
+    /// folder is no longer the one scanned, and never in another workspace.
+    private func applyWorkspaceScan(_ items: [OutlineFileTreeItem], url: URL, generation: UInt64, to slot: WorkspaceSlot) {
         assert(Thread.isMainThread, "applyWorkspaceScan must run on the main thread (@Published mutation)")
-        guard generation == workspaceScanGeneration, workspaceURL == url else { return }
-        if items != lastWorkspaceItems {
-            saveSnapshot(items, defaultsKey: Self.workspaceSnapshotDefaultsKey)
+        guard generation == slot.generation, slot.url == url, slots.contains(where: { $0 === slot }) else { return }
+        if items != slot.lastItems {
+            saveSnapshot(items, defaultsKey: WorkspaceFolderList.snapshotKey(for: slot.id))
         }
-        lastWorkspaceItems = items
+        slot.lastItems = items
 
         let newRoot = OutlineFileRoot(
-            id: "workspace",
+            id: slot.root.id,
             title: Self.workspaceTitle(for: url),
             systemImage: "folder",
             state: .available,
@@ -1805,9 +2172,21 @@ final class OutlineFileBrowserStore: ObservableObject {
         )
         // Same publish guard as the iCloud root: don't re-diff an identical tree on
         // every coalesced FSEvents tick.
-        if newRoot != workspaceRoot {
-            workspaceRoot = newRoot
+        if newRoot != slot.root {
+            slot.root = newRoot
+            publishWorkspaceRoots()
         }
+        refreshUnread()
+    }
+
+    /// Test hooks: the generation of the workspace whose root has `rootID`, and a direct apply.
+    func workspaceScanGeneration(forRootID rootID: String) -> UInt64? {
+        slots.first { $0.root.id == rootID }?.generation
+    }
+
+    func applyWorkspaceScan(_ items: [OutlineFileTreeItem], url: URL, generation: UInt64, rootID: String) {
+        guard let slot = slots.first(where: { $0.root.id == rootID }) else { return }
+        applyWorkspaceScan(items, url: url, generation: generation, to: slot)
     }
 
     /// Internal (not private) so the Settings iCloud probe resolves the SAME folder
@@ -1891,7 +2270,9 @@ private struct OutlineFileBrowserView: View {
                 if iCloudRootIsVisible {
                     rootView(store.iCloudRoot)
                 }
-                rootView(store.workspaceRoot)
+                ForEach(displayedWorkspaceRoots) { root in
+                    rootView(root)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, OutlineSidebarView.filesContentHorizontalPadding)
@@ -1957,7 +2338,17 @@ private struct OutlineFileBrowserView: View {
     /// the empty state. Only the workspace root has a user-chosen (and therefore ambiguous)
     /// location; the iCloud root is a fixed app container, so it has nothing to disambiguate.
     private func rootPath(for root: OutlineFileRoot) -> URL? {
-        root.id == "workspace" ? store.workspaceURL : nil
+        store.workspaceURL(forRootID: root.id)
+    }
+
+    /// Every workspace root, or the unassigned "Workspace" header (Choose → Add Folder…) when
+    /// there is none to show, so the Files tab is never blank.
+    private var displayedWorkspaceRoots: [OutlineFileRoot] {
+        store.workspaceRoots.isEmpty ? [OutlineFileBrowserStore.unassignedWorkspaceRoot] : store.workspaceRoots
+    }
+
+    private var visibleRootCount: Int {
+        (iCloudRootIsVisible ? 1 : 0) + displayedWorkspaceRoots.count
     }
 
     @ViewBuilder
@@ -1965,9 +2356,9 @@ private struct OutlineFileBrowserView: View {
         // Whether root collapsing is allowed only decides if a chevron is drawn; the chevron
         // slot is ALWAYS reserved so root/file/folder icons stay pinned to the shared icon
         // column whether or not a chevron is visible (no left-shift on lock).
-        let usesMinimalWorkspaceChrome = root.id == "workspace" && !iCloudRootIsVisible
+        let usesMinimalWorkspaceChrome = OutlineFileBrowserStore.isWorkspaceRootID(root.id) && visibleRootCount == 1
         // A lone workspace is the Files tab's fixed context, so it stays expanded with no
-        // disclosure affordance. When iCloud is visible, both roots honor the collapse setting.
+        // disclosure affordance. With more than one root, every root honors the collapse setting.
         let lockExpanded = self.lockExpanded || usesMinimalWorkspaceChrome
 
         let isExpanded = OutlineSidebarView.rootCardIsExpanded(
@@ -1984,6 +2375,8 @@ private struct OutlineFileBrowserView: View {
                 usesMinimalWorkspaceChrome: usesMinimalWorkspaceChrome,
                 usesDarkChrome: usesDarkChrome,
                 toggleCollapsed: { toggle(root.id) },
+                location: store.workspaceLocation(forRootID: root.id),
+                isPrimaryWorkspace: root.id == store.workspaceRoot.id,
                 chooseWorkspaceFolder: store.chooseWorkspaceFolder
             )
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2046,7 +2439,8 @@ private struct OutlineFileBrowserView: View {
                                 deleteItem: deleteItem,
                                 revealItem: revealItem,
                                 openFileInNewTab: openFileInNewTab,
-                                openFileInNewWindow: openFileInNewWindow
+                                openFileInNewWindow: openFileInNewWindow,
+                                unread: flatRow.item.isDirectory ? nil : store.unreadState(for: flatRow.item.url)
                             )
                         }
                     }
@@ -2089,7 +2483,8 @@ private struct OutlineFileBrowserView: View {
     private var lockExpanded: Bool {
         !LineformSettingsStore.effectiveAllowRootFolderCollapse(
             choice: settings.allowRootFolderCollapseChoice,
-            iCloudRootVisible: settings.showICloudInSidebar && store.lastKnownICloudAvailable
+            visibleRootCount: (settings.showICloudInSidebar && store.lastKnownICloudAvailable ? 1 : 0)
+                + max(1, store.workspaceRoots.count)
         )
     }
 
@@ -2142,6 +2537,12 @@ private struct OutlineFileRootRow: View {
     // which a nested Button re-derives from the window's drift-prone effectiveAppearance.
     var usesDarkChrome: Bool
     var toggleCollapsed: () -> Void
+    /// Where a workspace lives ("Dropbox"), drawn after its name in the secondary ink.
+    var location: String? = nil
+    /// The first workspace keeps the tray; each Workspace Folder added after it is a plain folder,
+    /// as on the iPhone (owner, 2026-11-28). Neither icon changes when the root opens; only the
+    /// folders inside it open and close.
+    var isPrimaryWorkspace = true
     var chooseWorkspaceFolder: () -> Void
 
     var body: some View {
@@ -2168,7 +2569,7 @@ private struct OutlineFileRootRow: View {
 
             Spacer(minLength: 0)
 
-            if root.id == "workspace", root.state != .unavailable {
+            if OutlineFileBrowserStore.isWorkspaceRootID(root.id), root.state != .unavailable {
                 if root.state == .disconnected {
                     // The only signal that the workspace folder is gone is this glyph's shape, so
                     // it carries a label rather than being decorative — an unlabelled icon is the
@@ -2233,6 +2634,15 @@ private struct OutlineFileRootRow: View {
 
             titleLabel
                 .padding(.leading, 8)
+
+            if let location {
+                // "Notes · Dropbox": tells two same-named workspaces apart.
+                Text(verbatim: " · \(location)")
+                    .font(.system(size: 12))
+                    .foregroundStyle(OutlineSidebarView.secondaryTextColor(usesDarkChrome: usesDarkChrome))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
         }
     }
 
@@ -2245,9 +2655,9 @@ private struct OutlineFileRootRow: View {
                 .frame(width: 18, alignment: .center)
                 .opacity(root.state == .disconnected ? 0.48 : 1)
                 .accessibilityHidden(true)
-        } else if root.id == "workspace", root.state != .unavailable {
+        } else if OutlineFileBrowserStore.isWorkspaceRootID(root.id), root.state != .unavailable {
             // This denotes the selected workspace rather than a folder in its file tree.
-            Image(systemName: "tray.full")
+            Image(systemName: isPrimaryWorkspace ? "tray.full" : "folder")
                 .font(.system(size: 13, weight: .medium))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(OutlineSidebarView.primaryTextColor(usesDarkChrome: usesDarkChrome))
@@ -2360,6 +2770,9 @@ private struct OutlineFileTreeNodeView: View {
     var revealItem: (OutlineFileTreeItem) -> Void = { _ in }
     var openFileInNewTab: (URL) -> Void = { _ in }
     var openFileInNewWindow: (URL) -> Void = { _ in }
+    /// The amber dot: changed since it was last opened here (change marks). Never on the file
+    /// shown, never on a folder.
+    var unread: UnreadState? = nil
     @State private var isHovered = false
 
     private var isCollapsed: Bool {
@@ -2385,12 +2798,22 @@ private struct OutlineFileTreeNodeView: View {
     private var row: some View {
         // Keep the reserved disclosure slot so files and folders share the root's fixed icon
         // column. A folder uses that icon column itself: closed shows a folder until hover reveals
-        // a right chevron; expanded shows a down chevron.
+        // a right chevron; expanded shows the open folder.
         HStack(spacing: 0) {
-            Color.clear
-                .frame(width: OutlineSidebarView.filesChevronSlotWidth)
+            // The dot sits in the file's empty disclosure slot, before its icon and name, so the
+            // shared icon column stays where it is.
+            ZStack {
+                if let dot = shownUnread {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                        .help(dot.editorName.map { String(localized: "Edited by \($0)") }
+                              ?? String(localized: "Changed since you last opened it"))
+                }
+            }
+            .frame(width: OutlineSidebarView.filesChevronSlotWidth)
 
-            Image(systemName: treeItemSystemImage)
+            treeItemImage
                 .font(.system(size: treeItemUsesDisclosureGlyph ? 9 : 11, weight: .semibold))
                 .foregroundStyle(rowForegroundColor)
                 .frame(width: 18)
@@ -2442,7 +2865,8 @@ private struct OutlineFileTreeNodeView: View {
                 .labelStyle(.titleAndIcon)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(OutlineSidebarView.fileRowAccessibilityLabel(name: item.name, isDirectory: item.isDirectory, isHidden: item.isHidden))
+        .accessibilityLabel(OutlineSidebarView.fileRowAccessibilityLabel(name: item.name, isDirectory: item.isDirectory,
+                                                                         isHidden: item.isHidden, unread: shownUnread))
         .accessibilityHint(item.isDirectory
             ? (isCollapsed ? String(localized: "Expands the folder") : String(localized: "Collapses the folder"))
             : String(localized: "Opens the file"))
@@ -2512,18 +2936,37 @@ private struct OutlineFileTreeNodeView: View {
     }
 
     /// One icon column communicates a folder's state: a closed folder keeps the familiar folder
-    /// glyph, hover previews its right-facing disclosure chevron, and an expanded folder becomes
-    /// a downward chevron. Files remain document glyphs, so their alignment is unchanged.
+    /// glyph and hover previews its right-facing disclosure chevron; an expanded folder shows
+    /// Lineform's open folder (`folder.open`, a custom symbol in the asset catalog: Apple has
+    /// none), and hovering it changes only the row's ink. Files remain document glyphs.
+    @ViewBuilder
+    private var treeItemImage: some View {
+        if item.isDirectory, !isCollapsed {
+            Image("folder.open")
+        } else {
+            Image(systemName: treeItemSystemImage)
+        }
+    }
+
     private var treeItemSystemImage: String {
         guard item.isDirectory else { return "doc.text" }
-        if isCollapsed {
-            return isHovered ? "chevron.right" : "folder"
-        }
-        return "chevron.down"
+        return isHovered ? "chevron.right" : "folder"
+    }
+
+    private var shownUnread: UnreadState? {
+        guard !item.isDirectory, !isSelected, let unread, unread.isUnread else { return nil }
+        return unread
+    }
+
+    /// The amber at 3:1 on the row's surface (the sidebar card), resolved for the THREADED
+    /// chrome, never the ambient colour scheme.
+    private var dotColor: Color {
+        let surface = OutlineSidebarView.filesRootCardStartNSColor(usesDarkChrome: usesDarkChrome)
+        return Color(nsColor: ChangeMarkPalette.dot(for: Theme.theme(for: .original), on: surface))
     }
 
     private var treeItemUsesDisclosureGlyph: Bool {
-        item.isDirectory && (!isCollapsed || isHovered)
+        item.isDirectory && isCollapsed && isHovered
     }
 
     /// The row fill: the macOS sidebar selection — the system unemphasized selection grey on the

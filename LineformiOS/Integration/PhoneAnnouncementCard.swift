@@ -49,6 +49,12 @@ struct PhoneAnnouncementSheet: View {
         let inks = StylingSheet.Inks(theme: theme)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                // The optional picture (most announcements have none).
+                if let imageURL = announcement.imageURL {
+                    PhoneAnnouncementPicture(url: imageURL, description: announcement.imageDescription,
+                                             placeholder: Color(uiColor: inks.secondary).opacity(0.12))
+                        .padding(.bottom, 6)
+                }
                 Text(verbatim: announcement.title)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color(uiColor: inks.primary))
@@ -94,5 +100,37 @@ struct PhoneAnnouncementSheet: View {
         .presentationDetents([.height(Self.detentHeight(for: contentHeight))])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(palette.colorScheme)
+    }
+}
+
+/// The announcement's optional picture: fitted to the sheet's width, at most 240 pt tall, with
+/// rounded corners. While it loads, a soft 16:9 placeholder holds its place; if it can't load, it
+/// takes no space and the announcement reads as text alone. The Mac's `AnnouncementPicture` twin.
+struct PhoneAnnouncementPicture: View {
+    let url: URL
+    let description: String?
+    let placeholder: Color
+
+    static let maximumHeight: CGFloat = 240
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: Self.maximumHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(description == nil)
+                    .accessibilityLabel(Text(verbatim: description ?? ""))
+            case .empty:
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(placeholder)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+            default:
+                EmptyView()
+            }
+        }
     }
 }

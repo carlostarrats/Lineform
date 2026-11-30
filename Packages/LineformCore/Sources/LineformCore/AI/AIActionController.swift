@@ -20,6 +20,27 @@ public protocol AIEditorSurface: AnyObject {
     func collapseSelectionForAI(at location: Int)
     /// Spoken status (`.announcementRequested`), never written into the text view's AX value.
     func announceAI(_ message: String)
+    /// The text just accepted from the AI, as ranges in the editor's text after the accept, for
+    /// the lighter AI ink (`AIAuthorshipMarks`). Display state only; the default does nothing.
+    func noteAIAuthored(_ ranges: TextMarks)
+}
+
+public extension AIEditorSurface {
+    func noteAIAuthored(_ ranges: TextMarks) {}
+}
+
+extension AIReviewEdit {
+    /// Where `edits`, applied in order (each in the coordinates the previous one left), put their
+    /// replacement text in the final text.
+    static func insertedRanges(of edits: [AIReviewEdit]) -> TextMarks {
+        var marks = TextMarks()
+        for edit in edits {
+            let length = (edit.replacement as NSString).length
+            marks.applyEdit(in: edit.range, replacementLength: length)
+            marks = marks.union(TextMarks([NSRange(location: edit.range.location, length: length)]))
+        }
+        return marks
+    }
 }
 
 /// One action is one change, so a review has one decision: accept it (by id, or the current change
@@ -694,6 +715,8 @@ public final class AIActionController: ObservableObject {
                 history?.aiAcceptDidApply()
                 session.shiftSelection(by: (editor.string as NSString).length - before)
                 outcome = appliedAll ? .applied : .skipped
+                // Only when every edit landed do the ranges describe the text.
+                if appliedAll { editor.noteAIAuthored(AIReviewEdit.insertedRanges(of: edits)) }
             } else if let fallback = documentFallback {
                 history?.aiAcceptWillApply()
                 fallback.apply(edits)

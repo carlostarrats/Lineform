@@ -258,3 +258,93 @@ empty link/image destination, the fence run-length and trailing-content rules, a
 swallowing the rest of the document, the BOM, and the nine-digit ordered-marker cap. It is a
 hand-copy that cannot import the app's rules, which is exactly why every claim that it "now agrees"
 has to be asserted by a test rather than believed.
+
+## Atkinson Hyperlegible Next and the weight step (next round, Build 1)
+
+The bundled Atkinson face is Atkinson Hyperlegible Next, two variable files (roman and italic,
+wght 200–800), registered by `BundledFontRegistrar`. `AtkinsonNextFace.font(size:bold:italic:)`
+builds every face from its PostScript name plus `kCTFontVariationAttribute`, because a face with a
+varied weight no longer converts through `NSFontManager` / `UIFontDescriptor` traits (spike 1.1).
+`lineformFont(_:adding:)` and `lineformFont(_:resizedTo:)` rebuild Next faces from their traits,
+so bold, italic and resizing keep working. The weight steps down as the size goes up
+(`FontWeightStep`): 400 / 700 up to 24 pt, then linear to 360 / 640 at 48 pt, the font-size
+slider's maximum. OpenDyslexic draws at 0.86 × the nominal size (`FontOption.drawnSizeScale`), so
+its x-height sits closer to the other faces. Captions use `Theme.secondaryInk(alpha:)`, and the
+horizontal rule and table borders use `Theme.hairline(alpha:)`, so Increase Contrast reaches them.
+
+
+## The Read drawing layer (next round, Build 2, 2026-11-27)
+
+Everything here draws in Read on both apps from the one attributed string `MarkdownPreviewRenderer`
+builds. Offsets always come from `markdownSourceLines(in:)` ranges (CRLF and BOM safe). Anything
+drawn behind or over the text is geometry, never a text-storage attribute, and is measured only
+for the overlay window (a page above to a page below the visible one; layout is extended through
+the window when it starts inside the laid-out prefix, and positions are never estimated).
+
+- **Mac pill windowing (2.1).** `previewPills()` measures only the overlay window, cached per
+  render, width and window, the iPhone's shape. `ReadPillWindowingTests` holds the ratio gate and
+  a windowed-equals-whole check. This window bounds the table rules, the Line focus band and the
+  word highlight.
+- **Front matter (2.2, 2.3).** `MarkdownFrontMatter` is the one rule: `---` alone on line 1 (after
+  an optional BOM), LF or CRLF, closed by the first later line starting with `---`; an unclosed
+  block is not front matter. `range(in:)` serves Writing Tools protection and spell check over raw
+  text; `closingLineIndex(in:)` serves the renderer, read aloud, the outline and the AI structure
+  map over source lines. Read shows only `title`, `date` and `author`: a small date · author line in
+  secondary ink above the title, which renders as a heading (shown once when the first heading
+  repeats it). The new `MarkdownBlock.frontMatter` case is classified as protected structure
+  (`MarkdownStructureInventoryTests`). The outline skips the YAML lines and lists the title first
+  unless a heading repeats it. HTML export does not ask for the case, so it stays one-to-one. The
+  Quick Look appex mirrors the rule by hand (`QuickLookFrontMatter`);
+  `MarkdownFrontMatterAgreementTests` asserts they agree.
+- **Checkboxes (2.4).** A task box is an `NSTextAttachment` holding an SF Symbol and carrying
+  `.checkboxSourceRange` (toggle, stale refusal and undo unchanged). Open is `square` in secondary
+  ink; done is `checkmark.square.fill` with the page colour on `readableInk(textColor)`, and the
+  item's words are secondary ink with one strikethrough. The box is 1.05 × the font size, centred
+  on the cap height. Its image description is "Task done" / "Task not done" (the Mac's VoiceOver
+  text). Action names use `MarkdownPreviewRenderer.taskLineText(_:)`, which trims ☐☑, U+FFFC and
+  whitespace. `imagesAsText` (RTF) writes ☐ / ☑ instead, so plain-text and RTF exports keep the
+  glyphs. Copying from Read now yields U+FFFC for the box. The iPhone's hit target is 44 pt around
+  the box, clipped at the start of the item's words; the nearest box wins.
+- **Tables (2.5).** One row model on both apps, replacing the Mac's on-screen `NSTextTable` and
+  the iPhone's percentage stops: one paragraph per row, cells joined by tabs, tab stops at each
+  column's natural width plus a 24 pt gap, `.byClipping`, never wrapping; 6 pt row padding. The
+  parser keeps the delimiter's colon flag (`MarkdownTable.explicitAlignments`). A column whose body
+  cells are all numbers (ASCII digits; "—", "–" and "-" count as empty) is right-aligned with
+  tabular digits, unless a colon says otherwise (`MarkdownTableNumbers`). `.markdownTableLayout`
+  (`MarkdownTableLayout`: natural width, column starts, content widths, rows) rides on the rows.
+  Rules are drawn behind the text for the tables in the overlay window
+  (`ReadTableGeometry`): a 1.5 pt header rule in full ink and 1 pt hairlines
+  (`hairline(alpha: 0.18)`) between rows, none under the last row, spanning the table's natural
+  width. A table wider than the column gets a sideways scroll box (`ReadTableScrollBox`, Mac
+  `NSScrollView`, iPhone `UIScrollView`) over exactly the rows' rect, showing the same rows row for
+  row with its own rules on an opaque page background. The main text keeps the cells for copy,
+  Find and VoiceOver; the box is hidden from accessibility, and vertical wheel or pan gestures pass
+  through to the page. A box's sideways offset is kept across a same-text re-render. Because the
+  box is opaque, the Line focus wash, a selection or the word highlight under it are covered.
+  The main text's copy of a boxed table's rows is drawn clear: both Read views lay out through
+  `ReadLayoutManager` (package), which skips glyph drawing for `hiddenCharacterRanges`, set to the
+  boxed tables' rows each time the boxes are placed. The rows stay laid out and in storage; only
+  their glyphs are not drawn. Without it the clipped rows ran on past the box's trailing edge
+  into the page margin. The iPhone Read view gets the custom stack through
+  `init(frame:textContainer:)` in `make`: swapping a layout manager into a UITextView's container
+  afterwards throws, because the view keeps the one it was made with.
+- **Task box gap.** A task item's text indent is the box's drawn width plus 0.6 × the font size
+  (the mockup's 10 on 16), never less than the bullet column; the box and its tab are the same two
+  characters as before, so `.checkboxSourceRange` and toggling are unchanged.
+- **Front matter title gap.** When the first heading repeats the front matter title, it is
+  hidden together with the blank lines directly above it, and the header's title ends with the
+  heading's attributes, so the gap under the title is the visible-heading gap.
+- **Line focus (2.6).** Read only, never Split or Preview. `LineFocusBand` (package) is the
+  geometry: the band is the first line's height below the top when Read is at the top, always whole
+  line fragments (1, 3 or 5 lines), and everything above and below is washed with the page colour
+  at 0.66 (light) or 0.62 (dark), × 0.72 under Increase Contrast. The wash is two rects in an
+  overlay fixed to the view (Mac: a floating subview of the scroll view; iPhone: a subview kept at
+  the bounds on every scroll). A scroll settles on a line top (Mac: on live-scroll end; iPhone:
+  the drag's target offset); a click or tap on a line moves it into the band; ↑ / ↓ move one
+  line; extra room below the text lets the last line reach the band
+  (`bottomRoom` = viewport − band top − 24). Moves animate 0.18 s and jump under Reduce Motion.
+- **Word highlight (2.7).** See `editor-behavior.md` § Read-aloud word highlight.
+- **Presets (2.8).** Dyslexia stores Line focus at 1; Listening stores Line focus at 1 and the word
+  highlight, so the band follows the voice.
+
+- Clickable links in Read and Preview (2026-11-28, both apps): `MarkdownPreviewRenderer` tags a link's text with `.lineformLinkURL` (a `URL`) for `[text](url)`, a CommonMark autolink `<https://…>` (drawn without its brackets) and a GFM bare `https://…` / `www.…` address (drawn as written, never starting inside a word). A custom key, NOT `.link`: `.link` would make NSTextView/UITextView restyle the run and open it on their own, and would move the render golden's look. Only `http`, `https` and `mailto` are tagged (`openableURL`; `www.` gets `https://`); relative paths, `file:` and script schemes open nothing. The Mac opens on a single click in `MarkdownPreviewTextView.mouseDown` (after checkboxes and pills; a pointing-hand cursor over visible links), the iPhone on the Read view's checkbox tap recognizer, which now also begins on a link (`LineformReadView.linkURL(at:)`); Line focus ignores taps on links. Opening a link hands the address to the system browser on the writer's tap — the app itself still fetches nothing. HTML export is unchanged (one-to-one with the source). Headings render without inline styling, so a URL in a heading is not tappable. Guarded by `ReadLinkTests`.

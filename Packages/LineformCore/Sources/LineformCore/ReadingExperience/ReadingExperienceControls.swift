@@ -12,6 +12,30 @@ public enum ReadingExperienceControls {
         ReadingProfile.columnWidthMinimum...ReadingProfile.columnWidthMaximum
     }
 
+    /// The Page tint row's circles, in order: the theme's own first, then the five light tints,
+    /// then Quiet and Night.
+    public static let pageTints: [PageTint] = PageTint.row
+    /// The Line Focus row's choices.
+    public static let lineFocusOptions: [LineFocus] = LineFocus.allCases
+    /// The Increase Contrast row when its key is absent: off.
+    public static let increaseContrastDefault = LineformSettingKeys.Defaults.increaseContrast
+
+    /// A preset card whose preset was changed from its own defaults draws its outline dashed,
+    /// short dashes with small gaps so it still reads as an outline (owner, 2026-11-29). Points,
+    /// for a `StrokeStyle`; the Mac card and the iPhone card both read it.
+    public static let editedPresetDash: [Double] = [5, 2.5]
+
+    /// VoiceOver's value on a preset card: "Edited" when its preset was changed (the dash is
+    /// its visual twin), else nothing.
+    public static func presetValue(isEdited: Bool) -> String {
+        isEdited ? String(localized: "Edited", bundle: .module) : String()
+    }
+
+    /// The Increase Contrast row's spoken hint while the system setting holds it on.
+    public static var increaseContrastForcedHint: String {
+        String(localized: "On because Increase Contrast is on in Settings", bundle: .module)
+    }
+
     /// The font the picker shows. A profile persisted with a retired or unavailable font shows
     /// the default — the one `FontOption.resolved(for:)` actually renders.
     public static func visibleFontID(for profile: ReadingProfile) -> FontID {

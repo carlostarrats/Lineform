@@ -31,7 +31,8 @@ final class MarkdownPreviewRendererTests: XCTestCase {
     }
 
     func testRendererUsesReadingProfileColors() throws {
-        let profile = ReadingPreset.lowLight.profile
+        var profile = ReadingProfile.original
+        profile.themeID = .night
         let rendered = MarkdownPreviewRenderer().render("Body", profile: profile)
         let color = try XCTUnwrap(rendered.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor)
 
@@ -274,23 +275,53 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         XCTAssertEqual(rendered, "a link")
     }
 
-    func testTaskCheckboxRendersGlyphWithSourceRangeAttribute() throws {
-        let rendered = MarkdownPreviewRenderer().render("- [ ] task", profile: .original)
-        XCTAssertTrue(rendered.string.contains("☐"))
-        XCTAssertTrue(rendered.string.contains("task"))
-        XCTAssertFalse(rendered.string.contains("[ ]")) // marker replaced by the glyph
-        let glyphIndex = (rendered.string as NSString).range(of: "☐").location
-        let value = rendered.attribute(.checkboxSourceRange, at: glyphIndex, effectiveRange: nil) as? NSValue
-        XCTAssertEqual(value?.rangeValue, NSRange(location: 2, length: 3))
+    func testTaskCheckboxRendersSymbolWithSourceRangeAttribute() throws {
+        for (text, offset) in [("- [ ] task", 0), ("\u{FEFF}- [ ] task", 1), ("a\r\n\r\n- [ ] task", 5)] {
+            let rendered = MarkdownPreviewRenderer().render(text, profile: .original)
+            XCTAssertTrue(rendered.string.contains("task"))
+            XCTAssertFalse(rendered.string.contains("[ ]")) // marker replaced by the box
+            let boxIndex = (rendered.string as NSString).range(of: "\u{FFFC}").location
+            XCTAssertNotEqual(boxIndex, NSNotFound, "the box is an attachment")
+            XCTAssertNotNil(rendered.attribute(.attachment, at: boxIndex, effectiveRange: nil) as? NSTextAttachment)
+            let value = rendered.attribute(.checkboxSourceRange, at: boxIndex, effectiveRange: nil) as? NSValue
+            XCTAssertEqual(value?.rangeValue, NSRange(location: 2 + offset, length: 3), text.debugDescription)
+            XCTAssertEqual((text as NSString).substring(with: try XCTUnwrap(value).rangeValue), "[ ]")
+        }
     }
 
-    func testCheckedTaskRendersFilledGlyph() {
-        let rendered = MarkdownPreviewRenderer().render("- [x] done", profile: .original).string
-        XCTAssertTrue(rendered.contains("☑"))
-        XCTAssertFalse(rendered.contains("[x]"))
+    func testCheckedTaskIsStruckAndPlainTextKeepsTheGlyphs() throws {
+        let rendered = MarkdownPreviewRenderer().render("- [x] done [link](https://a.b) `code`\n- [ ] open", profile: .original)
+        XCTAssertFalse(rendered.string.contains("[x]"))
+        let ns = rendered.string as NSString
+        for word in ["done", "link", "code"] {
+            let at = ns.range(of: word).location
+            XCTAssertNotNil(rendered.attribute(.strikethroughStyle, at: at, effectiveRange: nil), word)
+        }
+        XCTAssertNil(rendered.attribute(.strikethroughStyle, at: ns.range(of: "open").location, effectiveRange: nil))
+        // Plain-text exports (RTF) keep the characters.
+        let plain = MarkdownPreviewRenderer().render(
+            "- [x] done\n- [ ] open", profile: .original, columnWidth: 600,
+            mermaidProvider: DisabledMermaidImageProvider(), mathProvider: DisabledMathImageProvider(),
+            diagramLog: NullDiagramFailureLog(), appVersion: "0", imagesAsText: true
+        ).string
+        XCTAssertTrue(plain.contains("☑") && plain.contains("☐"), plain)
+        XCTAssertEqual(MarkdownPreviewRenderer.taskLineText("\u{FFFC}\tdone\n"), "done")
     }
 
-    func testTableRendersAsNativeTextTableWithCellText() throws {
+    /// The Mac Read view's task actions keep "Toggle task: …" without the attachment character,
+    /// and the box image names its state.
+    func testMacTaskActionsSkipTheSymbol() throws {
+        let textView = MarkdownPreviewTextView()
+        textView.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        textView.apply(text: "- [x] post the letter\n- [ ] pay", profile: .original)
+        let names = (textView.accessibilityCustomActions() ?? []).map(\.name)
+        XCTAssertEqual(names.filter { $0.contains("post the letter") }.count, 1, "\(names)")
+        XCTAssertFalse(names.contains { $0.contains("\u{FFFC}") }, "\(names)")
+        let image = try XCTUnwrap((textView.textStorage?.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?.image)
+        XCTAssertFalse(image.accessibilityDescription?.isEmpty ?? true, "the box says its state")
+    }
+
+    func testTableRendersAsTabStopRowsWithCellText() throws {
         let rendered = MarkdownPreviewRenderer().render("| a | b |\n|---|---|\n| 1 | 2 |", profile: .original)
         // Cell text is present and live; the pipes / delimiter dashes are gone.
         for cell in ["a", "b", "1", "2"] {
@@ -298,9 +329,14 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         }
         XCTAssertFalse(rendered.string.contains("|"))
         XCTAssertFalse(rendered.string.contains("---"))
-        // The content is laid out via a native NSTextTable (paragraph carries a text block).
+        // On screen: one tab-stop row per line that never wraps (no NSTextTable), carrying the
+        // table's measured layout.
         let style = try XCTUnwrap(rendered.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)
-        XCTAssertTrue(style.textBlocks.contains { $0 is NSTextTableBlock })
+        XCTAssertTrue(style.textBlocks.isEmpty)
+        XCTAssertEqual(style.lineBreakMode, .byClipping)
+        XCTAssertNotNil(rendered.attribute(.markdownTableLayout, at: 0, effectiveRange: nil) as? MarkdownTableLayout)
+        // Both columns are numbers (right-aligned), so the first needs a leading tab.
+        XCTAssertTrue(rendered.string.hasPrefix("\ta\tb\n\t1\t2"), rendered.string.debugDescription)
     }
 
     func testTableTextIsRelativelySmallerThanReadingFont() throws {
@@ -319,7 +355,7 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         let rendered = MarkdownPreviewRenderer().render("| a | b |\n|:--|:--:|\n| 1 | 2 |", profile: .original)
         let bIndex = (rendered.string as NSString).range(of: "b").location
         let style = try XCTUnwrap(rendered.attribute(.paragraphStyle, at: bIndex, effectiveRange: nil) as? NSParagraphStyle)
-        XCTAssertEqual(style.alignment, .center)
+        XCTAssertEqual(style.tabStops.map(\.alignment), [.center])
     }
 
     func testBulletedListRendersBulletWithHangingIndent() throws {

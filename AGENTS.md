@@ -537,7 +537,7 @@ Lineform is local-first. Do not add behavior that uploads document contents, req
 
 Keep attribution accurate when changing fonts, bundled resources, README copy, app metadata, or release docs:
 
-- Atkinson Hyperlegible is bundled under the SIL Open Font License 1.1 and is credited to Braille Institute of America, Inc.
+- Atkinson Hyperlegible Next is bundled under the SIL Open Font License 1.1 and is credited to Braille Institute of America, Inc. (copyright line: The Atkinson Hyperlegible Next Project Authors).
 - OpenDyslexic is bundled under the SIL Open Font License 1.1 and is credited to Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
 - The bundled font license files must remain in `Lineform/Resources/Fonts`.
 - `Lineform/Resources/FontLicenseReview.md` should stay in sync with the bundled font set.
@@ -558,6 +558,6 @@ Update docs when behavior, workflows, or quality gates change:
 For any PR, marketing, positioning, audience, or public-copy question ("how do I describe Lineform," "who is it for," "what's the one-liner," "is this claim safe to publish"), consult `POSITIONING_AND_MARKETING.md` at the repo root. It holds the verified positioning, target audience, plain-language feature list, differentiation vs. competitors, honesty constraints, launch-surface copy (Show HN / X / App Store / website), and a fact sheet (version, platform, license, privacy).
 
 - It is a **local, untracked** working doc (in `.gitignore`) — it does not get committed or auto-updated by release tooling, so treat its facts as a dated snapshot. Its verification stamp names the app version it was checked against; if a question turns on a specific capability and the build has moved on, re-verify against the current code before making any public claim. Never publish a capability the shipped build can't demonstrate.
-- Load-bearing rules from that doc: say "free" and "source-available" (never "open source" — PolyForm Shield 1.0.0); "No AI built in. Connect your own if you want it." (never "No AI inside" — bring-your-own AI shipped); only Atkinson Hyperlegible + OpenDyslexic are bundled fonts; and distribution is Mac App Store-only.
+- Load-bearing rules from that doc: say "free" and "source-available" (never "open source" — PolyForm Shield 1.0.0); "No AI built in. Connect your own if you want it." (never "No AI inside" — bring-your-own AI shipped); only Atkinson Hyperlegible Next + OpenDyslexic are bundled fonts; and distribution is Mac App Store-only.
 
 Keep this file current when major features, architecture, or verification gates change.

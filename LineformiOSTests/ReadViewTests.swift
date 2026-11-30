@@ -128,6 +128,33 @@ final class ReadViewTests: XCTestCase {
         XCTAssertEqual(document.text, "Tasks\r\n- [ ] one\r\n- [x] two\r\nend\r\n")
     }
 
+    /// The box is an SF Symbol attachment carrying the range, on a BOM'd file too, and its
+    /// touch target is at least 44 pt without reaching the item's words.
+    func testCheckboxIsAnAttachmentWithAFullSizeTarget() async throws {
+        let text = "\u{FEFF}- [ ] one\n- [x] two\n"
+        let document = await preparedDocument(text: text)
+        let view = readView(for: document)
+        let ranges = checkboxRanges(in: view)
+        XCTAssertEqual(ranges.map { (text as NSString).substring(with: $0) }, ["[ ]", "[x]"], "ranges count the BOM")
+        var markerLocation: Int?
+        view.textStorage.enumerateAttribute(.checkboxSourceRange, in: NSRange(location: 0, length: view.textStorage.length)) { value, range, stop in
+            if value != nil { markerLocation = range.location; stop.pointee = true }
+        }
+        let location = try XCTUnwrap(markerLocation)
+        XCTAssertNotNil(view.textStorage.attribute(.attachment, at: location, effectiveRange: nil) as? NSTextAttachment)
+        XCTAssertFalse(view.readAccessibilityActions().contains { $0.name.contains("\u{FFFC}") })
+
+        let box = try XCTUnwrap(view.checkboxGlyphRect(forSourceRange: ranges[0]))
+        XCTAssertLessThan(box.height, 44)
+        // Just outside the drawn box, still inside 44 pt: toggles.
+        XCTAssertEqual(view.checkboxSourceRange(at: CGPoint(x: box.midX, y: box.midY - 18)), ranges[0])
+        XCTAssertEqual(view.checkboxSourceRange(at: CGPoint(x: box.minX - 4, y: box.midY)), ranges[0])
+        // On the item's words: nothing.
+        XCTAssertNil(view.checkboxSourceRange(at: CGPoint(x: box.maxX + 30, y: box.midY)))
+        XCTAssertTrue(view.activateCheckbox(at: CGPoint(x: box.minX - 4, y: box.midY)))
+        XCTAssertEqual(document.text, "\u{FEFF}- [x] one\n- [x] two\n")
+    }
+
     // MARK: - Copy
 
     func testCopyPillCopiesSourceAndDoesNotEdit() async throws {
@@ -311,7 +338,7 @@ final class ReadViewTests: XCTestCase {
         let profile = ReadingProfile.original
 
         func expectedWidth(_ width: CGFloat) -> CGFloat {
-            min(natural.width, EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: width, profile: profile))
+            min(natural.width, EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: width, profile: profile.onPhone))
         }
         XCTAssertEqual(attachment.bounds.width, expectedWidth(393), accuracy: 0.5)
 
@@ -373,139 +400,165 @@ final class ReadViewTests: XCTestCase {
 
     // MARK: - Tables
 
-    func testTabStopLocationsMatchColumnPercentages() async throws {
+    func testTableRowsSitAtNaturalWidthsAndNeverWrap() async throws {
         let text = """
         | Name | Qty | Notes |
-        |---|:-:|--:|
-        | apple | 1 | crisp and sweet |
-        """
-        let document = await preparedDocument(text: text)
-        let view = readView(for: document)
-        let rows: [(cells: [String], isHeader: Bool)] = [(["Name", "Qty", "Notes"], true), (["apple", "1", "crisp and sweet"], false)]
-        let percentages = MarkdownPreviewRenderer.fitColumnPercentages(rows: rows, columns: 3)
-        let width = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: view.bounds.width, profile: .original)
-        let columnWidths = percentages.map { $0 / 100 * width }
-        let expected: [(NSTextAlignment, CGFloat)] = [
-            (.left, 0),
-            (.center, columnWidths[0] + columnWidths[1] / 2),
-            (.right, columnWidths[0] + columnWidths[1] + columnWidths[2])
-        ]
-
-        var rowCount = 0
-        view.textStorage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: view.textStorage.length)) { value, range, _ in
-            guard value != nil else { return }
-            rowCount += 1
-            let style = view.textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
-            let stops = style?.tabStops ?? []
-            XCTAssertEqual(stops.count, 3)
-            for (stop, (alignment, location)) in zip(stops, expected) {
-                XCTAssertEqual(stop.alignment, alignment)
-                XCTAssertEqual(stop.location, location, accuracy: 0.5)
-            }
-            // A left first column needs no leading tab; the cells are tab-separated.
-            let row = (view.textStorage.string as NSString).substring(with: range)
-            XCTAssertFalse(row.hasPrefix("\t"))
-            XCTAssertEqual(row.components(separatedBy: "\t").count, 3)
-        }
-        XCTAssertEqual(rowCount, 2)
-
-        // The hairline grid: a line above the header and under each row, and two inner column edges.
-        let grid = try XCTUnwrap(view.state.tableGridView)
-        var moves = 0
-        view.tableGridPath().cgPath.applyWithBlock { element in
-            if element.pointee.type == .moveToPoint { moves += 1 }
-        }
-        XCTAssertEqual(moves, 3 + 2)
-        let theme = Theme.theme(for: .original)
-        let ink = theme.readableInk(theme.textColor.withAlphaComponent(0.15), minimumRatio: 1.5)
-        XCTAssertEqual(grid.shapeLayer.strokeColor.map { UIColor(cgColor: $0) }, ink)
-        XCTAssertTrue(grid === view.subviews.first, "the grid sits behind the text")
-    }
-
-    func testTableGridEdgesFollowColumnFractions() async throws {
-        // A long right-aligned cell (one that still fits its column) after a centred column: an
-        // edge halfway between the two stops would cut through it.
-        let text = """
-        | Item | Qty | Description |
-        |---|:-:|--:|
+        |---|:-:|---|
         | apple | 1 | crisp and sweet |
         | pear | 12 | soft |
         """
         let document = await preparedDocument(text: text)
         let view = readView(for: document)
-        let rows: [(cells: [String], isHeader: Bool)] = [
-            (["Item", "Qty", "Description"], true),
-            (["apple", "1", "crisp and sweet"], false),
-            (["pear", "12", "soft"], false)
-        ]
-        let fractions = MarkdownPreviewRenderer.fitColumnPercentages(rows: rows, columns: 3).map { $0 / 100 }
-        let fitWidth = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: view.bounds.width, profile: .original)
-        let originX = view.textContainerInset.left
-        let expectedEdges = [fractions[0] * fitWidth, (fractions[0] + fractions[1]) * fitWidth]
-        XCTAssertEqual(LineformReadView.columnEdges(fractions: fractions, fitWidth: fitWidth).count, 2)
-        for (edge, expected) in zip(LineformReadView.columnEdges(fractions: fractions, fitWidth: fitWidth), expectedEdges) {
-            XCTAssertEqual(edge, expected, accuracy: 0.01)
+        var rows: [NSRange] = []
+        view.textStorage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: view.textStorage.length)) { value, range, _ in
+            if value != nil { rows.append(range) }
         }
+        XCTAssertEqual(rows.count, 3)
+        let layout = try XCTUnwrap(view.textStorage.attribute(.markdownTableLayout, at: rows[0].location, effectiveRange: nil) as? MarkdownTableLayout)
+        XCTAssertLessThan(layout.naturalWidth, view.textContainer.size.width, "set-up: the table fits")
+        for row in rows {
+            let glyphs = view.layoutManager.glyphRange(forCharacterRange: row, actualCharacterRange: nil)
+            var fragments = 0
+            view.layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, _, _ in fragments += 1 }
+            XCTAssertEqual(fragments, 1, "a row wrapped")
+            let style = try XCTUnwrap(view.textStorage.attribute(.paragraphStyle, at: row.location, effectiveRange: nil) as? NSParagraphStyle)
+            // The colon-centred column keeps its colon alignment; "Notes" is left.
+            XCTAssertEqual(style.tabStops.map(\.alignment), [.center, .left])
+            XCTAssertEqual(style.tabStops[1].location, layout.columnStarts[2], accuracy: 0.01)
+        }
+        // Rules: a heavier one under the header, a hairline between the two body rows, none under
+        // the last, no column lines; all across the table's own width.
+        let grid = try XCTUnwrap(view.state.tableGridView)
+        XCTAssertTrue(grid === view.subviews.first, "the rules sit behind the text")
+        var headerSegments = 0
+        grid.headerLayer.path?.applyWithBlock { if $0.pointee.type == .moveToPoint { headerSegments += 1 } }
+        var rowSegments = 0
+        grid.shapeLayer.path?.applyWithBlock { if $0.pointee.type == .moveToPoint { rowSegments += 1 } }
+        XCTAssertEqual(headerSegments, 1)
+        XCTAssertEqual(rowSegments, 1)
+        XCTAssertEqual(grid.headerLayer.path?.boundingBox.width ?? 0, layout.naturalWidth, accuracy: 0.5)
+        XCTAssertTrue(view.tableBoxes.isEmpty, "a table that fits has no box")
+        XCTAssertEqual((view.layoutManager as? ReadLayoutManager)?.hiddenCharacterRanges, [], "and is drawn in place")
+    }
 
-        // The path: horizontal row lines end at the fit width; vertical lines at the edges.
-        var segments: [(CGPoint, CGPoint)] = []
-        var start = CGPoint.zero
-        view.tableGridPath().cgPath.applyWithBlock { element in
-            switch element.pointee.type {
-            case .moveToPoint: start = element.pointee.points[0]
-            case .addLineToPoint: segments.append((start, element.pointee.points[0]))
-            default: break
-            }
+    /// A table wider than the column: the rows stay in the main text and a sideways box over
+    /// their rect shows the same rows, row for row, hidden from VoiceOver.
+    func testAWideTableGetsABoxThatLinesUpRowForRow() async throws {
+        let headers = (1...8).map { "Heading \($0)" }
+        let text = "Intro\n\n| " + headers.joined(separator: " | ") + " |\n|" + String(repeating: "---|", count: headers.count)
+            + "\n| " + headers.map { "a value for \($0)" }.joined(separator: " | ") + " |\n\nAfter\n"
+        let document = await preparedDocument(text: text)
+        let view = readView(for: document)
+        view.layoutOverlays()
+        let box = try XCTUnwrap(view.tableBoxes.first)
+        XCTAssertTrue(box.accessibilityElementsHidden)
+        XCTAssertTrue(box.isScrollEnabled)
+        XCTAssertGreaterThan(box.contentSize.width, box.bounds.width, "the box scrolls sideways")
+        XCTAssertEqual(box.contentSize.height, box.bounds.height, "never vertically")
+        var rows: [NSRange] = []
+        view.textStorage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: view.textStorage.length)) { value, range, _ in
+            if value != nil { rows.append(range) }
         }
-        let horizontal = segments.filter { abs($0.0.y - $0.1.y) < 0.01 }
-        let vertical = segments.filter { abs($0.0.x - $0.1.x) < 0.01 }
-        XCTAssertEqual(horizontal.count, 4, "above the header and under each of three rows")
-        for line in horizontal {
-            XCTAssertEqual(line.0.x, originX, accuracy: 0.01)
-            XCTAssertEqual(line.1.x, originX + fitWidth, accuracy: 0.5, "the row lines end at the fit width")
+        let main = (view.textStorage.string as NSString).substring(with: NSUnionRange(rows[0], rows[rows.count - 1]))
+        XCTAssertEqual(box.tableView.text + "\n", main, "the box shows the main text's rows")
+        let boxString = box.tableView.text as NSString
+        var boxRowStart = 0
+        for row in rows {
+            let mainGlyph = view.layoutManager.glyphIndexForCharacter(at: row.location)
+            let mainTop = view.layoutManager.lineFragmentUsedRect(forGlyphAt: mainGlyph, effectiveRange: nil).minY + view.textContainerInset.top
+            let boxGlyph = box.tableView.layoutManager.glyphIndexForCharacter(at: boxRowStart)
+            let boxTop = box.tableView.layoutManager.lineFragmentUsedRect(forGlyphAt: boxGlyph, effectiveRange: nil).minY
+                + box.tableView.textContainerInset.top + box.frame.minY
+            XCTAssertEqual(mainTop, boxTop, accuracy: 0.5, "row at \(row.location) is not lined up")
+            boxRowStart = NSMaxRange(boxString.paragraphRange(for: NSRange(location: boxRowStart, length: 0)))
         }
-        XCTAssertEqual(vertical.map { $0.0.x - originX }.sorted().count, 2)
-        for (line, expected) in zip(vertical.sorted { $0.0.x < $1.0.x }, expectedEdges) {
-            XCTAssertEqual(line.0.x - originX, expected, accuracy: 0.5)
-        }
+        // Only the box shows the rows: the main text keeps them (same characters, for VoiceOver,
+        // selection and Copy) but draws them clear, so nothing runs on past the box.
+        let layoutManager = try XCTUnwrap(view.layoutManager as? ReadLayoutManager)
+        let hidden = try XCTUnwrap(layoutManager.hiddenCharacterRanges.first)
+        XCTAssertEqual(layoutManager.hiddenCharacterRanges.count, 1)
+        XCTAssertEqual(hidden.location, rows[0].location)
+        XCTAssertGreaterThanOrEqual(NSMaxRange(hidden), NSMaxRange(rows[rows.count - 1]))
+        XCTAssertFalse((view.textStorage.string as NSString).substring(with: hidden).contains("Intro"))
+        XCTAssertFalse((view.textStorage.string as NSString).substring(with: hidden).contains("After"))
+    }
 
-        // No edge falls inside any cell's glyphs.
-        let storage = view.textStorage
-        let string = storage.string as NSString
-        var cellRects: [(String, CGRect)] = []
-        storage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard value != nil else { return }
-            var location = range.location
-            let end = NSMaxRange(range)
-            while location < end {
-                var cellEnd = location
-                while cellEnd < end, string.character(at: cellEnd) != 9, string.character(at: cellEnd) != 10 { cellEnd += 1 }
-                if cellEnd > location {
-                    let cell = NSRange(location: location, length: cellEnd - location)
-                    let glyphs = view.layoutManager.glyphRange(forCharacterRange: cell, actualCharacterRange: nil)
-                    view.layoutManager.enumerateEnclosingRects(
-                        forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                        in: view.textContainer
-                    ) { rect, _ in
-                        cellRects.append((string.substring(with: cell), rect.offsetBy(dx: originX, dy: 0)))
-                    }
-                }
-                location = cellEnd + 1
-            }
-        }
-        XCTAssertEqual(cellRects.count, 9, "every cell on one line (a wrapped cell crosses any grid)")
-        // The old midpoint rule would have cut the long right-aligned cell.
-        let stops = (storage.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.tabStops ?? []
-        XCTAssertEqual(stops.count, 3)
-        let midpoint = originX + (stops[1].location + stops[2].location) / 2
-        let longCell = try XCTUnwrap(cellRects.first { $0.0 == "crisp and sweet" }).1
-        XCTAssertTrue(midpoint > longCell.minX && midpoint < longCell.maxX, "set-up: the case the fix is for")
-        for line in vertical {
-            for (cell, rect) in cellRects {
-                XCTAssertFalse(line.0.x > rect.minX + 0.5 && line.0.x < rect.maxX - 0.5,
-                               "an edge at \(line.0.x) cuts through \"\(cell)\" (\(rect.minX)…\(rect.maxX))")
-            }
-        }
+    /// Line focus draws only in Read: a wash above and below one whole line, a tap on a line
+    /// moves it into the band, and Preview's lower pane draws nothing.
+    func testLineFocusWashesAllButWholeLinesInReadOnly() async throws {
+        let text = (0..<60).map { "Line \($0) of the document." }.joined(separator: "\n\n")
+        let view = LineformReadView.make()
+        host(view)
+        var profile = ReadingProfile.original
+        profile.lineFocus = .one
+        view.apply(text: text, profile: profile, documentDirectory: nil)
+        view.layoutIfNeeded()
+        view.updateLineFocus()
+        XCTAssertNil(view.state.lineFocusOverlay, "Preview's pane draws no band")
+
+        view.isReadMode = true
+        view.layoutOverlays()
+        let overlay = try XCTUnwrap(view.state.lineFocusOverlay)
+        XCTAssertFalse(overlay.isHidden)
+        XCTAssertEqual(overlay.washRects.count, 2)
+        let first = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: 0, layoutManager: view.layoutManager))
+        XCTAssertEqual(overlay.washRects[1].minY - overlay.washRects[0].maxY, first.height, accuracy: 0.5, "one whole line")
+        XCTAssertGreaterThan(view.textContainerInset.bottom, LineformReadView.verticalInset, "room for the last line")
+
+        // A tap on a lower line puts that line in the band.
+        let target = (text as NSString).range(of: "Line 6 ").location
+        let line = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: target, layoutManager: view.layoutManager))
+        let point = CGPoint(x: view.textContainerInset.left + 20, y: line.midY + view.textContainerInset.top)
+        XCTAssertTrue(view.lineFocusTapApplies(at: point))
+        view.moveTappedLineIntoFocus(at: point)
+        try await Task.sleep(for: .milliseconds(600)) // it slides unless Reduce Motion
+        let bandTop = view.contentOffset.y + view.adjustedContentInset.top + view.lineFocusBandOffset
+        XCTAssertEqual(bandTop, line.minY + view.textContainerInset.top, accuracy: 0.5)
+    }
+
+    func testTheSpokenWordIsHighlightedInReadOnlyAndADragStopsFollowing() throws {
+        let text = "The cat sat.\n\nThe cat ran."
+        let view = LineformReadView.make()
+        host(view)
+        var profile = ReadingProfile.original
+        profile.wordHighlightEnabled = true
+        view.apply(text: text, profile: profile, documentDirectory: nil)
+        view.layoutIfNeeded()
+        let fake = PhoneFakeSpeechSynthesizer()
+        let controller = SpeechController(synthesizer: fake)
+        view.connectSpeech(controller)
+        let map = SpeechTextExtractor.mapped(from: text)
+        controller.startSpeaking(map, documentText: text)
+
+        let spoken = map.text as NSString
+        let secondCat = spoken.range(of: "cat", options: [], range: NSRange(location: 6, length: spoken.length - 6))
+        fake.speakWord(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWordRange, "Preview's pane draws no highlight")
+
+        view.isReadMode = true
+        fake.speakWord(spoken.range(of: "cat"))
+        view.updateSpokenWord()
+        fake.speakWord(secondCat)
+        view.updateSpokenWord()
+        let shown = try XCTUnwrap(view.spokenWordRange)
+        let rendered = view.textStorage.string as NSString
+        XCTAssertEqual(rendered.substring(with: shown), "cat")
+        XCTAssertGreaterThan(shown.location, rendered.range(of: "ran").location - 6, "the second cat, in order")
+        XCTAssertFalse(view.textStorage.string.isEmpty)
+        XCTAssertNil(view.textStorage.attribute(.backgroundColor, at: shown.location, effectiveRange: nil), "never a text attribute")
+
+        // A drag the reader starts stops following; the Read Aloud pill resumes it.
+        XCTAssertTrue(controller.isFollowing)
+        view.scrollViewWillBeginDragging(view)
+        XCTAssertFalse(controller.isFollowing)
+        controller.resumeFollowing()
+        XCTAssertTrue(controller.isFollowing)
+
+        view.apply(text: text + " Edited.", profile: profile, documentDirectory: nil)
+        fake.speakWord(secondCat)
+        view.updateSpokenWord()
+        XCTAssertNil(view.spokenWordRange, "stale text stops highlighting")
     }
 
     func testHorizontalRuleLaysOutInReadView() async throws {
@@ -553,7 +606,15 @@ final class ReadViewTests: XCTestCase {
             XCTAssertGreaterThan(layoutManager.numberOfGlyphs, 0, "width \(width)")
             XCTAssertTrue(used.height.isFinite && used.height > 0, "width \(width) lays out")
             XCTAssertEqual(layoutManager.firstUnlaidCharacterIndex(), storage.length, "width \(width) lays out every character")
+            // Every row is one line (clipped, never wrapped), so a scroll box lines up with it.
+            storage.enumerateAttribute(.markdownTableRow, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard value != nil else { return }
+                var fragments = 0
+                layoutManager.enumerateLineFragments(forGlyphRange: layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)) { _, _, _, _, _ in fragments += 1 }
+                XCTAssertEqual(fragments, 1, "width \(width): a row wrapped")
+            }
         }
+        XCTAssertTrue(rendered.string.contains(longCell.trimmingCharacters(in: .whitespaces)), "the long cell's words are all in the text")
     }
 
     // MARK: - Position
@@ -596,6 +657,8 @@ final class ReadViewTests: XCTestCase {
         XCTAssertNil(view.onVisibleTopSourceLocationChanged)
 
         let made = LineformReadView.make()
+        XCTAssertNil(made.textLayoutManager, "made: TextKit 1 too")
+        XCTAssertTrue(made.layoutManager is ReadLayoutManager)
         XCTAssertFalse(made.isEditable)
         XCTAssertTrue(made.isSelectable)
         XCTAssertEqual(made.textContainerInset.top, LineformTextView.pageTopInset, "the editor's top, so the text never moves between modes")

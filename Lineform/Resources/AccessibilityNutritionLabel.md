@@ -11,6 +11,7 @@ Lineform includes accessibility as core product behavior.
 - Native read and outline views.
 - Reduced-motion handling for custom editor transitions.
 - Search match summaries for assistive technologies.
+- VoiceOver rotors in Write and Read: move by heading, link and list, and by "Changed text" while text changed outside Lineform is marked. Landing on an item scrolls it into view and leaves the cursor where it is.
 
 ## Remaining Manual Checks
 

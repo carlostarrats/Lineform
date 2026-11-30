@@ -169,17 +169,17 @@ final class AutosaveTests: XCTestCase {
 
     func testSceneStorageReopensDocument() async throws {
         let first = await preparedDocument()
-        first.edit("Restored after a system termination")
+        first.edit("Restored after termination")
         await first.flush()
         let stored = first.storedPath
-        XCTAssertEqual(stored, "Restored after a system termination.md", "a file in the save folder is stored relative to it")
+        XCTAssertEqual(stored, "Restored after termination.md", "a file in the save folder is stored relative to it")
 
         let document = makeDocument()
         await document.prepare(restoringStoredPath: stored)
         let textView = try host(DocumentScreen(document: document, profileStore: Self.profileStore()))
 
         XCTAssertEqual(document.url, folder.appendingPathComponent(stored))
-        XCTAssertEqual(textView.text, "Restored after a system termination")
+        XCTAssertEqual(textView.text, "Restored after termination")
     }
 
     func testMissingStoredFileFallsBackToBlank() async throws {

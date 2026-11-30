@@ -14,7 +14,7 @@ import UIKit
 /// - **IME-safe.** Every pass, the typing-delay one included, is skipped while an input method is
 ///   composing (`markedTextRange != nil`), so the composing range is never restyled. A skipped
 ///   full pass is remembered and the first pass after composition ends catches up.
-final class LineformTextView: UITextView {
+final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// Characters tokenized on each side of the visible range (the Mac's `highlightMargin`).
     static let highlightMargin = 3000
     /// The pause after the last edit before the visible window is re-tokenized (the Mac's 0.25 s).
@@ -56,6 +56,8 @@ final class LineformTextView: UITextView {
         var scrollOffsetBeforeTypewriterMode: CGPoint?
         var isKeyboardAnimating = false
         var spellCheck: SpellCheckPass?
+        /// The Headings, Links and Lists rotors' items (`TextNavigationRotors`), made when VoiceOver asks.
+        let navigationItems = NavigationItemsCache()
         /// Settings › Check spelling while typing. Off, no pass is scheduled or run.
         var checksSpellingWhileTyping = true
         var spellingUnderlines: CAShapeLayer?
@@ -64,6 +66,7 @@ final class LineformTextView: UITextView {
         var needsFullHighlight = false
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
+        let pageInsets = PageInsets()
         weak var imageInsertionHost: (any ImageInsertionHost)?
         var imagePasteTask: Task<Void, Never>?
         var imageDropInteraction: UIDropInteraction?
@@ -111,9 +114,29 @@ final class LineformTextView: UITextView {
         var writerInteractionHandler: (() -> Void)?
         // The highlighter selection (LineformiOSTextView+Highlighter.swift).
         var highlighterSelectionView: HighlighterSelectionView?
+        /// UIKit's highlight stand-in: its live selection rects (`liveSelectionRange`).
+        /// See `setShowsSelectionWithoutFocus`.
+        var showsSelectionWithoutFocus = false
+        weak var hiddenSelectionHighlightView: HiddenSelectionHighlightView?
+        /// Read Aloud's spoken word in Write (`LineformiOSTextView+SpokenWord.swift`).
+        var spokenWordStore: ReadSpokenWordState?
+        /// The quote bars (`LineformiOSTextView+QuoteBars.swift`).
+        var quoteBarsView: QuoteBarsView?
+        /// Find: the matches the system find bar asked us to draw, by style.
+        var foundTextStyles: [NSRange: UITextSearchFoundTextStyle] = [:]
+        var findHighlightsView: FindHighlightsView?
+        var needsFindHighlightsRedraw = false
+        var findHighlightsDrawnOrigin: CGPoint = .zero
+        var needsQuoteBarsRedraw = false
+        var quoteBarsDrawnOrigin: CGPoint = .zero
         var replacesSystemSelectionHighlight = false
         var needsHighlighterSelectionRedraw = false
         var highlighterSelectionDrawnOrigin: CGPoint = .zero
+        // Change marks (LineformiOSTextView+ChangeMarks.swift). The document owns the marks.
+        weak var changeMarks: DocumentChangeMarks?
+        var changeMarksView: HighlighterSelectionView?
+        var needsChangeMarksRedraw = false
+        var changeMarksDrawnOrigin: CGPoint = .zero
         /// The Image button's picker delegate, while a picker is up (LineformiOSTextView+ImagePicker.swift).
         var imagePickerCoordinator: ImagePickerCoordinator?
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
@@ -221,15 +244,18 @@ final class LineformTextView: UITextView {
         textView.observeKeyboardForTypewriterMode()
         textView.observeTextStorageForSpellCheck()
         textView.observeTextStorageForHistory()
+        textView.observeTextStorageForChangeMarks()
         textView.configureImagePasteAndDrop()
         textView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (textView: LineformTextView, _) in
             textView.redrawSpellingUnderlines()
             textView.setNeedsHistoryWashRedraw()
             textView.setNeedsHighlighterSelectionRedraw()
+            textView.setNeedsChangeMarksRedraw()
         }
-        // Increase Contrast strengthens the highlighter's stroke.
+        // Increase Contrast strengthens the highlighter's stroke (and the orange one).
         textView.registerForTraitChanges([UITraitAccessibilityContrast.self]) { (textView: LineformTextView, _) in
             textView.setNeedsHighlighterSelectionRedraw()
+            textView.setNeedsChangeMarksRedraw()
         }
         textView.profile = profile
         if !textView.hasAppliedProfile { textView.applyProfile() }
@@ -250,6 +276,7 @@ final class LineformTextView: UITextView {
         writingToolsBehavior = .none
         allowedWritingToolsResultOptions = [.plainText, .list]
         alwaysBounceVertical = true
+        measureSafeAreaItself()
         keyboardDismissMode = .interactive
         textContainer.lineFragmentPadding = 0
         accessibilityLabel = String(localized: "Markdown editor")
@@ -274,6 +301,27 @@ final class LineformTextView: UITextView {
         setNeedsHistoryWashRedraw()
         setNeedsAIMarkWashRedraw()
         setNeedsHighlighterSelectionRedraw()
+        setNeedsChangeMarksRedraw()
+        settleContentSizeToLayout()
+        // Once more after UITextView's own pass: it re-measures the re-styled text lazily.
+        DispatchQueue.main.async { [weak self] in self?.settleContentSizeToLayout() }
+    }
+
+    /// A whole-document re-style (a theme or tint change) invalidates layout, and UITextView then
+    /// measures `contentSize` from what TextKit 1's lazy layout has redone — sometimes only the
+    /// first lines. It grows it back only when a scroll reaches past it, so on a page that fits the
+    /// screen nothing ever did: the text canvas stayed that short and the lines below it were not
+    /// drawn (owner, 2026-11-28: lines vanished after a page tint change). This lays out the
+    /// visible window only (cheap on any length) and grows `contentSize` to cover it; never shrinks.
+    func settleContentSizeToLayout() {
+        guard textStorage.length > 0, bounds.height > 0 else { return }
+        let top = max(0, contentOffset.y + adjustedContentInset.top - textContainerInset.top)
+        let visible = CGRect(x: 0, y: top, width: max(1, textContainer.size.width), height: bounds.height)
+        layoutManager.ensureLayout(forBoundingRect: visible, in: textContainer)
+        let needed = layoutManager.usedRect(for: textContainer).maxY + textContainerInset.top + textContainerInset.bottom
+        if needed > contentSize.height + 0.5 {
+            contentSize = CGSize(width: contentSize.width, height: needed)
+        }
     }
 
     /// The page's top inset: the margin, then the document's name line (`DocumentNameTag`). The
@@ -302,14 +350,22 @@ final class LineformTextView: UITextView {
     }
 
     private func updateTextContainerInset() {
-        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: profile)
+        let side = EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: profile.onPhone)
         let inset = UIEdgeInsets(top: Self.pageTopInset, left: side, bottom: Self.verticalInset, right: side)
         if textContainerInset != inset {
             textContainerInset = inset
         }
     }
 
+    var pageInsets: PageInsets { state.pageInsets }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
     override func layoutSubviews() {
+        updateMeasuredSafeArea()
         updateTextContainerInset()
         super.layoutSubviews()
         layoutDocumentNameTag(state.nameTag, top: Self.verticalInset)
@@ -322,6 +378,7 @@ final class LineformTextView: UITextView {
             needsSpellingUnderlineRedraw = true
             state.needsHistoryWashRedraw = true
             state.needsHighlighterSelectionRedraw = true
+            state.needsChangeMarksRedraw = true
             if state.keepsCaretVisibleOnResize, isFirstResponder {
                 // Deferred: never scroll from inside layout.
                 DispatchQueue.main.async { [weak self] in
@@ -334,7 +391,35 @@ final class LineformTextView: UITextView {
         redrawSpellingUnderlinesIfNeeded()
         redrawHistoryWashIfNeeded()
         redrawAIMarkWashIfNeeded()
+        redrawChangeMarksIfNeeded()
         redrawHighlighterSelectionIfNeeded()
+        refreshSpokenWordIfScrolled()
+        redrawQuoteBarsIfNeeded()
+        redrawFindHighlightsIfNeeded()
+    }
+
+    // MARK: Find highlights
+    // The system's find marks are drawn from the line fragment, so with Lineform's line height
+    // they reach far above the words and run into the line above (owner, 2026-11-28). We draw
+    // our own, fitted to the glyphs (`LineformTextView+FindHighlights`).
+
+    // UIKit's Swift overlay wraps this one as non-open, so it is replaced by its selector: the
+    // find session calls the Objective-C method.
+    @objc(decorateFoundTextRange:inDocument:usingStyle:)
+    func lineformDecorate(foundTextRange range: UITextRange, inDocument document: Any?,
+                          usingStyle style: UITextSearchFoundTextStyle) {
+        let location = offset(from: beginningOfDocument, to: range.start)
+        let length = offset(from: range.start, to: range.end)
+        guard location >= 0, length > 0 else { return }
+        let key = NSRange(location: location, length: length)
+        if style == .normal { state.foundTextStyles[key] = nil } else { state.foundTextStyles[key] = style }
+        setNeedsFindHighlightsRedraw()
+    }
+
+    override func clearAllDecoratedFoundText() {
+        guard !state.foundTextStyles.isEmpty else { return }
+        state.foundTextStyles = [:]
+        setNeedsFindHighlightsRedraw()
     }
 
     // The highlighter follows the focus, as UIKit's own selection does.
@@ -442,6 +527,9 @@ final class LineformTextView: UITextView {
         needsFullHighlight = false
         let scope = currentTokenScope()
         MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
+        // After the token colours, in the same scope: the lighter AI ink.
+        applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
         typingAttributes = MarkdownTextStyle.baseAttributes(for: profile)
     }
@@ -456,6 +544,8 @@ final class LineformTextView: UITextView {
         }
         let scope = currentTokenScope()
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
     }
 
@@ -472,6 +562,8 @@ final class LineformTextView: UITextView {
             return
         }
         MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
     }
 
@@ -648,6 +740,14 @@ extension LineformTextView {
             var rotors: [UIAccessibilityCustomRotor] = [misspellingRotor()]
             if !state.aiMarkRanges.isEmpty { rotors.append(markedSentenceRotor()) }
             if isShowingHistoryMode { rotors.append(historyPassageRotor()) }
+            rotors += TextNavigationRotors.rotors(
+                for: self,
+                items: { view in
+                    (view as? LineformTextView)?.state.navigationItems.items(forSource: view.textStorage.string)
+                        ?? MarkdownNavigationItems()
+                },
+                changed: { view in (view as? LineformTextView)?.shownChangedMarks.ranges ?? [] }
+            )
             return rotors
         }
         set {}
@@ -669,14 +769,7 @@ extension LineformTextView {
     /// The range a rotor lands on from `current` (nil: the rotor starts at `caret`): the first of
     /// `ranges` after it going forward, the last before it going back. Nil at either end.
     static func rotorTarget(in ranges: [NSRange], from current: NSRange?, caret: Int, forward: Bool) -> NSRange? {
-        let sorted = ranges.filter { $0.location != NSNotFound && $0.length > 0 }
-            .sorted { ($0.location, $1.length) < ($1.location, $0.length) }
-        if let current {
-            return forward
-                ? sorted.first { $0.location > current.location || ($0.location == current.location && $0.length < current.length) }
-                : sorted.last { $0.location < current.location || ($0.location == current.location && $0.length > current.length) }
-        }
-        return forward ? sorted.first { $0.location >= caret } : sorted.last { $0.location < caret }
+        MarkdownNavigationItems.rotorTarget(in: ranges, from: current, caret: caret, forward: forward)
     }
 
     /// The text range of `range`, clamped to the text; nil when it falls outside.

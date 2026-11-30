@@ -21,9 +21,10 @@ import UIKit
 ///    it continues on the next page in a new layout. A document that would need more than `maximumPageCount` pages fails (`init`
 ///    returns nil) rather than being cut short.
 ///
-/// Tables are the renderer's tab-stop rows; like the Read view, the hairline grid is drawn behind
-/// them here (the rows carry `.markdownTableRow` and `.markdownTableColumnFractions`), across
-/// `tableWidth`, the column width the render placed their tab stops for.
+/// Tables are the renderer's tab-stop rows (scaled to fit the page, wrapping only below the
+/// floor); like the Read view, the quieter rules are drawn behind them here: a heavier one under
+/// the header, hairlines between rows, none under the last row or between columns. They span the
+/// table's own width (`.markdownTableLayout`), or `tableWidth` for rows that wrap.
 ///
 /// Not main-actor bound: Print lays out and draws on the print system's own threads (see
 /// `PhonePrintRenderer`). One thread uses an instance at a time; the string it is given is never
@@ -70,6 +71,8 @@ final class PhonePageLayout {
     let pageContentSize: CGSize
     let tableWidth: CGFloat
     private let gridInk: UIColor
+    /// The heavier rule under a table's header: the export ink, as the Read view's header rule.
+    private let headerInk = Theme.theme(for: .system).readableInk(DiagramPalette.ink(isDark: false), on: .white)
     private let maximumPageCount: Int
     private var pages: [Page]
 
@@ -247,54 +250,35 @@ final class PhonePageLayout {
         )
     }
 
-    /// The Read view's grid (`LineformReadView.tableGridPath`) for the rows on this page: a line
-    /// above each table's first row on the page, one under every row, and the column edges from the
-    /// rows' fractions of `tableWidth`. A table that continues from the previous page starts its
-    /// lines at this page's first row.
+    /// The Read view's rules (`ReadTableGeometry`) for the rows on this page: under a header row
+    /// the heavier rule, under every other row but a table's last a hairline. A row's rule sits at
+    /// the bottom of its last line, so a wrapped row keeps its words above it.
     private func drawTableGrid(in glyphs: NSRange, of segment: Segment, at origin: CGPoint) {
         let layoutManager = segment.layoutManager
         let textStorage = segment.textStorage
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        var tables: [[NSRange]] = []
+        let header = UIBezierPath()
+        let hairlines = UIBezierPath()
         textStorage.enumerateAttribute(.markdownTableRow, in: characters) { value, range, _ in
             guard let number = value as? NSNumber else { return }
-            if number.intValue == 0 || tables.isEmpty {
-                tables.append([range])
-            } else {
-                tables[tables.count - 1].append(range)
-            }
+            let next = NSMaxRange(range)
+            let nextRow = next < textStorage.length
+                ? textStorage.attribute(.markdownTableRow, at: next, effectiveRange: nil) as? NSNumber : nil
+            guard let nextRow, nextRow.intValue != 0 else { return } // a table's last row: no rule
+            let rowGlyphs = NSIntersectionRange(layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), glyphs)
+            guard rowGlyphs.length > 0, NSMaxRange(rowGlyphs) == NSMaxRange(layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)) else { return }
+            let bottom = layoutManager.lineFragmentRect(forGlyphAt: NSMaxRange(rowGlyphs) - 1, effectiveRange: nil).maxY + origin.y
+            let width = (textStorage.attribute(.markdownTableLayout, at: range.location, effectiveRange: nil) as? MarkdownTableLayout)?
+                .naturalWidth ?? tableWidth
+            let path = number.intValue == 0 ? header : hairlines
+            path.move(to: CGPoint(x: origin.x, y: bottom))
+            path.addLine(to: CGPoint(x: origin.x + width, y: bottom))
         }
-        guard !tables.isEmpty else { return }
-
-        let width = tableWidth
-        let path = UIBezierPath()
-        for table in tables {
-            var rowTops: [CGFloat] = []
-            var bottom: CGFloat = 0
-            for range in table {
-                let rowGlyphs = NSIntersectionRange(
-                    layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), glyphs
-                )
-                guard rowGlyphs.length > 0 else { continue }
-                let first = layoutManager.lineFragmentRect(forGlyphAt: rowGlyphs.location, effectiveRange: nil)
-                let last = layoutManager.lineFragmentRect(forGlyphAt: NSMaxRange(rowGlyphs) - 1, effectiveRange: nil)
-                rowTops.append(first.minY + origin.y)
-                bottom = last.maxY + origin.y
-            }
-            guard let top = rowTops.first else { continue }
-            for y in rowTops + [bottom] {
-                path.move(to: CGPoint(x: origin.x, y: y))
-                path.addLine(to: CGPoint(x: origin.x + width, y: y))
-            }
-            if let fractions = textStorage.attribute(.markdownTableColumnFractions, at: table[0].location, effectiveRange: nil) as? [NSNumber] {
-                for x in LineformReadView.columnEdges(fractions: fractions.map { CGFloat($0.doubleValue) }, fitWidth: width) {
-                    path.move(to: CGPoint(x: origin.x + x, y: top))
-                    path.addLine(to: CGPoint(x: origin.x + x, y: bottom))
-                }
-            }
-        }
+        headerInk.setStroke()
+        header.lineWidth = ReadTableGeometry.headerRuleWidth
+        header.stroke()
         gridInk.setStroke()
-        path.lineWidth = 0.5
-        path.stroke()
+        hairlines.lineWidth = 0.5
+        hairlines.stroke()
     }
 }

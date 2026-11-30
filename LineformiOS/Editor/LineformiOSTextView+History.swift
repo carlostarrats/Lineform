@@ -189,6 +189,8 @@ extension LineformTextView {
         let active = historyController?.isHistoryModeActive == true
         if active != state.isShowingHistoryMode {
             state.isShowingHistoryMode = active
+            // History mode draws only History: the orange goes while it is up.
+            setNeedsChangeMarksRedraw()
             let wasFirstResponder = isFirstResponder
             if active, selectedRange.length > 0 {
                 // A selection left under the read-only text would be the next keystroke's target.
@@ -203,8 +205,8 @@ extension LineformTextView {
             // reload so the keyboard and the format row come back for typing.
             if !active, isFirstResponder { reloadInputViews() }
             historyTapRecognizer().isEnabled = active
-            contentInset.bottom = active ? Self.historyCardClearance : 0
-            verticalScrollIndicatorInsets.bottom = contentInset.bottom
+            setBottomChromeInset(active ? Self.historyCardClearance : 0)
+            verticalScrollIndicatorInsets.bottom = active ? Self.historyCardClearance : 0
             // Entering is heard as the card's title, which takes VoiceOver's focus (`HistoryCard`);
             // leaving is said, unless typing left it (the typed text is heard instead).
             if !active, window != nil, !state.isLeavingHistoryForTyping {

@@ -153,6 +153,14 @@ public enum AIWordDiff {
     /// answers in NFC for an NFD document changes nothing the writer can see, so that is no
     /// correction and the writer's bytes are kept (as the Rewrite builder already rules).
     static func corrections(original: String, revised: String) -> [(range: NSRange, replacement: String)] {
+        alignedCorrections(original: original, revised: revised).map { ($0.range, $0.replacement) }
+    }
+
+    /// `corrections(original:revised:)` with each replacement's range in `revised` too. A kept
+    /// token can be canonically equal yet a different UTF-16 length (NFC vs NFD), so the revised
+    /// range is read from the revised side's own tokens, never computed from a running delta.
+    static func alignedCorrections(original: String, revised: String)
+        -> [(range: NSRange, replacement: String, revisedRange: NSRange)] {
         let a = original as NSString, b = revised as NSString
         let ta = tokens(original), tb = tokens(revised)
         let sa = ta.map { a.substring(with: $0) }, sb = tb.map { b.substring(with: $0) }
@@ -191,20 +199,22 @@ public enum AIWordDiff {
         }
 
         // Walk both sides together; every run between kept tokens is one correction.
-        var result: [(range: NSRange, replacement: String)] = []
+        var result: [(range: NSRange, replacement: String, revisedRange: NSRange)] = []
         var i = 0, j = 0
         func startA(_ i: Int) -> Int { lo + i < ta.count ? ta[lo + i].location : a.length }
+        func startB(_ j: Int) -> Int { lo + j < tb.count ? tb[lo + j].location : b.length }
         while i < n || j < m {
             if i < n, j < m, keptA[i], keptB[j] {
                 i += 1; j += 1
                 continue
             }
-            let fromA = startA(i)
+            let fromA = startA(i), fromB = startB(j)
             var replacement = ""
             while i < n, !keptA[i] { i += 1 }
             while j < m, !keptB[j] { replacement += b.substring(with: tb[lo + j]); j += 1 }
-            let toA = startA(i)
-            result.append((NSRange(location: fromA, length: toA - fromA), replacement))
+            let toA = startA(i), toB = startB(j)
+            result.append((NSRange(location: fromA, length: toA - fromA), replacement,
+                           NSRange(location: fromB, length: toB - fromB)))
         }
         return result
     }

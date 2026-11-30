@@ -113,7 +113,7 @@ final class PhoneAnnouncementStore: ObservableObject {
         visible = Self.firstShowable(in: announcements, dismissedIDs: dismissedIDs, appVersion: appVersion)
     }
 
-    /// Follows the In-app notifications switch: its value now, then every change, goes to
+    /// Follows the Lineform announcements switch: its value now, then every change, goes to
     /// `settingChanged` (so a switch turned off before the screen first appeared is honoured too).
     /// One subscription; following the same settings again keeps it.
     func follow(_ settings: AppSettings) {
@@ -126,7 +126,7 @@ final class PhoneAnnouncementStore: ObservableObject {
             }
     }
 
-    /// The In-app notifications switch changed. Off takes the card away now (the cache stays, so
+    /// The Lineform announcements switch changed. Off takes the card away now (the cache stays, so
     /// turning it back on lets a current announcement return at the next launch). On does nothing
     /// until the next check.
     func settingChanged(isEnabled: Bool) {

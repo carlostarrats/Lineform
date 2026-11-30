@@ -9,11 +9,12 @@ import XCTest
 @MainActor
 final class StylingSheetTests: XCTestCase {
     /// In dark, the sheet is a step darker than the Quiet card, so Quiet never blends into it;
-    /// a light theme keeps its page colour; the sheet never gets lighter than a darker page.
+    /// a light theme keeps its page colour; on a page darker than the dark sheet (Night) the sheet
+    /// is Quiet's grey, so it never blends into a black page.
     func testDarkSheetIsDarkerThanTheQuietCard() {
         let quiet = Theme.quiet
         XCTAssertLessThan(Theme.relativeLuminance(StylingSheet.surface(for: quiet)), Theme.relativeLuminance(quiet.backgroundColor))
-        XCTAssertEqual(StylingSheet.surface(for: .night), Theme.night.backgroundColor)
+        XCTAssertGreaterThan(Theme.relativeLuminance(StylingSheet.surface(for: .night)), Theme.relativeLuminance(Theme.night.backgroundColor))
         // Every preset card has a visible edge on the dark sheet.
         let edge = StylingPresetCard.unselectedStrokeColor(usesDarkChrome: true)
         XCTAssertGreaterThan(edge.cgColor.alpha, 0.2)
@@ -58,6 +59,20 @@ final class StylingSheetTests: XCTestCase {
             let display = AppSettings.displayProfile(profile, automaticDarkMode: true, userInterfaceStyle: .dark)
             themes.append(("automatic dark from \(theme.name)", Theme.theme(for: display)))
         }
+        // Every page tint over every theme, Night included, with and without Increase Contrast.
+        for theme in Theme.builtIn {
+            for tint in PageTint.allCases {
+                for increased in [false, true] {
+                    var profile = ReadingProfile.original
+                    profile.themeID = theme.id
+                    profile.pageTint = tint
+                    let display = AppSettings.displayProfile(
+                        profile, automaticDarkMode: false, userInterfaceStyle: .light, increaseContrast: increased
+                    )
+                    themes.append(("\(theme.name) with \(tint.rawValue)\(increased ? " (increased)" : "")", Theme.theme(for: display)))
+                }
+            }
+        }
         for (name, theme) in themes {
             let inks = StylingSheet.Inks(theme: theme)
             for entry in inks.entries {
@@ -66,8 +81,8 @@ final class StylingSheetTests: XCTestCase {
             }
             XCTAssertEqual(inks.surface, StylingSheet.surface(for: PhoneInk(theme: theme, userInterfaceStyle: theme.usesDarkChrome ? .dark : .light).theme), name)
         }
-        // The switches are Lineform blue, as in Settings.
-        XCTAssertEqual(StylingSheet.Inks(theme: .night).switchFill, WordMenuPalette.forTheme(.night).blueFill)
+        // The switches are Lineform blue, as in Settings, lightened only where the sheet needs it
+        // (Night's grey sheet; its 3:1 is measured above).
         XCTAssertEqual(StylingSheet.Inks(theme: .paper).switchFill, WordMenuPalette.forTheme(.paper).blueFill)
         // On the dark sheet the labels are light.
         let dark = StylingSheet.Inks(theme: .quiet)
@@ -117,6 +132,8 @@ final class StylingSheetTests: XCTestCase {
         // `ReadingExperienceInspector.visibleControlLabels`, verbatim and in order.
         XCTAssertEqual(StylingSheet.controlLabels, [
             "Themes",
+            "Accessibility",
+            "Page tint",
             "Font",
             "Font Size",
             "Line Height",
@@ -124,6 +141,9 @@ final class StylingSheetTests: XCTestCase {
             "(Read / Preview)",
             "Letter Spacing",
             "Column Width",
+            "Line Focus",
+            "Increase Contrast",
+            "Darkens grey text, lines and highlights. The page color stays the same.",
             "Reading Ruler",
             "Highlights the current line while you write.",
             "Typewriter Mode",
@@ -146,9 +166,10 @@ final class StylingSheetTests: XCTestCase {
     func testSixPresetsInDesktopOrder() throws {
         try skipUnlessEnglishInterface()
         XCTAssertEqual(
-            ReadingPreset.builtIn.map(\.title),
+            ReadingPreset.themes.map(\.title),
             ["Original", "Quiet", "Paper", "Code", "Calm", "Focus"]
         )
+        XCTAssertEqual(ReadingPreset.accessibility.map(\.title), ["Low vision", "Dyslexia", "Listening"])
         XCTAssertEqual(StylingSheet.presetGridColumnCount, 3)
         XCTAssertEqual(StylingSheet.presetGridSpacing, 10)
         XCTAssertEqual(StylingPresetCard.minHeight, 82)

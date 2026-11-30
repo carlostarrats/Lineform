@@ -10,6 +10,7 @@ struct SettingsModal: View {
     @ObservedObject private var defaultMarkdownApp: DefaultMarkdownAppStore
     @StateObject private var iCloud: ICloudSettingViewModel
     @State private var isConfirmingClearHistory = false
+    @StateObject private var workspaceFolders = WorkspaceFoldersSettingsModel()
     private let historyStore: PassageHistoryPersisting
     /// THREADED from the theme, never read from `@Environment(\.colorScheme)` — see
     /// `MuseModalChrome.primaryTextColor(usesDarkChrome:)`.
@@ -36,7 +37,7 @@ struct SettingsModal: View {
     static let iCloudCheckingNote = String(localized: "Checking…")
     static let iCloudUnavailableNote = String(localized: "iCloud is not available on this Mac.")
     static let iCloudEnabledNote = String(localized: "Hides iCloud in Lineform's sidebar. Saving a new document starts outside Lineform iCloud; you can still choose iCloud.")
-    static let announcementsTitle = String(localized: "In-app notifications")
+    static let announcementsTitle = String(localized: "Lineform announcements")
     static let announcementsNote = String(localized: "Occasional news about new versions, checked once a day. Nothing about you or your documents is sent. When off, Lineform makes no automatic network request.")
     static let defaultMarkdownTitle = String(localized: "Default Markdown app")
     static let defaultMarkdownNote = String(localized: "Double-clicking .md and .markdown files will open them in Lineform.")
@@ -51,6 +52,9 @@ struct SettingsModal: View {
     static let clearHistoryConfirmTitle = String(localized: "Clear version history?")
     static let clearHistoryConfirmMessage = String(localized: "Earlier versions of passages in every document will be removed. This can't be undone. Your documents aren't changed.")
     static let cancelTitle = String(localized: "Cancel")
+    static let filesGroupTitle = String(localized: "Files")
+    static let workspaceGroupTitle = String(localized: "Workspace")
+    static let historyGroupTitle = String(localized: "History")
 
     /// The confirmed Clear History: empties the store and refreshes every open editor's History.
     @MainActor
@@ -85,6 +89,8 @@ struct SettingsModal: View {
         VStack(alignment: .leading, spacing: 18) {
             MuseModalHeader(title: Self.title, usesDarkChrome: usesDarkChrome, dismiss: dismiss)
 
+            // Grouped in iPhone Settings' order (owner, 2026-11-28): the general switches, then
+            // Files, Workspace (a group of its own) and History, each under a small label.
             VStack(alignment: .leading, spacing: 0) {
                 settingRow(
                     title: Self.automaticDarkModeTitle,
@@ -92,41 +98,7 @@ struct SettingsModal: View {
                     isOn: $settings.automaticDarkMode
                 )
 
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.showSidebarOnLaunchTitle,
-                    note: Self.showSidebarOnLaunchNote,
-                    isOn: $settings.showSidebarOnLaunch
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.allowCollapseTitle,
-                    note: Self.allowCollapseNote,
-                    isOn: allowCollapseBinding
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                settingRow(
-                    title: Self.showICloudTitle,
-                    note: iCloudNote,
-                    isOn: $settings.showICloudInSidebar,
-                    disabled: iCloudToggleDisabled
-                )
-
-                Divider()
-                    .padding(.vertical, 12)
-
-                defaultMarkdownRow
-
-                Divider()
-                    .padding(.vertical, 12)
+                rowDivider
 
                 settingRow(
                     title: Self.announcementsTitle,
@@ -140,8 +112,41 @@ struct SettingsModal: View {
                     if !isEnabled { AnnouncementStore.shared.retractForDisabledSetting() }
                 }
 
-                Divider()
-                    .padding(.vertical, 12)
+                rowDivider
+
+                settingRow(
+                    title: Self.showSidebarOnLaunchTitle,
+                    note: Self.showSidebarOnLaunchNote,
+                    isOn: $settings.showSidebarOnLaunch
+                )
+
+                rowDivider
+
+                defaultMarkdownRow
+
+                groupLabel(Self.filesGroupTitle)
+
+                settingRow(
+                    title: Self.showICloudTitle,
+                    note: iCloudNote,
+                    isOn: $settings.showICloudInSidebar,
+                    disabled: iCloudToggleDisabled
+                )
+
+                rowDivider
+
+                settingRow(
+                    title: Self.allowCollapseTitle,
+                    note: Self.allowCollapseNote,
+                    isOn: allowCollapseBinding
+                )
+
+                groupLabel(Self.workspaceGroupTitle)
+
+                WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
+
+                // Clear Version History deletes, so it sits in its own group, last.
+                groupLabel(Self.historyGroupTitle)
 
                 clearHistoryRow
             }
@@ -158,7 +163,7 @@ struct SettingsModal: View {
     }
 
     /// Reads the EFFECTIVE collapse behavior (the user's saved choice, or the
-    /// adaptive default: collapsible only while the iCloud root is visible) and
+    /// adaptive default: collapsible while more than one root is visible) and
     /// writes an explicit, persisted choice on toggle — so a lone Workspace root
     /// auto-locks open until the user says otherwise, and their say sticks.
     private var allowCollapseBinding: Binding<Bool> {
@@ -166,7 +171,8 @@ struct SettingsModal: View {
             get: {
                 LineformSettingsStore.effectiveAllowRootFolderCollapse(
                     choice: settings.allowRootFolderCollapseChoice,
-                    iCloudRootVisible: !iCloud.isUnavailable && settings.showICloudInSidebar
+                    visibleRootCount: (!iCloud.isUnavailable && settings.showICloudInSidebar ? 1 : 0)
+                        + (workspaceFolders.isEnabled ? max(1, workspaceFolders.folders.count) : 1)
                 )
             },
             set: { settings.setAllowRootFolderCollapse($0) }
@@ -257,10 +263,11 @@ struct SettingsModal: View {
 
             Spacer(minLength: 12)
 
-            Button(Self.clearHistoryButtonTitle) {
+            Button(Self.clearHistoryButtonTitle, role: .destructive) {
                 isConfirmingClearHistory = true
             }
             .buttonStyle(.bordered)
+            .tint(.red)
             .controlSize(.small)
             .accessibilityLabel(Self.clearHistoryTitle)
             .accessibilityHint(Self.clearHistoryNote)
@@ -278,6 +285,22 @@ struct SettingsModal: View {
         } message: {
             Text(Self.clearHistoryConfirmMessage)
         }
+    }
+
+    private var rowDivider: some View {
+        Divider().padding(.vertical, 12)
+    }
+
+    /// A group's small capitals label, with room above it (iPhone's `WordMenuGroupLabel`).
+    private func groupLabel(_ title: String) -> some View {
+        Text(title)
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
+            .padding(.top, 26)
+            .padding(.bottom, 10)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func settingRow(title: String, note: String, isOn: Binding<Bool>, disabled: Bool = false) -> some View {

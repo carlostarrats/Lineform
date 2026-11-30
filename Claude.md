@@ -42,6 +42,8 @@ Core product principles:
 - Read/Preview rendering of Mermaid diagrams, LaTeX math (`$…$`/`$$…$$` and the AI-tool `\(…\)`/`\[…\]` spellings), GFM tables, task checkboxes, GitHub-style callouts, code-language syntax highlighting with a copy button, and local (never remote) inline images.
 - Save As retargets the Markdown file; File ▸ Export As writes a copy as HTML, PDF, Styled PDF, or Rich Text (.rtf), plus Print (⌘P). Exported HTML is one-to-one with the source — image paths and link URLs are emitted exactly as written.
 - Read-aloud of the rendered text (Edit ▸ Speech), skipping code, math, and diagrams.
+- Slides: View ▸ Present (⌥⌘P) shows the note full screen, one `---` section per slide (`MarkdownSlides.split` is the one definition; only `-` rules, never inside code, math or front matter); offered only with two or more slides. Read-only: presenting never changes the note.
+- Change marks: text an agent, another app or another device changed while the file was open is drawn orange (cleared by editing it or closing the tab); a file changed since you last opened it gets an amber dot in the Files sidebar; words accepted from an AI suggestion are in lighter ink; the AI review underlines insertions in purple. Your own edits are never marked (save fingerprints, synced through your iCloud key-value store). Markdown Basics ends with "What the marks mean".
 - History: right-click a selection ▸ Add to History keeps per-passage versions (Paragraph · Sentence · Word); the sidebar's History tab (shown only when the document has history) or View ▸ History (⌘Y) enters a read-only History mode that steps them. Stored in the app container, or for documents in the Lineform iCloud folder in the container's hidden `History/` folder, shared with the user's other devices; never in the file; 30-day cleanup; Settings ▸ Clear Version History removes every kept version (never a document).
 - Bring your own AI: Lineform ▸ Connect Your AI… connects Claude, ChatGPT, Google or an OpenAI-compatible server with the user's key (Keychain); a model per provider from a curated list, cheapest first and the cheapest by default, shown by name ("Claude Sonnet 5.5"; stored as the model ID); the Connect button says "Connect" with what is sent and to whom in small text under it; the AI drawer (right side, in Reading Experience's inspector slot; Edit ▸ Ask AI…, the toolbar's AI icon, the selection toolbar's Ask) holds a session-only conversation: quick actions, typed instructions whose curated words (`AIPromptLexicon`) get a dotted underline and an options card, plain answers to questions, Accept / Reject / Try Again with versions, and blanks. Right-click Rewrite / Proofread / Find still work and open the drawer. Each suggestion is reviewed as a read-only overlay in the editor. Write mode only; absent (not disabled) when nothing is connected.
 - Selection toolbar: selecting text in the editor floats one-click formatting (Heading ▾, Bold, Italic, Strikethrough, Code, List ▾, Link) over it; while an AI is connected its Ask opens the AI drawer. Right-click and the Format menu are unchanged.
@@ -98,7 +100,7 @@ file named after it carries the full story and the reasoning.
 - Keep the file tree FLAT and LAZY (`visibleFileRows` + `LazyVStack`). Recursive `VStack`/`ForEach` froze large workspaces — the scan was never the bottleneck, view layout was.
 - Every sidebar sub-view takes `usesDarkChrome` THREADED from the theme. Reading `@Environment(\.colorScheme)` in a nested control renders invisible text after a tab/inspector transition. A dynamic `NSColor` (the selection grey and its blue label) is the same rule for AppKit: resolve it inside `performAsCurrentDrawingAppearance` for that appearance, or it silently follows the SYSTEM light/dark instead of the theme.
 - `directoryRescanDebounceInterval` MUST exceed `DirectoryEventMonitor.coalescingLatency`, or autosave churn hitches typing.
-- EVERY write to `workspaceURL` must call `retargetWorkspaceWatcher()`. `DirectoryEventMonitor` binds FSEvents to a path string with no `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently dead — `setWorkspaceURL` retargeted and the bookmark-re-resolution branch did not, so renaming the workspace in Finder killed live refresh for the session while the tree still looked correct.
+- EVERY write to a workspace's url (one per Workspace Folder) goes through `setURL(_:for:)`, which calls `retargetWorkspaceWatcher(_:)` for THAT workspace. `DirectoryEventMonitor` binds FSEvents to a path string with no `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently dead — `setWorkspaceURL` retargeted and the bookmark-re-resolution branch did not, so renaming the workspace in Finder killed live refresh for the session while the tree still looked correct. Each workspace's scope is HELD (like the single one was), and a removed workspace's scope is released only when no tab in that window holds a file under it.
 - The expensive iCloud scan runs ONLY when the Files tab appears — never at launch or view construction. Preserve this laziness.
 - Never add an iCloud entitlement to Debug: it cannot be satisfied under ad-hoc signing and the test host stops launching (CI red).
 - `@Published` didSet observers DO fire for assignments in `OutlineFileBrowserStore.init`, so persisted prefs must load via `Published(initialValue:)` backing storage — a plain assignment runs the init-forbidden iCloud scan.
@@ -151,9 +153,16 @@ file named after it carries the full story and the reasoning.
 - Every History file access goes through `CoordinatedFileAccess`.
 - Never fold another device's History record into your own: a move or former-path retire MOVES each record file under its own name, and document absence never deletes another device's record (only its 30-day `writtenAt` does). This device's engine drops passages it cannot locate, so a record it writes may lack them — add-wins holds only while every record stays separate. Shared writes run on the shared store's queue; `load` never reads a record that is not downloaded. A move OUT of the container is the exception: it reads every record, waiting for iCloud off the main thread (`loadForMove`, stubs mapped to their logical names), and never deletes the shared folder while any record could not be read.
 
+**Change marks** (`editor-behavior.md` § Change marks, `files-sidebar.md` § Amber dots, `iphone-app.md` § Change marks)
+- Marks (orange, AI ink, amber dots) are DISPLAY state: never the text storage's string or saved attributes, never undo, never the file. Mac: `DocumentChangeMarks` per open document in the window's `ChangeMarksStore` (kept across tab switches, dropped on close, untouched by `resetTransientDocumentState`); iPhone: `OpenDocument.changeMarks`. Drawn only for the text length they describe — a write nothing reported hides them, never misplaces them.
+- Edits reach the marks only through the editor's one edit hook (Mac `shouldChangeText`, trimmed by `DocumentChangeMarks.minimalEdit` and applied in `didChangeText`; iPhone the storage hook), like History. Untrimmed, Find & Replace and formatting (one document-spanning edit) wipe every mark.
+- A reload's diff runs OFF the main thread and lands only if no newer reload started AND the document still holds exactly the reloaded text (UTF-16). Orange is drawn under the blue selection, over visible lines only; in Read after the block backgrounds (`ReadLayoutManager.drawsAfterBackgrounds`). History mode and an AI review suppress both marks until they end (History owns the temporary foreground).
+- EVERY Lineform write into a document records its exact bytes (`MacChangeMarks.noteWrite` / `ChangeMarkRecords.noteWrite`) after it succeeds, or the writer's own save shows a dot. A new write path (Shortcuts, Scan) must call it.
+- The records are made LAZILY (first document with a file, first write, Files on screen), never at launch; the iCloud key-value store only in Release and never under XCTest. Dots are worked out off main and only while Files is on screen; a file open anywhere never has one. The kvstore entitlement is Release-only on both apps — a capability: regenerate both profiles.
+
 **AI actions** (`editor-behavior.md` § AI, `app-integration.md` § Bring your own AI)
 - AI NEVER changes Markdown structure. Only `MarkdownStructureMap` prose segments are sent; every revision passes `MarkdownStructureGuard.admissibleRevisions` (no line terminator, no `Cc`, no new `Cf`, same structure punctuation, same block signature); the composed whole-document signature is verified, and so is EVERY accept against the current text (a subset of a verified reply can still change structure: `$5`→`5$` accepted half-way is `$5$`). A new `MarkdownTokenKind` or `MarkdownBlock` case needs a protection rule (`protection(of:)` switches exhaustively, so a new case stops the build; `MarkdownStructureInventoryTests` pins each existing case's classification — classify the new one deliberately, never as plain prose by default).
-- No network unless connected AND the writer chose an action: nothing at launch, on window creation, on opening Connect Your AI, or on Connect (connecting never tests the key). `AIConnectionStore.resolvedConnection()` is the only Keychain read and runs only inside `AIActionController.run`. Nothing AI is wired into `applicationDidFinishLaunching`.
+- No network unless connected AND the writer chose an action: nothing at launch, on window creation, or on opening Connect Your AI. The one exception is the writer's Connect tap itself (owner, 2026-11-28: "Connected must mean it really works"): `AIConnectionCheck.verify` sends ONE fixed one-word prompt with the typed key BEFORE anything is stored, and the key is saved only if the AI answered. No document text is ever in that request. `AIConnectionStore.resolvedConnection()` is the only Keychain read and runs only inside `AIActionController.run`. Nothing AI is wired into `applicationDidFinishLaunching`.
 - Suggestions never enter the text storage until accepted — the review is an `AIReviewTextView` OVERLAY and the editor refuses edits while `isAIReviewActive`. Accepts go `shouldChangeText → replaceCharacters → didChangeText` in ONE undo group per decision, never `applyWholeTextReplacement`.
 - Leaving `.reviewing` by ANY path collapses the editor's selection to the reviewed passage's TEXT end, before a trailing line ending (`AIActionController.state` didSet → `collapseSelectionForAI(at: caretEnd)`); Mark collapses it too, or the selection hides the wash. The passage stays selected under the overlay; without the collapse, the next keystroke, Delete, Tab or dictation replaced the whole passage. The overlay's ⌫ ends the review and is not re-sent.
 - One AI action records History once, when the review ends: one passage per CHANGED paragraph. Abandon (reload, whole-text writers, disconnect) applies and records nothing; a tab or document swap ENDS the review and records what was accepted; a reply that arrives after the text changed is discarded (exact UTF-16 compare).
@@ -330,7 +339,7 @@ A few pure-looking files still stay in the app (`AIActionController`, `AISentenc
 The iPhone app is the `LineformiOS` target in `Lineform.xcodeproj`, with its sources in
 `LineformiOS/` and tests in `LineformiOSTests/`. It shares the Mac's App Store listing, bundle
 identifier (`com.lineform.app`), version and build, and links `LineformCore`. Minimum iOS 26.0,
-iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/iphone-app.md`.
+iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGate`). Details: `docs/architecture/iphone-app.md`.
 
 - **Scheme and tests.** The shared `LineformiOS` scheme runs `LineformiOS.xctestplan` by default:
   `xcodebuild test -project Lineform.xcodeproj -scheme LineformiOS -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'`.
@@ -452,8 +461,8 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   Search on iPhone); the Themes sheet has no title, says "Reset to Theme", and closes on a tap on
   its grabber or the page above it; Settings is single-line rows with no visible notes (each note
   is the VoiceOver hint): three switches, a Files group ("Show iCloud in Files" only when the
-  iCloud container resolves, Show Hidden Folders, Sort folders by) and "Clear Version History"
-  (same wording on the Mac). Export & Print is exactly the mockup: Export PDF… / HTML… /
+  iCloud container resolves, Show Hidden Folders, Sort folders by, Workspace Folders with its
+  rows and Add Folder… while on) and "Clear Version History" last on its own (same wording on the Mac). Export & Print is exactly the mockup: Export PDF… / HTML… /
   Markdown…, Share…, Print…, Convert — no icons, no Paper Size, Styled PDF, Rich Text or Save As.
   Menu rows carry an icon only where the mockup draws one. The small words are 40 pt rows with
   44 pt targets; an empty, file-less page's status line is just "Untitled". The caret and selection
@@ -467,9 +476,8 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   search (never a bar on the page), in option C's one white card (field and replace row inside, a
   fixed 40 pt field, no clear button): its scope button picks All documents (cards) or the open
   document by its file name (count, ↑/↓, matches as rows, Replace / All through `EditorCommands`,
-  Replace All one undo step); replace never reaches another file. Files shows only the search, "iCloud" and "On My iPhone"
-  (each with its folders, its own documents as cards and a Lineform-blue round "+" making a document there; an empty root shows no empty-state text), then Recent — no Workspace (the
-  store's root stays dormant, `FilesSection.phoneRoots`), no Open from Files…, no New Folder. On My
+  Replace All one undo step); replace never reaches another file. Files shows only the search, "iCloud", "On My iPhone"
+  and, while Settings › Workspace Folders is on, each Workspace Folder (each with its folders, its own documents as cards and a Lineform-blue round "+" making a document there; an empty root shows no empty-state text), then Recent — no Open from Files…, no New Folder. On My
   iPhone always shows beside iCloud, and New Document in a folder saves there
   (`OpenDocument.newDocument(in:)`). Convert to
   Plain Text / Markdown is the Mac's state machine verbatim (`TextFormatConversion`), through the
@@ -478,6 +486,11 @@ iPhone only, portrait only (owner, 2026-11-24). Details: `docs/architecture/ipho
   Automatic Dark Mode applies the Mac's Quiet mapping from the trait collection's
   `userInterfaceStyle`. Every menu ink is measured (`WordMenuTests.testPaletteContrast`). Details:
   `docs/architecture/iphone-app.md`, "The word menu".
+- **Scan** (iPhone only). Where the document camera works, every Files + is a Document / Scan
+  pop-up; Scan reads the pages on the phone (Vision `RecognizeDocumentsRequest`), never writes a
+  photo, and saves one basic Markdown note in that folder through the New Note path, opened in
+  Read. Details: `docs/architecture/iphone-app.md`, "Scan (the + pop-up)".
+- **Slides.** ⋯ ▸ Present (after Read Aloud, listed from `SlidesAvailability`'s cached background answer: nothing on the menu's open path walks the text) opens `SlidesView` full screen; it may turn sideways. `OrientationGate` is the one rule for orientation: Read and slides turn, the word menu and all its pages, first run and every other sheet stay upright.
 - **Export, print, share, read aloud.** Same content as the Mac (`ExportContent`); `PhonePageLayout`
   paginates, and a line taller than the page never ends pagination or drops content (pictures are
   scaled to the page; any other tall line gets its own scaled page). UIKit calls
@@ -650,7 +663,7 @@ Lineform is local-first. Do not add behavior that uploads document contents, req
 
 Keep attribution accurate when changing fonts, bundled resources, README copy, app metadata, or release docs:
 
-- Atkinson Hyperlegible is bundled under the SIL Open Font License 1.1 and is credited to Braille Institute of America, Inc.
+- Atkinson Hyperlegible Next is bundled under the SIL Open Font License 1.1 and is credited to Braille Institute of America, Inc. (copyright line: The Atkinson Hyperlegible Next Project Authors).
 - OpenDyslexic is bundled under the SIL Open Font License 1.1 and is credited to Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
 - The bundled font license files must remain in `Lineform/Resources/Fonts`.
 - `Lineform/Resources/FontLicenseReview.md` should stay in sync with the bundled font set.
@@ -671,6 +684,6 @@ Update docs when behavior, workflows, or quality gates change:
 For any PR, marketing, positioning, audience, or public-copy question ("how do I describe Lineform," "who is it for," "what's the one-liner," "is this claim safe to publish"), consult `POSITIONING_AND_MARKETING.md` at the repo root. It holds the verified positioning, target audience, plain-language feature list, differentiation vs. competitors, honesty constraints, launch-surface copy (Show HN / X / App Store / website), and a fact sheet (version, platform, license, privacy).
 
 - It is a **local, untracked** working doc (in `.gitignore`) — it does not get committed or auto-updated by release tooling, so treat its facts as a dated snapshot. Its verification stamp names the app version it was checked against; if a question turns on a specific capability and the build has moved on, re-verify against the current code before making any public claim. Never publish a capability the shipped build can't demonstrate.
-- Load-bearing rules from that doc: say "free" and "source-available" (never "open source" — PolyForm Shield 1.0.0); "No AI built in. Connect your own if you want it." (never "No AI inside" — bring-your-own AI shipped); only Atkinson Hyperlegible + OpenDyslexic are bundled fonts; and distribution is Mac App Store-only.
+- Load-bearing rules from that doc: say "free" and "source-available" (never "open source" — PolyForm Shield 1.0.0); "No AI built in. Connect your own if you want it." (never "No AI inside" — bring-your-own AI shipped); only Atkinson Hyperlegible Next + OpenDyslexic are bundled fonts; and distribution is Mac App Store-only.
 
 Keep this file current when major features, architecture, or verification gates change.

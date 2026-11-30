@@ -104,6 +104,12 @@ final class LineformTextView: NSTextView {
     static let horizontalInsetAnimationGracePeriod: TimeInterval = 2
     private let markdownHighlighter = MarkdownSyntaxHighlighter()
     private var activeReadingProfile = ReadingProfile.original
+    /// Read Aloud's word in Write (`ReadSpokenWordHighlight.swift`).
+    let editorSpokenWord = ReadSpokenWordState()
+    /// The window's read-aloud, for the word highlight in Write.
+    var editorSpeechController: SpeechController? {
+        didSet { connectEditorSpeech(editorSpeechController) }
+    }
     private var hasAppliedTypography = false
     private var hasAppliedTextContainerLayout = false
     private(set) var isLineformWritingToolsSessionActive = false
@@ -154,9 +160,24 @@ final class LineformTextView: NSTextView {
         didSet { if isAIRequestRunning { hideSelectionToolbar() } }
     }
     /// While a review is shown the document is read-only (its own accepts excepted).
-    var isAIReviewActive = false {
-        didSet { if isAIReviewActive { hideSelectionToolbar() } }
+    /// The AI chat is open beside the editor: the selection toolbar's Ask is greyed out.
+    var isAIChatOpen = false {
+        didSet {
+            guard isAIChatOpen != oldValue else { return }
+            selectionToolbarStorage?.model.isAskEnabled = !isAIChatOpen
+        }
     }
+    var isAIReviewActive = false {
+        didSet {
+            if isAIReviewActive { hideSelectionToolbar() }
+            // A review shows only itself; the change marks come back when it ends.
+            if isAIReviewActive != oldValue { changeMarksDidChange() }
+        }
+    }
+    /// The open document's change marks (`ChangeMarksDrawing.swift`). Not for use elsewhere.
+    var changeMarksStorage: DocumentChangeMarks?
+    var pendingChangeMarkEdits: [(range: NSRange, replacementLength: Int)] = []
+    var aiInkRange: NSRange?
     // Storage for `LineformTextView+AI.swift`. Not for use elsewhere.
     var aiMarkRangesStorage: [NSRange] = []
     var isApplyingAIEdit = false
@@ -331,8 +352,29 @@ final class LineformTextView: NSTextView {
         let allowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
         if allowed, let replacementString {
             noteHistoryUserEditIfNeeded(affectedCharRange, replacement: replacementString)
+            noteChangeMarkEdit(affectedCharRange, replacement: replacementString)
         }
         return allowed
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        // Before anything the change notifies: the marks describe the new text.
+        applyPendingChangeMarkEdits()
+        if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
+        editorSpokenWordTextDidChange()
+    }
+
+    /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`), over
+    /// the source text. Worked out when VoiceOver asks, cached until the text changes.
+    private(set) lazy var navigationRotors = TextNavigationRotors(view: self, source: .init(
+        items: { view in (view as? LineformTextView)?.navigationItemsCache.items(forSource: view.string) ?? MarkdownNavigationItems() },
+        changed: { view in (view as? LineformTextView)?.shownChangedRanges ?? [] }
+    ))
+    let navigationItemsCache = NavigationItemsCache()
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        super.accessibilityCustomRotors() + navigationRotors.rotors(for: self, showsChanged: !shownChangedRanges.isEmpty)
     }
 
     /// History mode's commands for VoiceOver, keyboard-only and Switch Control users — the mirror
@@ -373,6 +415,7 @@ final class LineformTextView: NSTextView {
         updateTypewriterScrollState(from: previousProfile, to: profile)
         activeReadingProfile = profile
         hasAppliedTypography = true
+        defer { editorSpokenWordProfileDidChange() }
 
         let theme = Theme.theme(for: profile)
         // `resolved(for:)`, not `option(for:)?` + a bare `?? .systemFont(…)` tail: a RETIRED
@@ -398,6 +441,10 @@ final class LineformTextView: NSTextView {
         if !aiMarkRangesStorage.isEmpty {
             // Mark's wash is baked into temporary attributes too.
             refreshAIMarks()
+        }
+        if let marks = changeMarksStorage, !marks.ai.isEmpty {
+            // So is the AI ink.
+            refreshAIInk()
         }
         refreshReadingAssists()
         refreshSelectionToolbarIfVisible()
@@ -628,6 +675,7 @@ final class LineformTextView: NSTextView {
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.editorDidScroll(from: self)
         refreshHistoryRecededInkAfterScrollIfNeeded()
+        refreshAIInkAfterScrollIfNeeded()
         scheduleVisibleTokensRefreshAfterScroll()
         scheduleVisibleTopRangeReportAfterScroll()
         refreshSelectionToolbarIfVisible()
@@ -883,6 +931,20 @@ final class LineformTextView: NSTextView {
         textFormat = .plainText
         LineformTextFormatMenuState.shared.setTextFormat(.plainText)
         textFormatChangeHandler?(.plainText, conversion)
+    }
+
+    /// Format ▸ Convert to Markdown: quick plain notes become clean, basic Markdown
+    /// (`NotesToMarkdown`), as one undo step. Offered only while the note has no Markdown of the
+    /// writer's own; the menu greys it out otherwise (`LineformTextFormatMenuState`).
+    @objc func convertNotesToMarkdown(_ sender: Any?) {
+        let text = string
+        guard textFormat == .markdown, NotesToMarkdown.isOffered(for: text) else { return }
+        applyWholeTextReplacement(MarkdownEdit(text: NotesToMarkdown.convert(text), selectedRange: NSRange(location: 0, length: 0)))
+        undoManager?.setActionName(NotesToMarkdown.title)
+        scrollRangeToVisible(NSRange(location: 0, length: 0))
+        NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [
+            .announcement: NotesToMarkdown.doneAnnouncement, .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 
     @objc func restoreConvertedMarkdown(_ sender: Any?) {
@@ -1163,12 +1225,26 @@ final class LineformTextView: NSTextView {
         rect
     }
 
+    /// Text invalidation covers the glyphs only; the margin bars (`drawMarginBars`) sit left of
+    /// them, so every repaint is widened to the whole row, or a bar would draw only on the next
+    /// full redraw.
+    override func setNeedsDisplay(_ rect: NSRect, avoidAdditionalLayout flag: Bool) {
+        super.setNeedsDisplay(NSRect(x: bounds.minX, y: rect.minY, width: bounds.width, height: rect.height),
+                              avoidAdditionalLayout: flag)
+    }
+
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         drawEmptyStatePlaceholderIfNeeded()
         // History first: its hover/selection fills are opaque, so search matches stay on top.
         drawHistoryIfNeeded()
         drawSearchHighlightsIfNeeded()
+        // Orange change marks under the blue selection.
+        drawChangeMarks(in: rect)
+        // Quote bars and the accepted-AI bar, in the left margin.
+        drawMarginBars(in: rect)
+        // Read Aloud's word, under the selection.
+        drawEditorSpokenWord(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).
         drawHighlighterSelection(in: rect)
         drawReadingRulerIfNeeded()
@@ -1517,8 +1593,8 @@ final class LineformTextView: NSTextView {
         for range in rangesToDraw {
             let isActive = range == activeSearchHighlightRange
             let color = isActive
-                ? NSColor.controlAccentColor.withAlphaComponent(0.22)
-                : NSColor.systemYellow.withAlphaComponent(0.28)
+                ? NSColor.controlAccentColor.withAlphaComponent(LineformColors.washAlpha(0.22, over: backgroundColor))
+                : NSColor.systemYellow.withAlphaComponent(LineformColors.washAlpha(0.28, over: backgroundColor))
             color.setFill()
 
             for rect in rectsForCharacterRange(range) {
@@ -1572,7 +1648,7 @@ final class LineformTextView: NSTextView {
             return
         }
 
-        NSColor.controlAccentColor.withAlphaComponent(Self.readingRulerFillOpacity).setFill()
+        NSColor.controlAccentColor.withAlphaComponent(LineformColors.washAlpha(Self.readingRulerFillOpacity, over: backgroundColor)).setFill()
         rect.insetBy(dx: -6, dy: -2).fill()
     }
 

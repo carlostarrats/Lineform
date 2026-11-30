@@ -3,9 +3,10 @@ import SwiftUI
 
 /// The word menu's Settings, as the approved mockup (`word-menu.html`, `settings`): single-line
 /// rows with no visible description and no icons. First the mockup's three switches (tinted
-/// Lineform blue): Automatic Dark Mode, Check spelling while typing, In-app notifications. Then
+/// Lineform blue): Automatic Dark Mode, Check spelling while typing, Lineform announcements. Then
 /// the "Files" group: Show iCloud in Files (only when this device's iCloud container resolves),
-/// Show Hidden Folders, and Sort folders by with its value on the right. Then the "History" group's
+/// Show Hidden Folders, Sort folders by with its value on the right, and Workspace Folders (its rows
+/// and Add Folder… while on, `WorkspaceFoldersRows`). Then the "History" group's
 /// Clear Version History. Each row's explanation is VoiceOver's hint, never drawn text. The values
 /// are `AppSettings`, per device, under the Mac's keys. (Check Document Now is the format row's
 /// Check Spelling, 2026-11-24.)
@@ -19,6 +20,7 @@ struct SettingsSection: View {
     /// The store Clear History empties: the app's one History store.
     var historyStore: PassageHistoryPersisting
     @State private var isConfirmingClearHistory = false
+    @Environment(\.wordMenuPalette) private var palette
 
     init(
         settings: AppSettings,
@@ -48,6 +50,7 @@ struct SettingsSection: View {
     static var rowTitles: [String] {
         rows.map(\.title)
             + [iCloudRow.title, FilesSection.hiddenFoldersTitle, FilesSection.sortMenuTitle]
+            + [WorkspaceFoldersRows.title, WorkspaceFoldersRows.addTitle]
             + [clearHistoryTitle]
     }
 
@@ -82,7 +85,7 @@ struct SettingsSection: View {
             ),
             Row(
                 id: "announcements",
-                title: String(localized: "In-app notifications"),
+                title: String(localized: "Lineform announcements"),
                 note: String(localized: "Occasional news about new versions, checked once a day. Nothing about you or your documents is sent. When off, Lineform makes no automatic network request."),
                 value: \.checksForAnnouncements
             ),
@@ -106,7 +109,7 @@ struct SettingsSection: View {
     }
 
     var body: some View {
-        WordMenuPageScaffold(title: WordMenuItem.settings.title) {
+        WordMenuPageScaffold(title: WordMenuItem.settings.title, startsWithRows: true) {
             ForEach(Self.rows) { row in toggle(row) }
             if let files {
                 WordMenuGroupLabel(title: Self.filesGroupTitle)
@@ -120,8 +123,21 @@ struct SettingsSection: View {
                     )
                 )
                 sortMenu(files)
+                // Workspace Folders: a group of its own, with one line saying what it is for
+                // (owner review B, 2026-11-27).
+                WordMenuGroupLabel(title: WorkspaceFoldersRows.groupTitle)
+                    .padding(.top, 12)
+                Text(WorkspaceFoldersRows.caption)
+                    .font(.footnote)
+                    .foregroundStyle(palette.color(palette.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, WordMenuNote.gapBelow)
+                WorkspaceFoldersRows(files: files)
             }
+            // Clear Version History deletes: its own group, last, with space above it.
             WordMenuGroupLabel(title: Self.historyGroupTitle)
+                .padding(.top, 12)
             WordMenuRow(title: Self.clearHistoryTitle, accessory: .none, isDestructive: true) {
                 isConfirmingClearHistory = true
             }

@@ -8,12 +8,14 @@ enum PhoneExportFormat: String, CaseIterable {
     case pdf
     case html
     case markdown
+    case plainText
 
     var fileExtension: String {
         switch self {
         case .pdf: return "pdf"
         case .html: return "html"
         case .markdown: return "md"
+        case .plainText: return "txt"
         }
     }
 
@@ -23,6 +25,7 @@ enum PhoneExportFormat: String, CaseIterable {
         case .pdf: return String(localized: "Export PDF\u{2026}")
         case .html: return String(localized: "Export HTML\u{2026}")
         case .markdown: return String(localized: "Export Markdown\u{2026}")
+        case .plainText: return String(localized: "Export Plain Text\u{2026}")
         }
     }
 

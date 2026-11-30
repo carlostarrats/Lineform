@@ -1,13 +1,15 @@
 import AppIntents
 import AppKit
 
-// Apple Shortcuts / Spotlight / Siri integration (and Raycast, which runs any Shortcut). Two
-// deliberately minimal, local-first actions — no network, no new entitlement:
+// Apple Shortcuts / Spotlight / Siri integration (and Raycast, which runs any Shortcut). Local-first
+// actions — no network, no new entitlement:
 //
 //   • New Lineform Note — opens Lineform with a note pre-filled from the given text.
 //   • Open in Lineform — opens a Markdown/text file in Lineform.
+//   • Add to Lineform Note, Get Note Text, Find Notes, Open Lineform Note — over the notes in the
+//     iCloud folder and the Workspace Folders (`LineformNoteIntents.swift`, `MacNoteLibrary`).
 //
-// Both are foreground intents (they present a window). Opening always routes through Launch
+// The first two are foreground intents (they present a window). Opening always routes through Launch
 // Services targeting THIS app bundle, so it lands in Lineform (never TextEdit for a .txt) and the
 // sandbox grants access to a user-picked file the same way a Finder double-click does. A new note
 // is staged into the app's OWN container (always writable under the sandbox) and opened through the
@@ -69,15 +71,60 @@ struct LineformAppShortcuts: AppShortcutsProvider {
             shortTitle: "Open in Lineform",
             systemImageName: "doc.text"
         )
+        // The note actions (`LineformNoteIntents.swift`), as on iPhone; their phrases are in the
+        // same `AppShortcuts.xcstrings`.
+        AppShortcut(
+            intent: AddToLineformNoteIntent(),
+            phrases: [
+                "Add to a note in \(.applicationName)",
+                "Add text to a note in \(.applicationName)"
+            ],
+            shortTitle: "Add to Note",
+            systemImageName: "text.append"
+        )
+        AppShortcut(
+            intent: GetLineformNoteTextIntent(),
+            phrases: [
+                "Get note text from \(.applicationName)"
+            ],
+            shortTitle: "Get Note Text",
+            systemImageName: "doc.plaintext"
+        )
+        AppShortcut(
+            intent: FindLineformNotesIntent(),
+            phrases: [
+                "Find notes in \(.applicationName)",
+                "Search notes in \(.applicationName)"
+            ],
+            shortTitle: "Find Notes",
+            systemImageName: "magnifyingglass"
+        )
+        AppShortcut(
+            intent: OpenLineformNoteIntent(),
+            phrases: [
+                "Open a note in \(.applicationName)"
+            ],
+            shortTitle: "Open Note",
+            systemImageName: "doc.text.magnifyingglass"
+        )
     }
 }
 
-enum LineformShortcutError: Error, CustomLocalizedStringResourceConvertible {
+enum LineformShortcutError: Error, Equatable, CustomLocalizedStringResourceConvertible {
     case noFileURL
+    /// Open Lineform Note: the note is gone (its root was removed, or the file was).
+    case couldNotOpen
+    /// Add to Lineform Note: the note could not be read as text or written, or the editor refused
+    /// the edit (an AI review is up or running, History mode, or an input method is composing).
+    case couldNotAddText
+    /// Get Note Text (and Add): the note is gone, or could not be read as text.
+    case couldNotReadNote
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .noFileURL: return "That file couldn't be opened in Lineform."
+        case .noFileURL, .couldNotOpen: return "That file couldn't be opened in Lineform."
+        case .couldNotAddText: return "Lineform couldn't add the text to the note."
+        case .couldNotReadNote: return "That note couldn't be read."
         }
     }
 }
@@ -106,6 +153,7 @@ enum LineformShortcutSupport {
         let name = uniqueFileName(for: text, in: directory)
         let url = directory.appendingPathComponent(name)
         try Data(text.utf8).write(to: url)
+        MacChangeMarks.noteWrite(text, to: url)
         return url
     }
 

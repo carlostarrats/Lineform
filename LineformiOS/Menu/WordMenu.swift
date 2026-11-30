@@ -38,6 +38,8 @@ struct WordMenu: View {
     var onThemes: () -> Void
     /// Read Aloud: the screen closes the menu and starts reading.
     var onReadAloud: () -> Void
+    /// Present: the screen closes the menu and shows the slides.
+    var onPresent: () -> Void = {}
     /// History: the screen closes the menu and enters History mode on the passage.
     var onShowHistoryPassage: (UUID) -> Void
     /// Connect Your AI ▸ Ask AI… for the whole document (after the menu closes).
@@ -48,8 +50,11 @@ struct WordMenu: View {
     var layer: Layer = .pages
     /// A word opened its page: the screen slides the card back over the words, showing it.
     var onPageOpened: () -> Void = {}
-    /// ← left the first page: the screen slides the card out to the words again.
+    /// ← left the first page: the screen slides the card out to the words again, the page still
+    /// in it (parked).
     var onBackToWords: () -> Void = {}
+    /// Esc on the words with a page parked: the card slides back over them, showing that page.
+    var onReturnToPage: () -> Void = {}
 
     /// The menu is a slide-over (owner, 2026-11-26): the page card shrinks and moves right to
     /// show the words behind it, and a section opens INSIDE the card, which slides back.
@@ -67,8 +72,14 @@ struct WordMenu: View {
         nonmutating set { currentSession.navigation = newValue }
     }
     @State private var fileActions = FilesItemActions()
+    /// A page has been on screen `cornerSettleDelay` untouched by navigation: the ← has faded and
+    /// the page button is ⋯, as on the document after a card opened it (owner, 2026-11-29: "it
+    /// should be consistent"). Never while VoiceOver runs.
+    @State private var cornerButtonsSettled = false
     /// Bumped when a background count lands, so the status line shows it.
     @State private var countsGeneration = 0
+    /// Bumped when a background slide check lands, so Present shows.
+    @State private var slidesGeneration = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var palette: WordMenuPalette { WordMenuPalette.forTheme(Theme.theme(for: profile)) }
@@ -102,6 +113,11 @@ struct WordMenu: View {
         return url.deletingPathExtension().lastPathComponent
     }
 
+    /// The status line's name: the file name WITH its extension, as on the page, or Untitled.
+    static func fileName(for url: URL?) -> String {
+        url?.lastPathComponent ?? documentTitle(for: nil)
+    }
+
     /// "1,240 words", or characters for predominantly CJK text (whose word count would be a
     /// sentence count), as the Mac's counts are.
     static func countText(_ statistics: DocumentStatistics) -> String {
@@ -115,6 +131,47 @@ struct WordMenu: View {
     static func statusAccessibilityLabel(title: String, saveState: String, statistics: DocumentStatistics) -> String {
         let counts = DocumentStatusText.countsAccessibilityText(statistics)
         return String(localized: "\(title), \(saveState), \(counts)")
+    }
+
+    // MARK: - Convert to Markdown
+
+    /// The longest text (UTF-16) checked for the offer as the menu opens; quick notes are far
+    /// shorter, and a long document is not walked.
+    static let convertToMarkdownLimit = 100_000
+
+    /// Whether the pill shows: the note has text and no Markdown of the writer's own.
+    static func offersConvertToMarkdown(_ text: String) -> Bool {
+        (text as NSString).length <= convertToMarkdownLimit && NotesToMarkdown.isOffered(for: text)
+    }
+
+    /// Convert to Markdown (owner, 2026-11-28): a small text pill under the status line, shown
+    /// only while the note has no Markdown. A tap converts the whole note as one undo step and
+    /// closes the menu, so the page shows the result.
+    @ViewBuilder
+    private var convertToMarkdownButton: some View {
+        let text = editor.currentText
+        if Self.offersConvertToMarkdown(text) {
+            Button {
+                let converted = NotesToMarkdown.convert(text)
+                let whole = NSRange(location: 0, length: (text as NSString).length)
+                guard editor.replace(range: whole, with: converted) else { return }
+                // The page shows the converted note from its top.
+                editor.selectRange(NSRange(location: 0, length: 0))
+                editor.scrollToCharacterRange(NSRange(location: 0, length: 0))
+                onClose()
+                UIAccessibility.post(notification: .announcement, argument: NotesToMarkdown.doneAnnouncement)
+            } label: {
+                Text(verbatim: NotesToMarkdown.title)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.color(palette.blueText))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .tint(palette.color(palette.blueText))
+            .padding(.top, 12)
+            .accessibilityIdentifier("wordMenu.convertToMarkdown")
+        }
     }
 
     // MARK: - Body
@@ -147,10 +204,11 @@ struct WordMenu: View {
             topWashBand(palette)
         }
         .modifier(WordMenuLayerChrome(palette: palette, session: currentSession))
-        .accessibilityAction(.escape) { onClose() }
+        .accessibilityAction(.escape) { leaveWords() }
         .background {
-            // Esc on a hardware keyboard closes the menu from the words.
-            Button(String(localized: "Close menu")) { onClose() }
+            // Esc on a hardware keyboard: what a tap on the card does (back to the parked page,
+            // else close the menu).
+            Button(String(localized: "Close menu")) { leaveWords() }
                 .keyboardShortcut(.cancelAction)
                 .hidden()
         }
@@ -173,35 +231,56 @@ struct WordMenu: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            // While the keyboard is up the corner buttons ride on it: the page's safe area keeps
+            // their band, so a focused field scrolls in above them, never under them.
+            .safeAreaPadding(.bottom, keyboardLift > 0
+                ? WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 8 : 0)
             topWashBand(palette)
             // The ← sits alone at the bottom left; the page button never moves (owner review 4,
-            // and 2026-11-26: the ← stays where it was).
+            // and 2026-11-26: the ← stays where it was). It fades once the page has settled.
+            if !cornerButtonsSettled {
+                WordMenuCornerButton(
+                    glyph: .back,
+                    ink: palette.ink,
+                    isDark: palette.isDark,
+                    action: { back() }
+                )
+                .accessibilityIdentifier("wordMenu.corner")
+                .padding(MarkdownEditor.chromeMargin)
+                .padding(.bottom, keyboardLift)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // The lift is measured here; SwiftUI's own keyboard avoidance would add it twice
+                // (owner review 6: the buttons sat far up under the search bar).
+                .ignoresSafeArea(.keyboard)
+                .transition(.opacity)
+            }
+            // The page button; once settled, ⋯: the words come out with this page in the card.
             WordMenuCornerButton(
-                glyph: .back,
+                glyph: cornerButtonsSettled ? .more : .document,
                 ink: palette.ink,
                 isDark: palette.isDark,
-                action: { back() }
+                action: { cornerButtonsSettled ? showWords() : onClose() }
             )
-            .accessibilityIdentifier("wordMenu.corner")
-            .padding(MarkdownEditor.chromeMargin)
-            .padding(.bottom, keyboardLift)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            // The lift is measured here; SwiftUI's own keyboard avoidance would add it twice
-            // (owner review 6: the buttons sat far up under the search bar).
-            .ignoresSafeArea(.keyboard)
-            WordMenuCornerButton(
-                glyph: .document,
-                ink: palette.ink,
-                isDark: palette.isDark,
-                action: { onClose() }
-            )
-            .accessibilityIdentifier("wordMenu.document")
+            .id(cornerButtonsSettled)
+            .transition(.opacity)
+            .accessibilityIdentifier(cornerButtonsSettled ? "wordMenu.more" : "wordMenu.document")
             .padding(MarkdownEditor.chromeMargin)
             .padding(.bottom, keyboardLift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea(.keyboard)
         }
         .transaction { $0.animation = nil }
+        // Inside the transaction above, so the fade still animates (0.22 s, the document's ←).
+        .animation(.easeOut(duration: Self.cornerFadeDuration), value: cornerButtonsSettled)
+        .task(id: navigation) {
+            // Every page change (a folder, back, the card tapped back in) brings the ← back.
+            cornerButtonsSettled = false
+            guard !navigation.isOnWordList, !navigation.isParked,
+                  !UIAccessibility.isVoiceOverRunning else { return }
+            try? await Task.sleep(for: Self.cornerSettleDelay)
+            guard !Task.isCancelled, !UIAccessibility.isVoiceOverRunning else { return }
+            cornerButtonsSettled = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardLift = Self.keyboardLift(from: note)
         }
@@ -266,18 +345,50 @@ struct WordMenu: View {
 
     private var showsFiles: Bool { navigation.top?.showsFiles == true }
 
-    /// ← inside a page: back one page; from the first page, back to the words (the screen
-    /// slides the card out again).
+    /// How long a page shows its ← before it fades and the page button becomes ⋯: the
+    /// document's ← (`DocumentScreen.resumeButtonDuration`), so both behave alike.
+    static let cornerSettleDelay: Duration = .seconds(4)
+    static let cornerFadeDuration: TimeInterval = 0.22
+
+    /// ⋯ on a settled page: the words come out with this page parked in the card.
+    private func showWords() {
+        navigation.park()
+        onBackToWords()
+    }
+
+    /// Leaving the words the way the card on the right does: to the page parked in it, or to the
+    /// document.
+    private func leaveWords() {
+        navigation.isParked ? onReturnToPage() : onClose()
+    }
+
+    /// ← inside a page: back one page; from the first page, back to the words with that page
+    /// still in the card (the screen slides the card out again). A tap on the card goes back to it.
     private func back() {
-        if !navigation.back() { return onClose() }
+        if navigation.isOnWordList { return onClose() }
+        if navigation.stack.count == 1 {
+            // The page stays in the card at the strip: the card shows where the writer was, not
+            // the document they never went back to (owner, 2026-11-29).
+            navigation.park()
+            onBackToWords()
+            return
+        }
+        navigation.back()
         // The page left is gone: a page opened at its depth later starts at the top.
         let depth = navigation.stack.count
         currentSession.scrollOffsets = currentSession.scrollOffsets.filter { $0.key <= depth }
-        if navigation.isOnWordList { onBackToWords() }
     }
 
     private func open(_ page: WordMenuPage) {
         WordMenuTiming.begin(.openPage)
+        if navigation.isParked {
+            // A word chosen with a page parked in the card: that word's page (the parked one
+            // keeps its scroll when it is the same word).
+            if navigation.stack != [page] { currentSession.scrollOffsets = [:] }
+            navigation.openFromWords(page)
+            onPageOpened()
+            return
+        }
         let fromWords = navigation.isOnWordList
         navigation.push(page)
         if fromWords { onPageOpened() }
@@ -289,19 +400,75 @@ struct WordMenu: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    statusLine
+                    header
                         .padding(.top, WordMenuMetrics.headerTop)
                     Spacer(minLength: 24)
                     words
                         .padding(.bottom, WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 24)
+                        // The words stop short of the page strip on the right, so a long one
+                        // (German "Markdown-Grundlagen") shrinks to fit instead of going under it.
+                        .padding(.trailing, MenuSlideOverMotion.strip)
                 }
                 .padding(.horizontal, WordMenuMetrics.wordInset)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: Self.restingListHeight ?? proxy.size.height, alignment: .topLeading)
             }
-            .defaultScrollAnchor(.bottom)
+            // Laid out from the top, always. Anchored to the bottom, a list taller than the screen
+            // (a smaller phone, larger text) followed the scroll view's bottom edge, and the
+            // keyboard going down as the menu opened moved every word down (owner, 2026-11-29).
+            .defaultScrollAnchor(.top)
             .scrollBounceBehavior(.basedOnSize)
+            // The page's keyboard is still going down as the menu opens: it must never reach the
+            // list, as an inset or a shorter frame.
+            .ignoresSafeArea(.keyboard)
         }
         .onAppear { WordMenuTiming.wordListAppeared() }
+    }
+
+    /// The height the word list is laid out in: the window's, less its top and bottom safe areas,
+    /// which the keyboard never changes. The list's own frame shrank while the page's keyboard
+    /// went down as the menu opened, and every word (laid out from the bottom of that frame)
+    /// dropped once it was gone (owner, 2026-11-29, on every phone).
+    static var restingListHeight: CGFloat? {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).first(where: \.isKeyWindow) else { return nil }
+        return window.bounds.height - window.safeAreaInsets.top - window.safeAreaInsets.bottom
+    }
+
+    /// The status line and the Convert pill, in a block whose height never changes (owner,
+    /// 2026-11-28: "Everything files and below should not move"). A hidden template — three status
+    /// lines and the pill — sets the height, so "Untitled" alone, the save state arriving, the
+    /// counts arriving and the pill coming or going all happen inside the same space.
+    private var header: some View {
+        let secondary = palette.color(palette.secondary)
+        let template = VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: Self.fileName(for: document.url))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                // The translated word, so the template is as wide as the line it holds the place of.
+                Text(verbatim: Self.saveStateText(hasFile: true, text: "", lastSyncedText: ""))
+                Text(verbatim: "0 words")
+            }
+            .font(.subheadline)
+            .padding(.trailing, MenuSlideOverMotion.strip)
+            Button {} label: {
+                Text(verbatim: NotesToMarkdown.title).font(.footnote.weight(.medium))
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .padding(.top, 12)
+        }
+        return template
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hidden()
+            .accessibilityHidden(true)
+            .overlay(alignment: .topLeading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    statusLine
+                    convertToMarkdownButton
+                }
+                .foregroundStyle(secondary)
+            }
     }
 
     /// The status line. The counts walk the whole text (about 70 ms for 1 MB in the simulator,
@@ -329,31 +496,35 @@ struct WordMenu: View {
 
     private var fullStatusLine: some View {
         _ = countsGeneration
-        let title = Self.documentTitle(for: document.url)
+        // The full file name, ".md" included, the same as the page's name tag (owner, 2026-11-28).
+        let title = Self.fileName(for: document.url)
         let saveState = Self.saveStateText(for: document)
         let text = document.text
         let statistics = WordMenuStatusCounts.cached(for: text)
         // The name is plain text here: Rename… lives on the page itself (`DocumentNameTag`,
         // owner review 4: the menu's tappable name was not discoverable).
-        var line = AttributedString(title)
-        line.foregroundColor = palette.color(palette.secondary)
-        var separator = AttributedString(" · ")
-        separator.foregroundColor = palette.color(palette.secondary)
-        line += separator
-        var state = AttributedString(saveState)
-        state.foregroundColor = Self.isSaved(document) ? palette.color(palette.saved) : palette.color(palette.secondary)
-        line += state
-        if let statistics {
-            var counts = AttributedString(" · " + Self.countText(statistics))
-            counts.foregroundColor = palette.color(palette.secondary)
-            line += counts
-        }
+        // Three lines — the name, the save state, the counts. The name keeps to one line, cut in
+        // the middle so ".md" stays (owner simulator review, 2026-11-28: two lines was too much).
+        let secondary = palette.color(palette.secondary)
         let label = statistics.map { Self.statusAccessibilityLabel(title: title, saveState: saveState, statistics: $0) }
             ?? "\(title), \(saveState)"
-        let lineText = Text(line)
-            .font(.subheadline)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-            .multilineTextAlignment(.leading)
+        let lineText = VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: title)
+                .foregroundStyle(secondary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .truncationMode(.middle)
+            Text(verbatim: saveState)
+                .foregroundStyle(Self.isSaved(document) ? palette.color(palette.saved) : secondary)
+            // The counts line is always laid out (empty until counted), so its arrival never
+            // moves anything (owner, 2026-11-28: the menu jumped after Return).
+            Text(verbatim: statistics.map(Self.countText) ?? " ")
+                .foregroundStyle(secondary)
+                .accessibilityHidden(statistics == nil)
+        }
+        .font(.subheadline)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, MenuSlideOverMotion.strip)
         return lineText
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
@@ -369,7 +540,19 @@ struct WordMenu: View {
     }
 
     private var words: some View {
-        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true)
+        _ = slidesGeneration
+        let text = document.text
+        let hasSlides = SlidesAvailability.cached(for: text)
+        // Present is decided once per open and then held: this note's own answer (worked out now
+        // for any normal-length note), else the last answer for a long note not checked yet. A
+        // row that came or went while the menu was up moved every word (owner, 2026-11-29).
+        let session = currentSession
+        let showsSlides = session.showsPresent
+            ?? SlidesAvailability.answerNow(for: text)
+            ?? SlidesAvailability.lastAnswer
+            ?? false
+        if session.showsPresent == nil { session.showsPresent = showsSlides }
+        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: showsSlides)
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(items.filter { $0.style != .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
@@ -379,6 +562,12 @@ struct WordMenu: View {
                 WordMenuWordButton(item: item) { choose(item) }
             }
         }
+        // Not known yet (the screen's check had not run for this text): off the open path.
+        .task(id: hasSlides == nil) {
+            guard hasSlides == nil else { return }
+            await SlidesAvailability.check(text)
+            slidesGeneration += 1
+        }
     }
 
     private func choose(_ item: WordMenuItem) {
@@ -386,6 +575,7 @@ struct WordMenu: View {
         case .page(let page): open(page)
         case .themesSheet: onThemes()
         case .readAloud: onReadAloud()
+        case .present: onPresent()
         }
     }
 
@@ -437,6 +627,7 @@ struct WordMenuWordButton: View {
     var action: () -> Void
 
     @Environment(\.wordMenuPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var largeSize = WordMenuMetrics.largeWordSize
     @ScaledMetric(relativeTo: .title3) private var smallSize = WordMenuMetrics.smallWordSize
 
@@ -451,6 +642,9 @@ struct WordMenuWordButton: View {
                 .tracking(isSmall ? 0 : -0.68)
                 .foregroundStyle(palette.color(ink))
                 .multilineTextAlignment(.leading)
+                // One line that shrinks to fit (accessibility sizes wrap instead).
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.7)
                 .padding(.vertical, isSmall ? 8 : 3)
                 // A small word's row is drawn 40 pt (§19); its target still reaches 44 pt, the
                 // extra 2 pt above and below taken back so the rows keep the mockup's pitch.
@@ -553,7 +747,7 @@ enum WordMenuWarmUp {
         hasRun = true
         await Task.detached(priority: .utility) {
             _ = FontOption.availableGroupedOptions
-            for name in ["AtkinsonHyperlegible-Regular", "OpenDyslexic-Regular"] {
+            for name in [AtkinsonNextFace.romanPostScriptName, "OpenDyslexic-Regular"] {
                 _ = UIFont(name: name, size: 17)
             }
         }.value
@@ -610,18 +804,24 @@ enum MenuSlideOverMotion {
     static let scale: CGFloat = 0.9
     /// The card's corner radius while the words are out (as drawn, after the scale).
     static let cornerRadius: CGFloat = 40
-    /// How far the words slide in from as the card moves.
-    static let wordsTravel: CGFloat = 36
+    /// How far the words slide in from as the card moves: none. They fade in where they sit
+    /// (owner review B, 2026-11-27: the words must not move when ⋯ opens).
+    static let wordsTravel: CGFloat = 0
 
-    /// The ⋯ open (the mockup's stiffness 320 × 3: about 0.2 s).
+    /// One pace for every move of the card (owner TestFlight review, 2026-11-28: "make everything
+    /// match the speed of Themes"): the ⋯ open, a section opening, ← back to the words, closing.
+    /// About a sheet's rise, so Themes (the card closing while its sheet rises) and Files, Outline
+    /// and the rest (the card closing round the section) feel the same.
+    static let response: Double = 0.34
+
+    /// The ⋯ open.
     static func open(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 2 * .pi / (960).squareRoot(), dampingFraction: 0.81)
+        reduceMotion ? nil : .spring(response: response, dampingFraction: 0.86)
     }
 
-    /// Every other move: a section sliding back, the card sliding out again, closing (the
-    /// mockup's 600 × 3: about 0.15 s). Themes, Files, Outline and the rest all move alike.
+    /// Every other move: a section sliding back, the card sliding out again, closing.
     static func move(reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : .spring(response: 2 * .pi / (1800).squareRoot(), dampingFraction: 0.81)
+        reduceMotion ? nil : .spring(response: response, dampingFraction: 0.86)
     }
 
     /// The card's scale at `reveal` (0: the page fills the screen; 1: the strip shows).
@@ -632,6 +832,13 @@ enum MenuSlideOverMotion {
     /// How far right the card's left edge sits at `reveal` in a screen `width` wide.
     static func cardOffset(_ reveal: CGFloat, width: CGFloat) -> CGFloat {
         max(reveal, -0.05) * (width - strip)
+    }
+
+    /// The words' size as the card moves: they grow very slightly towards full size, as if
+    /// coming closer (X's slide-over; owner TestFlight review, 2026-11-28: barely seen, felt).
+    static let wordsRestScale: CGFloat = 0.96
+    static func wordsScale(_ reveal: CGFloat) -> CGFloat {
+        wordsRestScale + (1 - wordsRestScale) * min(max(reveal, 0), 1)
     }
 
     /// The words' opacity: they come in once the card is a little way out.
@@ -653,7 +860,17 @@ enum MenuSlideOverMotion {
 struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Animatable {
     var reveal: CGFloat
     var isActive: Bool
+    /// The menu is closing: the page takes touches again at once (it is at its final frame), and
+    /// nothing on the words or the strip does. The page never waits on the close animation's
+    /// completion to be usable (owner, 2026-11-28: after ⋯ → menu → back, taps stopped placing the
+    /// caret until the app was restarted).
+    var isClosing: Bool = false
     var showsPage: Bool
+    /// ← from a section to the words: the section stays in the card at the strip, the words are
+    /// out to choose from, and a tap on the card goes back to that section.
+    var isPageParked: Bool = false
+    /// The strip's VoiceOver name: "Close menu", or "Back to Files" with a section parked.
+    var stripLabel: String = WordMenuCornerButton.Glyph.close.accessibilityLabel
     var cardColor: Color
     /// What shows round the card's corners: the words' wash (the card is never clipped — a clip
     /// moves the editor's text up under the mode switch — so its corners are covered instead).
@@ -689,18 +906,20 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
         let centreY = outsets.top + (height - outsets.top - outsets.bottom) / 2
         let cardRect = CGRect(x: offset, y: centreY * (1 - scale), width: width * scale, height: height * scale)
         content
-            .accessibilityHidden(isActive)
+            .accessibilityHidden(isActive && !isClosing)
             // While the menu is up the page takes no touches: a tap on the words during the open
             // reached the editor under them (it is hit-tested at its final frame, not the drawn one)
-            // and raised the keyboard over the menu.
-            .allowsHitTesting(!isActive)
+            // and raised the keyboard over the menu. Closing, it takes them again at once.
+            .allowsHitTesting(!isActive || isClosing)
             .overlay {
                 if isActive && showsPage {
-                    page.transition(.opacity)
+                    page
+                        .accessibilityHidden(isPageParked && out)
+                        .transition(.opacity)
                 }
             }
             .overlay {
-                if out {
+                if out && !isClosing {
                     Button(action: onStripTap) {
                         Color.clear.contentShape(Rectangle())
                     }
@@ -710,7 +929,7 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                             .onChanged { onStripDrag(1 + $0.translation.width / travel) }
                             .onEnded { onStripDragEnd(1 + $0.predictedEndTranslation.width / travel) }
                     )
-                    .accessibilityLabel(WordMenuCornerButton.Glyph.close.accessibilityLabel)
+                    .accessibilityLabel(stripLabel)
                     .accessibilityIdentifier("wordMenu.corner")
                     .ignoresSafeArea()
                 }
@@ -744,15 +963,42 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                         .scaleEffect(scale, anchor: .leading)
                         .offset(x: offset)
                         .accessibilityHidden(true)
+                    if showsPage {
+                        // A section inside the card (Files, Outline…): the card is the menu's
+                        // wash edge to edge. The section's own wash stops at the safe area, so the
+                        // band behind the clock showed the page colour until the card landed, then
+                        // snapped to the wash: a flash at every section (owner, build 52).
+                        cornerFill
+                            .mask {
+                                Path(roundedRect: cardRect, cornerRadius: MenuSlideOverMotion.cornerRadius * k, style: .continuous)
+                            }
+                            .ignoresSafeArea()
+                            .transition(.opacity)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
                 }
             }
             .background {
                 if isActive {
                     words
                         .offset(x: -MenuSlideOverMotion.wordsTravel * (1 - k))
+                        .scaleEffect(MenuSlideOverMotion.wordsScale(reveal), anchor: .center)
                         .opacity(showsPage && k < 0.001 ? 0 : MenuSlideOverMotion.wordsOpacity(reveal))
-                        .allowsHitTesting(out && !showsPage)
-                        .accessibilityHidden(showsPage && !out)
+                        .allowsHitTesting(out && (!showsPage || isPageParked) && !isClosing)
+                        .accessibilityHidden(showsPage && !isPageParked && !out)
+                }
+            }
+            .background {
+                // The wash stays solid behind the card for as long as the menu is up: it used to
+                // fade with the words, so while the card was nearly full screen the rim round it
+                // (status bar, home indicator, the right edge) showed the window's black — a flash
+                // at every section, open and close (owner TestFlight review, 2026-11-27).
+                if isActive {
+                    cornerFill
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
     }

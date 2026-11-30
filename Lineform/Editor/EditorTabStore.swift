@@ -90,6 +90,9 @@ final class EditorTabStore: ObservableObject {
     /// by `EditorContainerView` (the view is what learns its window). Not weak — it's an Int
     /// identifier, resolved against `NSApp.windows` on use, so a closed window just resolves to nil.
     var windowNumber: Int?
+    /// The note actions' way into this window's on-screen tab (`NoteIntentEditorBridge`), set by
+    /// `EditorContainerView`.
+    var intentBridge: NoteIntentEditorBridge?
     /// DocumentGroup supplies its opened URL after the FileDocument binding is constructed.
     /// Capture that initial URL only once; later URL notifications may belong to an outgoing
     /// tab or to a cancelled Save panel and must never retarget whichever tab is now selected.

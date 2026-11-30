@@ -26,6 +26,8 @@
 	<string>public.app-category.productivity</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Lineform uses the camera to scan printed pages into notes. The photos stay on your iPhone and aren't kept.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -33,11 +35,15 @@
 	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
-	<!-- Portrait only (owner, 2026-11-24): in landscape the keyboard and the format row left
-	     almost no room to write. -->
+	<!-- Portrait, except Read and slides (owner, 2026-11-24 and 2026-11-27): in landscape the
+	     keyboard and the format row left almost no room to write, so Write, Preview, the word menu
+	     and its pages stay upright. This is the LARGEST set the app ever uses; `OrientationGate`
+	     decides the live one, through the app delegate. -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<!-- The on-device folder (the app's Documents) shows in the Files app under
 	     On My iPhone › Lineform, and documents there open in place. -->

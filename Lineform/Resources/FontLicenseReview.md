@@ -4,7 +4,11 @@ Lineform uses native macOS fonts for SF Pro, New York, Monospaced, and Comic San
 
 ## Bundled Font Set
 
-- Atkinson Hyperlegible, copyright 2020 Braille Institute of America, Inc.
+- Atkinson Hyperlegible Next, from Braille Institute of America, Inc.: copyright 2020-2024 The
+  Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next).
+  Bundled as the upstream variable files `AtkinsonHyperlegibleNext[wght].ttf` and
+  `AtkinsonHyperlegibleNext-Italic[wght].ttf` (weights 200–800). It replaced the 2020 Atkinson
+  Hyperlegible in the 2026-11 round.
 - OpenDyslexic, copyright Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
 
 ### Math rendering (SwiftMath)
@@ -21,7 +25,7 @@ Computer Inspirations). SwiftMath vendors a set of open math fonts inside its
 
 The bundled font licenses are included in `Resources/Fonts`:
 
-- `OFL-AtkinsonHyperlegible.txt`
+- `OFL-AtkinsonHyperlegibleNext.txt`
 - `OFL-OpenDyslexic.txt`
 - `SwiftMath-LICENSE.txt` (MIT — the SwiftMath library code)
 - `OFL-SwiftMathFonts.txt` (SIL OFL 1.1 — SwiftMath's OFL math fonts)

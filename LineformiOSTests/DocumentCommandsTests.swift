@@ -168,9 +168,8 @@ final class DocumentCommandsTests: XCTestCase {
         // pinned-en: the approved mockup's rows, in its order (no Paper Size, Styled PDF, Rich Text
         // or Save As on iPhone).
         XCTAssertEqual(ExportPrintSection.rowTitles(for: .markdown), [
-            "Export PDF…", "Export HTML…", "Export Markdown…", "Share…", "Print…", "Convert to Plain Text",
+            "Export PDF…", "Export HTML…", "Export Markdown…", "Export Plain Text…", "Share…", "Print…",
         ])
-        XCTAssertEqual(ExportPrintSection.rowTitles(for: .plainText).last, "Convert to Markdown")
         XCTAssertEqual(AboutSection.rowTitles, ["Check for Updates…", "Lineform Guide", "Privacy Policy", "Terms of Use"])
         XCTAssertFalse(SettingsSection.rowTitles.contains("Check Document Now"), "Check Document Now is the format row's Check Spelling, not a Settings row")
         XCTAssertEqual(AboutSection.versionText(bundle: .main), "Version \(PhoneUpdateCommand.bundleShortVersion())")

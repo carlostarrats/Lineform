@@ -142,6 +142,8 @@ struct HistoryCard: View {
     static let horizontalPadding: CGFloat = 14
     static let verticalPadding: CGFloat = 12
     static let itemSpacing: CGFloat = 10
+    /// The extra room between › and Done.
+    static let arrowsToDoneGap: CGFloat = 18
     static let buttonDiameter: CGFloat = 36
     static let shadowOpacity: CGFloat = 0.15
     static let shadowRadius: CGFloat = 10
@@ -193,8 +195,12 @@ struct HistoryCard: View {
                 versionLine(inks)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.hasSelection {
-                    stepButton(-1, inks)
-                    stepButton(1, inks)
+                    HStack(spacing: Self.itemSpacing) {
+                        stepButton(-1, inks)
+                        stepButton(1, inks)
+                    }
+                    // Clear of Done, so a thumb on › never lands on it (owner, 2026-11-28).
+                    .padding(.trailing, Self.arrowsToDoneGap)
                 }
                 doneButton(inks)
             }
@@ -202,11 +208,26 @@ struct HistoryCard: View {
         .foregroundStyle(ink)
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.vertical, Self.verticalPadding)
-        .background(shape.fill(Color(uiColor: inks.searchFieldWash)))
+        .background(shape.fill(barFill(inks)))
         .shadow(color: .black.opacity(Self.shadowOpacity), radius: Self.shadowRadius, x: 0, y: Self.shadowY)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(HistoryCardModel.title)
         .accessibilityAction(.escape) { onDone() }
+    }
+
+    /// The bar's surface. A Replace With… session is the Files search box's look (owner,
+    /// 2026-11-28): a white card in light with a grey field inside it; dark keeps the soft bar.
+    private func barFill(_ inks: PhoneInk) -> Color {
+        guard model.showsReplacementField, !inks.theme.usesDarkChrome else { return Color(uiColor: inks.searchFieldWash) }
+        return .white
+    }
+
+    /// The replacement field's fill: the Files search field's grey on the white card; on the dark
+    /// bar, the ink faintly.
+    private func fieldFill(_ inks: PhoneInk) -> Color {
+        inks.theme.usesDarkChrome
+            ? Color(uiColor: inks.theme.textColor).opacity(0.10)
+            : Color(red: 0xED / 255, green: 0xEC / 255, blue: 0xE9 / 255)
     }
 
     /// "Version 2/2", or the hint while nothing is selected. The bar's commands for VoiceOver sit
@@ -361,16 +382,13 @@ struct HistoryCard: View {
             .accessibilityLabel(HistoryCardModel.addTitle)
             .accessibilityIdentifier("history.add")
         }
-        .padding(.leading, 12)
+        .padding(.leading, 10)
         .padding(.trailing, 5)
         .frame(minHeight: 40)
+        // The Files search field: grey, radius 10, no border.
         .background {
-            RoundedRectangle(cornerRadius: LineformDesign.Radius.row, style: .continuous)
-                .fill(Color(uiColor: inks.page))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: LineformDesign.Radius.row, style: .continuous)
-                .strokeBorder(inks.color(.controlEdge), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(fieldFill(inks))
         }
     }
 

@@ -23,6 +23,15 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
     /// restore, then cleared. Mirrors the Write-mode editor's `requestedScrollToTopRange`.
     @Binding var requestedScrollToTopRange: NSRange?
     var splitScrollSynchronizer: SplitScrollSynchronizer?
+    /// Read (true) or Split's preview (false): Line focus and the word highlight draw in Read only.
+    var isReadMode = false
+    /// Read only: the window's read-aloud, for the word highlight.
+    var speechController: SpeechController?
+    /// The document's change marks, the document's text now (the render may lag it), and whether
+    /// they show (not while History mode is up).
+    var changeMarks: DocumentChangeMarks? = nil
+    var liveText = ""
+    var showsChangeMarks = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSScrollView()
@@ -39,11 +48,14 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         textView.onImageReconnect = onImageReconnect
         textView.onVisibleTopRangeChanged = onVisibleTopRangeChanged
         textView.splitScrollSynchronizer = splitScrollSynchronizer
+        textView.isReadMode = isReadMode
+        textView.speechController = speechController
 
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
         splitScrollSynchronizer?.connect(preview: textView)
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
+        textView.setChangeMarks(changeMarks, liveText: liveText, shows: showsChangeMarks)
         return scrollView
     }
 
@@ -62,7 +74,10 @@ struct MarkdownPreviewViewRepresentable: NSViewRepresentable {
         }
         textView.splitScrollSynchronizer = splitScrollSynchronizer
         splitScrollSynchronizer?.connect(preview: textView)
+        textView.isReadMode = isReadMode
+        textView.speechController = speechController
         textView.apply(text: text, profile: profile, documentDirectory: documentDirectory)
+        textView.setChangeMarks(changeMarks, liveText: liveText, shows: showsChangeMarks)
 
         if let range = requestedScrollToTopRange {
             // A SOURCE range (heading or arbitrary caret position). Do NOT clamp against the
@@ -95,6 +110,29 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     var onVisibleTopRangeChanged: ((NSRange) -> Void)?
     weak var splitScrollSynchronizer: SplitScrollSynchronizer?
     private var activeProfile = ReadingProfile.original
+    /// The profile Read draws with (Line focus, the word highlight, table rules).
+    var profileForDrawing: ReadingProfile { activeProfile }
+    /// True in Read; false in Split's preview. Line focus and the word highlight are Read only.
+    var isReadMode = false {
+        didSet {
+            guard isReadMode != oldValue else { return }
+            updateTextContainerLayout()
+            updateLineFocus()
+        }
+    }
+    var lineFocusOverlay: ReadLineFocusOverlay?
+    /// The read-aloud word highlight's state (`ReadSpokenWordHighlight.swift`).
+    let spokenWord = ReadSpokenWordState()
+    /// The change marks as this render shows them (`ChangeMarksDrawing.swift`).
+    let changeMarksState = ReadChangeMarksState()
+    /// True while the page moves to follow the voice, so that scroll is not the reader's.
+    var isFollowingVoice = false
+    /// Read only: the window's read-aloud (nil in Split's preview).
+    var speechController: SpeechController? {
+        didSet { connectSpeech(speechController) }
+    }
+    /// The source text the current render came from.
+    var renderedSourceText: String? { renderedText }
     private var renderedText: String?
     private var renderedProfile: ReadingProfile?
     private var renderedDocumentDirectory: URL?
@@ -108,11 +146,17 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
 
     convenience init() {
         let textStorage = NSTextStorage()
-        let layoutManager = NSLayoutManager()
+        // Draws a wide table's rows clear under its scroll box (`ReadLayoutManager`).
+        let layoutManager = ReadLayoutManager()
         let textContainer = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
         self.init(frame: .zero, textContainer: textContainer)
+        // The orange change marks sit on the block backgrounds, under the glyphs.
+        layoutManager.drawsAfterBackgrounds = { [weak self] _, _ in
+            guard let self, let context = NSGraphicsContext.current?.cgContext else { return }
+            self.drawChangeMarks(in: context.boundingBoxOfClipPath)
+        }
     }
 
     override init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
@@ -137,6 +181,10 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let reflowAnchor = (widthChanged && !inLiveResize) ? reflowAnchorForWidthChange() : nil
         super.setFrameSize(newSize)
         updateTextContainerLayout()
+        if widthChanged {
+            invalidateOverlayGeometry()
+            refreshSpokenWordStrokes()
+        }
         // Refit block diagrams/equations on EVERY width change — the same place `updateTextContainerLayout`
         // already tracks the window (so it works during a live window/split drag, unlike the
         // unreliable `viewDidEndLiveResize` on a scroll view's documentView). During a live resize
@@ -357,6 +405,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         let theme = Theme.theme(for: profile)
         backgroundColor = theme.backgroundColor
         updateTextContainerLayout()
+        updateLineFocus()
 
         guard
             text != renderedText || profile != renderedProfile || documentDirectory != renderedDocumentDirectory
@@ -371,6 +420,14 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         // string already carries the body ink on every run, so this is only a backstop for any
         // unattributed glyph — and it must never run without a following setAttributedString.
         textColor = theme.textColor
+        // A box keeps its sideways offset across a re-render of the same text (a profile change);
+        // new text starts every table at its leading edge.
+        if text == renderedText {
+            for box in tableBoxes { tableOffsets[box.tableLocation] = box.horizontalOffset }
+        } else {
+            tableOffsets = [:]
+        }
+        for box in tableBoxes { box.tableLocation = NSNotFound }
 
         textStorage?.setAttributedString(
             MarkdownPreviewRenderer().render(
@@ -388,9 +445,13 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         renderedText = text
         renderedProfile = profile
         renderedDocumentDirectory = documentDirectory
+        spokenWordTextDidChange()
+        changeMarksRenderDidReplaceText()
         // The renderer fits diagrams/equations to the reading column; refit to the current window
         // width so a fresh render on a narrow window doesn't overflow until the next resize.
         refitBlockAttachments()
+        invalidateOverlayGeometry()
+        updateSpokenWord()
         // Pills moved with the new content; recompute their pointing-hand cursor rects.
         window?.invalidateCursorRects(for: self)
     }
@@ -426,7 +487,15 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             didChange = true
         }
         if didChange {
-            layoutManager.ensureLayout(for: textContainer)
+            // Only through the visible window: a whole-document layout here was the same cost the
+            // windowed pills removed (an attachment far below the page lays out only when it is
+            // reached).
+            if let window = overlayWindow() {
+                layoutManager.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(window)))
+            } else {
+                layoutManager.ensureLayout(for: textContainer)
+            }
+            invalidateOverlayGeometry()
         }
     }
 
@@ -506,16 +575,219 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         super.mouseExited(with: event)
     }
 
-    /// Every pill currently laid out: one copy pill per `.codeBlockSourceRange` run (top-right of the
-    /// block) and one Reconnect pill per `.imageReconnect` placeholder run (trailing it). Enumerating
-    /// the two attributes is O(number of blocks) — a handful per document.
+    /// The pills for the current layout, measured only for the overlay window (a page above the
+    /// visible one to a page below it) and cached per render, layout width and window. `draw`,
+    /// `mouseMoved`, `cursorUpdate` and `mouseDown` all read this; a scroll that shows characters
+    /// outside the cached window measures again (the iPhone's `placeOverlaysIfUncovered` rule).
+    /// Measuring a pill lays the text out down to it, so pills for the whole of a long document
+    /// laid it all out on the first draw (about 0.9 s on 1 MB with code near the end).
     private func previewPills() -> [PreviewPill] {
+        let visible = visibleCharacterRange()
+        if let cache = pillCache,
+           cache.generation == layoutGeneration,
+           abs(cache.width - bounds.width) < 0.5,
+           Self.window(cache.window, covers: visible, length: textStorage?.length ?? 0) {
+            return cache.pills
+        }
+        let window = overlayWindow()
+        let pills = previewPills(in: window)
+        pillCache = PillCache(window: window, width: bounds.width, generation: layoutGeneration, pills: pills)
+        return pills
+    }
+
+    private struct PillCache {
+        let window: NSRange?
+        let width: CGFloat
+        let generation: Int
+        let pills: [PreviewPill]
+    }
+
+    private var pillCache: PillCache?
+    /// Bumped whenever glyph positions can move without a scroll: a render, a refit, a width
+    /// change. Anything cached from the layout (pills, table rects) is stale after it.
+    private(set) var layoutGeneration = 0
+
+    func invalidateOverlayGeometry() {
+        layoutGeneration &+= 1
+        pillCache = nil
+        tableCache = nil
+        needsDisplay = true
+        setNeedsTableBoxes()
+        updateLineFocus()
+    }
+
+    // MARK: - Tables (rules and sideways scroll boxes)
+
+    private struct TableCache {
+        let window: NSRange?
+        let width: CGFloat
+        let generation: Int
+        let tables: [ReadTableGeometry.Table]
+    }
+
+    private var tableCache: TableCache?
+    private var tableBoxes: [ReadTableScrollBox] = []
+    /// Each box's horizontal offset by table location, kept across a re-render of unchanged text.
+    private var tableOffsets: [Int: CGFloat] = [:]
+    private var tableBoxesScheduled = false
+
+    /// The tables touching the overlay window, measured once per render, width and window.
+    func readTables() -> [ReadTableGeometry.Table] {
+        let visible = visibleCharacterRange()
+        if let cache = tableCache,
+           cache.generation == layoutGeneration,
+           abs(cache.width - bounds.width) < 0.5,
+           Self.window(cache.window, covers: visible, length: textStorage?.length ?? 0) {
+            return cache.tables
+        }
+        guard let layoutManager, let textContainer, let textStorage else { return [] }
+        let window = overlayWindow()
+        let tables = ReadTableGeometry.tables(in: window, textStorage: textStorage,
+                                              layoutManager: layoutManager, textContainer: textContainer)
+        tableCache = TableCache(window: window, width: bounds.width, generation: layoutGeneration, tables: tables)
+        return tables
+    }
+
+    /// The width a table row has before it is wider than the column.
+    private var tableAvailableWidth: CGFloat {
+        guard let textContainer else { return 0 }
+        return textContainer.size.width - 2 * textContainer.lineFragmentPadding
+    }
+
+    /// Quieter rules behind a table that fits: a heavier one under the header and hairlines
+    /// between rows, drawn here (never attributes), only for tables in the overlay window. A wide
+    /// table's rules are drawn by its scroll box.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        guard let textContainer else { return }
+        let theme = Theme.theme(for: activeProfile)
+        let originX = textContainerOrigin.x + textContainer.lineFragmentPadding
+        for table in readTables() where !table.layout.isWide(forContainerWidth: tableAvailableWidth) {
+            let frame = table.frame.offsetBy(dx: originX, dy: textContainerOrigin.y)
+            guard frame.insetBy(dx: 0, dy: -2).intersects(rect) else { continue }
+            ReadTableRules.draw(table, theme: theme, originX: originX, originY: textContainerOrigin.y)
+        }
+        drawSpokenWord(in: rect)
+    }
+
+    private func setNeedsTableBoxes() {
+        guard !tableBoxesScheduled else { return }
+        tableBoxesScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.tableBoxesScheduled = false
+            self.layoutTableBoxes()
+        }
+    }
+
+    /// One scroll box over each wide table in the overlay window, reused as the reader scrolls.
+    func layoutTableBoxes() {
+        guard let textContainer, let textStorage, let layoutManager else { return }
+        let theme = Theme.theme(for: activeProfile)
+        let available = tableAvailableWidth
+        let originX = textContainerOrigin.x + textContainer.lineFragmentPadding
+        var reusable = tableBoxes
+        var placed: [ReadTableScrollBox] = []
+        var coveredRows: [NSRange] = []
+        for table in readTables() where table.layout.isWide(forContainerWidth: available) {
+            let location = table.characterRange.location
+            coveredRows.append(table.characterRange)
+            let box: ReadTableScrollBox
+            if let index = reusable.firstIndex(where: { $0.tableLocation == location }) ?? reusable.indices.first {
+                box = reusable.remove(at: index)
+            } else {
+                box = ReadTableScrollBox(frame: .zero)
+                addSubview(box)
+            }
+            let isNewTable = box.tableLocation != location
+            box.tableLocation = location
+            box.frame = NSRect(x: originX, y: textContainerOrigin.y + table.frame.minY,
+                               width: max(1, available), height: table.frame.height)
+            var rows = table.characterRange
+            if rows.length > 0, (textStorage.string as NSString).character(at: NSMaxRange(rows) - 1) == 10 { rows.length -= 1 }
+            let firstGlyph = layoutManager.glyphIndexForCharacter(at: table.characterRange.location)
+            let glyphTop = layoutManager.lineFragmentUsedRect(forGlyphAt: firstGlyph, effectiveRange: nil).minY - table.frame.minY
+            box.show(rows: textStorage.attributedSubstring(from: rows), theme: theme,
+                     lineFragmentPadding: 0, glyphOffsetY: glyphTop)
+            if isNewTable { box.horizontalOffset = tableOffsets[location] ?? 0 }
+            placed.append(box)
+        }
+        for leftover in reusable {
+            tableOffsets[leftover.tableLocation] = leftover.horizontalOffset
+            leftover.removeFromSuperview()
+        }
+        tableBoxes = placed
+        // Only the box shows a wide table: the main text's copy of its rows (still laid out, read
+        // and selected there) is drawn clear, or it ran on past the box to the page edge.
+        (layoutManager as? ReadLayoutManager)?.hiddenCharacterRanges = coveredRows
+    }
+
+    /// The boxes are hidden from accessibility: the table is read once, from this text.
+    override func accessibilityChildren() -> [Any]? {
+        super.accessibilityChildren()?.filter { !($0 is ReadTableScrollBox) }
+    }
+
+    #if DEBUG
+    var tableBoxesForTesting: [ReadTableScrollBox] { tableBoxes }
+    #endif
+
+    /// Whether `window` (nil = everything) holds every character in `visible`.
+    private static func window(_ window: NSRange?, covers visible: NSRange?, length: Int) -> Bool {
+        guard let window else { return true }
+        guard let visible else { return true }
+        let coversStart = visible.location >= window.location || window.location == 0
+        let coversEnd = NSMaxRange(visible) <= NSMaxRange(window) || NSMaxRange(window) >= length
+        return coversStart && coversEnd
+    }
+
+    /// The characters on screen, or nil when the view is not in a scroll view.
+    func visibleCharacterRange() -> NSRange? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0,
+              let clip = enclosingScrollView?.contentView, clip.bounds.height > 1 else { return nil }
+        var rect = clip.bounds
+        rect.origin.x = 0
+        rect.origin.y -= textContainerOrigin.y
+        rect.size.width = max(1, textContainer.size.width)
+        let glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        return layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    /// The characters from a page above the visible one to a page below it; nil (everything)
+    /// before the view is in a sized scroll view. Only that stretch is laid out to find it: when
+    /// it starts inside the laid-out prefix the prefix is extended through it, otherwise the whole
+    /// text is laid out first. A position is never taken from an estimate (a pill placed from one
+    /// sits on the wrong line). The same window bounds every Read drawing: table rules and scroll
+    /// boxes, the Line focus band and the word highlight.
+    func overlayWindow() -> NSRange? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0,
+              let clip = enclosingScrollView?.contentView, clip.bounds.height > 1, bounds.width > 1 else { return nil }
+        let page = clip.bounds.height
+        let top = clip.bounds.minY - textContainerOrigin.y
+        let rect = NSRect(x: 0, y: max(0, top - page), width: max(1, textContainer.size.width), height: page * 3)
+        var glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        if glyphs.length > 0, glyphs.location <= layoutManager.firstUnlaidGlyphIndex() {
+            layoutManager.ensureLayout(forGlyphRange: NSRange(location: 0, length: NSMaxRange(glyphs)))
+        } else {
+            layoutManager.ensureLayout(for: textContainer)
+        }
+        glyphs = layoutManager.glyphRange(forBoundingRect: rect, in: textContainer)
+        return layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    /// The pills whose runs touch `window` (nil = every pill), in view coordinates: one copy pill
+    /// per `.codeBlockSourceRange` run (top-right of the block) and one Reconnect pill per
+    /// `.imageReconnect` placeholder run (trailing it). Runs outside the window are never measured.
+    private func previewPills(in window: NSRange?) -> [PreviewPill] {
         guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return [] }
         var pills: [PreviewPill] = []
         let full = NSRange(location: 0, length: textStorage.length)
+        func isMeasured(_ range: NSRange) -> Bool {
+            guard let window else { return true }
+            return NSIntersectionRange(range, window).length > 0 || NSLocationInRange(range.location, window)
+        }
 
         textStorage.enumerateAttribute(.codeBlockSourceRange, in: full, options: []) { value, range, _ in
-            guard let value = value as? NSValue else { return }
+            guard let value = value as? NSValue, isMeasured(range) else { return }
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let blockRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
                 .offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
@@ -536,7 +808,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
 
         let reconnectWidth = Self.reconnectPillWidth
         textStorage.enumerateAttribute(.imageReconnect, in: full, options: []) { value, range, _ in
-            guard value != nil,
+            guard value != nil, isMeasured(range),
                   let sourceValue = textStorage.attribute(.imageSourceRange, at: range.location, effectiveRange: nil) as? NSValue else { return }
             let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let runRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
@@ -554,6 +826,17 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         }
         return pills
     }
+
+    #if DEBUG
+    /// The pills `draw` would paint now, with their source ranges (tests).
+    func pillSourceRangesForTesting() -> [(rect: NSRect, sourceRange: NSRange)] {
+        previewPills().map { ($0.rect, $0.sourceRange) }
+    }
+    /// Every pill, measured over the whole document (tests compare the window against it).
+    func allPillSourceRangesForTesting() -> [(rect: NSRect, sourceRange: NSRange)] {
+        previewPills(in: nil).map { ($0.rect, $0.sourceRange) }
+    }
+    #endif
 
     /// The pill's drawn label. One constant, because its WIDTH is measured from it — two
     /// literals would let a translation change the text without changing the hit rect.
@@ -688,7 +971,13 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             onCheckboxToggle(range)
             return
         }
+        if event.clickCount == 1, let url = linkURL(at: point) {
+            NSWorkspace.shared.open(url)
+            return
+        }
         super.mouseDown(with: event)
+        // A click, not a drag that selected: Line focus moves that line into the band.
+        if selectedRange().length == 0 { moveClickedLineIntoFocus(at: point) }
     }
 
     /// The source range of a task checkbox whose glyph the event's point lands on, or nil. Requires
@@ -699,7 +988,7 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             return nil
         }
         let point = convert(event.locationInWindow, from: nil)
-        let containerPoint = NSPoint(x: point.x - textContainerInset.width, y: point.y - textContainerInset.height)
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
         let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
         let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
         guard glyphRect.contains(containerPoint) else { return nil }
@@ -709,6 +998,55 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             return nil
         }
         return value.rangeValue
+    }
+
+    /// The web or mail address of the link whose text `point` lands on, or nil (inside the
+    /// glyph's rect only, like a checkbox).
+    private func linkURL(at point: NSPoint) -> URL? {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return nil }
+        let containerPoint = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        let glyphIndex = layoutManager.glyphIndex(for: containerPoint, in: textContainer)
+        let glyphRect = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphIndex, length: 1), in: textContainer)
+        guard glyphRect.contains(containerPoint) else { return nil }
+        let charIndex = layoutManager.characterIndexForGlyph(at: glyphIndex)
+        guard charIndex < textStorage.length else { return nil }
+        return textStorage.attribute(.lineformLinkURL, at: charIndex, effectiveRange: nil) as? URL
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return }
+        let visibleGlyphs = layoutManager.glyphRange(forBoundingRect: visibleRect, in: textContainer)
+        let visibleCharacters = layoutManager.characterRange(forGlyphRange: visibleGlyphs, actualGlyphRange: nil)
+        textStorage.enumerateAttribute(.lineformLinkURL, in: visibleCharacters) { value, range, _ in
+            guard value != nil else { return }
+            let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            layoutManager.enumerateEnclosingRects(
+                forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer
+            ) { rect, _ in
+                self.addCursorRect(rect.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y), cursor: .pointingHand)
+            }
+        }
+    }
+
+    // MARK: - Rotors
+
+    /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`) over
+    /// the render on screen. Worked out when VoiceOver asks, cached until the next render.
+    private(set) lazy var navigationRotors = TextNavigationRotors(view: self, source: .init(
+        items: { view in
+            guard let preview = view as? MarkdownPreviewTextView, let source = preview.renderedSourceText,
+                  let rendered = preview.textStorage else { return MarkdownNavigationItems() }
+            return preview.navigationItemsCache.items(forRendered: rendered, source: source)
+        },
+        changed: { view in (view as? MarkdownPreviewTextView)?.changeMarksState.renderedChanged.ranges ?? [] },
+        start: { view in view.window == nil ? 0 : TextNavigationRotors.visibleTop(of: view) }
+    ))
+    let navigationItemsCache = NavigationItemsCache()
+
+    override func accessibilityCustomRotors() -> [NSAccessibilityCustomRotor] {
+        super.accessibilityCustomRotors()
+            + navigationRotors.rotors(for: self, showsChanged: !changeMarksState.renderedChanged.isEmpty)
     }
 
     // MARK: - Accessibility for overlay pills + checkboxes
@@ -746,8 +1084,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         textStorage.enumerateAttribute(.checkboxSourceRange, in: full, options: []) { value, range, _ in
             guard let value = value as? NSValue else { return }
             let sourceRange = value.rangeValue
-            let lineText = string.substring(with: string.lineRange(for: range))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            // The box is an attachment (U+FFFC) the name must not carry, or VoiceOver reads it.
+            let lineText = MarkdownPreviewRenderer.taskLineText(string.substring(with: string.lineRange(for: range)))
             let name = lineText.isEmpty
                 ? String(localized: "Toggle task")
                 : String(localized: "Toggle task: \(lineText)")
@@ -785,10 +1123,46 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
             name: NSView.boundsDidChangeNotification,
             object: clipView
         )
+        NotificationCenter.default.removeObserver(self, name: NSScrollView.didEndLiveScrollNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSScrollView.willStartLiveScrollNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(liveScrollWillStart),
+            name: NSScrollView.willStartLiveScrollNotification,
+            object: enclosingScrollView
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(liveScrollDidEnd),
+            name: NSScrollView.didEndLiveScrollNotification,
+            object: enclosingScrollView
+        )
+    }
+
+    @objc private func liveScrollWillStart(_ notification: Notification) {
+        readerStartedScrolling()
+    }
+
+    @objc private func liveScrollDidEnd(_ notification: Notification) {
+        snapLineFocusAfterScroll()
+    }
+
+    /// ↑ / ↓ move the Line focus band one line; otherwise the keys do their usual job.
+    override func moveUp(_ sender: Any?) {
+        if !stepLineFocus(by: -1) { super.moveUp(sender) }
+    }
+
+    override func moveDown(_ sender: Any?) {
+        if !stepLineFocus(by: 1) { super.moveDown(sender) }
     }
 
     @objc private func clipViewBoundsDidChange(_ notification: Notification) {
         splitScrollSynchronizer?.previewDidScroll(from: self)
+        updateLineFocus()
+        refreshSpokenWordStrokes()
+        if let cache = tableCache, !Self.window(cache.window, covers: visibleCharacterRange(), length: textStorage?.length ?? 0) {
+            setNeedsTableBoxes()
+        }
         scheduleVisibleTopRangeReportAfterScroll()
     }
 
@@ -853,10 +1227,19 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         updateTextContainerLayout()
     }
 
+    /// The text's top inset. Line focus's bottom room is added to the (symmetric) inset and taken
+    /// back off the top in `textContainerOrigin`, so the text never moves and only the bottom grows.
+    private static let topInset: CGFloat = 32
+
+    override var textContainerOrigin: NSPoint {
+        let origin = super.textContainerOrigin
+        return NSPoint(x: origin.x, y: origin.y - (textContainerInset.height - Self.topInset))
+    }
+
     private func updateTextContainerLayout() {
         let inset = NSSize(
             width: EditorReadingLayout.horizontalInset(forContainerWidth: bounds.width, profile: activeProfile),
-            height: 32
+            height: Self.topInset + lineFocusBottomRoom / 2
         )
         if textContainerInset != inset {
             textContainerInset = inset

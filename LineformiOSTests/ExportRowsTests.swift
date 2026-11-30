@@ -49,7 +49,7 @@ final class ExportRowsTests: XCTestCase {
     /// Every English key the rows show (the paper names come from the package's catalog).
     private static let catalogKeys = [
         "Print\u{2026}", "Share\u{2026}",
-        "Export PDF\u{2026}", "Export HTML\u{2026}", "Export Markdown\u{2026}",
+        "Export PDF\u{2026}", "Export HTML\u{2026}", "Export Markdown\u{2026}", "Export Plain Text\u{2026}",
         "Start Speaking", "Pause Speaking", "Resume Speaking", "Stop Speaking",
     ]
 

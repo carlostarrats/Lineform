@@ -60,4 +60,17 @@ final class ReadingExperienceControlsTests: XCTestCase {
         profile.fontID = .newYork
         XCTAssertEqual(ReadingExperienceControls.visibleFontID(for: profile), .newYork)
     }
+
+    /// OpenDyslexic draws smaller than nominal, but the slider shows, and the profile keeps, the
+    /// nominal size whatever the font.
+    func testFontSizeValueIsNominalWhateverTheFont() {
+        var profile = ReadingProfile.original
+        profile.fontSize = 19
+        let before = ReadingExperienceControls.valueText(for: \.fontSize, in: profile, locale: enUS)
+        profile.fontID = .openDyslexic
+        XCTAssertEqual(ReadingExperienceControls.valueText(for: \.fontSize, in: profile, locale: enUS), before)
+        XCTAssertEqual(profile.fontSize, 19)
+        XCTAssertLessThan(FontOption.drawnSizeScale(for: .openDyslexic), 1)
+        XCTAssertEqual(FontOption.drawnSizeScale(for: .sfPro), 1)
+    }
 }
