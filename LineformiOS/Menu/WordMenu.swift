@@ -444,7 +444,8 @@ struct WordMenu: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: Self.fileName(for: document.url))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                Text(verbatim: "Saved")
+                // The translated word, so the template is as wide as the line it holds the place of.
+                Text(verbatim: Self.saveStateText(hasFile: true, text: "", lastSyncedText: ""))
                 Text(verbatim: "0 words")
             }
             .font(.subheadline)

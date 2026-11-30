@@ -81,8 +81,8 @@ final class StylingSheetTests: XCTestCase {
             }
             XCTAssertEqual(inks.surface, StylingSheet.surface(for: PhoneInk(theme: theme, userInterfaceStyle: theme.usesDarkChrome ? .dark : .light).theme), name)
         }
-        // The switches are Lineform blue, as in Settings.
-        XCTAssertEqual(StylingSheet.Inks(theme: .night).switchFill, WordMenuPalette.forTheme(.night).blueFill)
+        // The switches are Lineform blue, as in Settings, lightened only where the sheet needs it
+        // (Night's grey sheet; its 3:1 is measured above).
         XCTAssertEqual(StylingSheet.Inks(theme: .paper).switchFill, WordMenuPalette.forTheme(.paper).blueFill)
         // On the dark sheet the labels are light.
         let dark = StylingSheet.Inks(theme: .quiet)

@@ -93,6 +93,7 @@ final class AppCommandNotificationTests: XCTestCase {
             "Code",
             "Bulleted List",
             "Link",
+            "Convert to Markdown",
             "Convert to Plain Text"
         ])
         XCTAssertEqual(AppMenuConfiguration.formatCommandTitles(for: .plainText), [

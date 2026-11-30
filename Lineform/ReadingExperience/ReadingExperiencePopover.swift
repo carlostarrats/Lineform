@@ -549,7 +549,7 @@ struct ReadingPresetCard: View {
             }
         }
         .accessibilityLabel(String(localized: "\(preset.title) reading theme"))
-        .accessibilityValue(isEdited ? ReadingExperienceControls.editedPresetValue : "")
+        .accessibilityValue(ReadingExperienceControls.presetValue(isEdited: isEdited))
     }
 
     /// Edge for an unselected card. The popover's page is the active theme's colour, so under

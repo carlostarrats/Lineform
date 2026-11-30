@@ -25,9 +25,10 @@ public enum ReadingExperienceControls {
     /// for a `StrokeStyle`; the Mac card and the iPhone card both read it.
     public static let editedPresetDash: [Double] = [5, 2.5]
 
-    /// VoiceOver's value on an edited preset card (the dash is its visual twin).
-    public static var editedPresetValue: String {
-        String(localized: "Edited", bundle: .module)
+    /// VoiceOver's value on a preset card: "Edited" when its preset was changed (the dash is
+    /// its visual twin), else nothing.
+    public static func presetValue(isEdited: Bool) -> String {
+        isEdited ? String(localized: "Edited", bundle: .module) : String()
     }
 
     /// The Increase Contrast row's spoken hint while the system setting holds it on.

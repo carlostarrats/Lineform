@@ -553,7 +553,9 @@ extension StylingSheet {
             let resetFill = PhoneInk.flatten(blue, alpha: Self.resetFillAlpha, over: surface)
             self.resetFill = resetFill
             resetInk = sheet.readableInk(blue, minimumRatio: PhoneInk.Role.textMinimum, on: resetFill)
-            switchFill = WordMenuPalette.forTheme(theme).blueFill
+            // Lightened where the sheet needs it (Quiet's grey under a black page) to stay 3:1.
+            switchFill = sheet.readableInk(WordMenuPalette.forTheme(theme).blueFill,
+                                           minimumRatio: PhoneInk.Role.nonTextMinimum)
             grabber = sheet.readableInk(sheet.textColor.withAlphaComponent(0.3), minimumRatio: PhoneInk.Role.nonTextMinimum)
         }
 

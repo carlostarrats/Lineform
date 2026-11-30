@@ -115,7 +115,7 @@ struct StylingPresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Self.accessibilityLabel(for: preset))
-        .accessibilityValue(isEdited ? ReadingExperienceControls.editedPresetValue : "")
+        .accessibilityValue(ReadingExperienceControls.presetValue(isEdited: isEdited))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
