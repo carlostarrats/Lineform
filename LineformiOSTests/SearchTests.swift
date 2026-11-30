@@ -445,10 +445,11 @@ final class SearchTests: XCTestCase {
         let task = controller?.activate(row, dismiss: { dismissed = true })
         controller = nil
         XCTAssertNil(released, "the sheet and its controller are gone before the file opens")
-        XCTAssertTrue(dismissed)
+        XCTAssertFalse(dismissed, "the menu stays up until the file's text is in hand")
 
         gate.open()
         await task?.value
+        XCTAssertTrue(dismissed)
         let expected = NSRange(location: 9, length: 6)
         XCTAssertEqual(commands.selected, [expected], "the match is still selected")
         XCTAssertEqual(commands.scrolled, [expected])

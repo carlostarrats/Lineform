@@ -23,16 +23,16 @@ struct FolderView: View {
                 WordMenuCardGrid(items: documents) { item in
                     DocumentCard(item: item, document: document, store: store, actions: actions) {
                         session?.noteOpenedDocument()
-                        Task { await document.openReportingFailure(item.url) }
-                        onDismiss()
+                        let document = document
+                        WordMenuOpenHold.open({ await document.openReportingFailure(item.url) }, then: { onDismiss() })
                     }
                 }
                 .padding(.top, 4)
             }
             // A document (or a scan, where the camera can scan) made here saves in this folder.
             NewDocumentChoices(folder: route.url, accessibilityLabel: FilesSection.newDocumentTitle, onDocument: {
-                Task { await document.newDocument(in: route.url) }
-                onDismiss()
+                let document = document
+                WordMenuOpenHold.open({ await document.newDocument(in: route.url) }, then: { onDismiss() })
             }) {
                 WordMenuPrimaryButtonLabel(title: FilesSection.newDocumentTitle, systemImage: "plus")
             }

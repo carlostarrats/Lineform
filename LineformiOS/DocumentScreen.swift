@@ -334,7 +334,10 @@ struct DocumentScreen: View {
                             resumeWordMenu()
                         }
                         .padding(.trailing, PreviewLinkButton.horizontalTouchOutset)
-                        .transition(.opacity)
+                        // It takes the place of the menu's own ← as the menu closes, so it is
+                        // simply there (a fade-in read as a new button being built); it still
+                        // fades when it goes.
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     }
                     // Read aloud's pill: on the ⋯ button's line, from the left margin up to it.
                     // It stays after the end (to read again) until its ✕ or a document swap.
@@ -715,7 +718,11 @@ struct DocumentScreen: View {
     /// VoiceOver runs it never times out and stays until the next action.
     private func offerResume(_ session: WordMenuSession) {
         resumeHideTask?.cancel()
-        resumeSession = session
+        // No animation: the ← stands where the menu's ← stood (`.animation(value:)` would fade it
+        // and its glass in).
+        var appear = Transaction()
+        appear.disablesAnimations = true
+        withTransaction(appear) { resumeSession = session }
         document.onWriterEdit = { endResumeOffer() }
         guard !UIAccessibility.isVoiceOverRunning else {
             resumeHideTask = nil
@@ -879,7 +886,10 @@ struct DocumentScreen: View {
     /// whole document in Read); its pill shows beside the ⋯ button. Already reading, the pill is
     /// already there.
     private func readAloudFromMenu() {
-        closeWordMenu {
+        // Reading starts as the card comes home, so the pill and its 👁 fade in with the card.
+        // Started once it had landed, ⋯ came back first and was then swapped for 👁 (owner,
+        // 2026-11-29: a button that "rebuilds itself").
+        closeWordMenu(overlapping: true) {
             guard let exportCommands, exportCommands.speechState == .idle else { return }
             ExportRows.perform(.start, commands: exportCommands, selection: positionKeeper.editor?.selectedRange, mode: displayMode)
         }

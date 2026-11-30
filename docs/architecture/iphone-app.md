@@ -884,10 +884,24 @@ puts the keyboard away first.
   review 3, 2026-11-24): the menu closes straight to the page with no motion. The card expansion
   of review 2 (`CardOpenTransition`, `CardZoomView`, a page picture growing from the card in
   0.3 s) was removed as too slow; do not bring it back. The ← (below) still shows.
+  The menu closes when the new text is IN HAND, not at the tap (`WordMenuOpenHold`, owner,
+  2026-11-29: "so fast… almost glitchy"): closed at the tap, the outgoing page showed for about
+  0.2 s before the new text replaced it. A slow open (a download, a very long file) closes the
+  menu after `WordMenuOpenHold.limit` (0.45 s) anyway, onto that open's own state. New Document
+  (Files' + and a folder's) closes the same way, onto the blank page; from the Document / Scan
+  pop-up it starts once the pop-up has faded (`NewDocumentChoices.popUpFade`), or the pop-up's
+  words faded out over the new page. Read Aloud starts as the card comes home
+  (`closeWordMenu(overlapping:)`), so its pill and 👁 arrive with the card; started after, ⋯ came
+  back and was then swapped for 👁. The bottom buttons ride the keyboard on its own measured motion
+  (`SelectionController.keyboardMotion`); on an ease-out they trailed it and the rising keyboard
+  covered ⋯ before it came out above the format row.
 - **Back to where I was** (owner review 2, 2026-11-24). After a card or search result (Recent, a
   folder's card, a search card or an in-document match) opens a document, a round ← shows at the
   bottom LEFT of the document, the ⋯ button's twin mirrored (`ResumeMenuButton`: same 48 pt,
   look and margins; SF Symbol `arrow.left`; VoiceOver "Back to Files", or "Back to <folder>").
+  It appears with NO animation, exactly where the menu's own ← stood, so the arrow simply stays
+  as the menu closes; a fade-in read as a new button being built (owner, 2026-11-29). It still
+  fades out.
   Tapping it reopens the menu exactly where the writer was: the same page, Files' search text,
   scope and replace row, and each page's scroll position. That state lives in `WordMenuSession`
   (the page stack, Files' search and its running `SearchController`, the scroll offsets by

@@ -717,16 +717,17 @@ struct FilesSection: View {
     // MARK: - Actions
 
     private func newDocument(in folder: URL? = nil) {
-        Task { await document.newDocument(in: folder) }
-        onDismiss()
+        // The menu closes onto the blank page, not onto the outgoing one (`WordMenuOpenHold`).
+        let document = document
+        WordMenuOpenHold.open({ await document.newDocument(in: folder) }, then: { onDismiss() })
     }
 
-    /// Opens a file and closes the menu. A file iCloud has not downloaded is downloaded first;
-    /// the document shows its downloading state meanwhile.
+    /// Opens a file and closes the menu onto it (`WordMenuOpenHold`). A file iCloud has not
+    /// downloaded is downloaded first; the document shows its downloading state meanwhile.
     private func open(_ url: URL) {
         session.noteOpenedDocument()
-        Task { await document.openReportingFailure(url) }
-        onDismiss()
+        let document = document
+        WordMenuOpenHold.open({ await document.openReportingFailure(url) }, then: { onDismiss() })
     }
 }
 

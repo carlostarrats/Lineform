@@ -507,7 +507,7 @@ final class SearchController {
     /// The open's task holds the editor and the match itself, never the controller: the sheet,
     /// and this controller with it, is usually gone before the file has opened.
     @discardableResult
-    func activate(_ row: SearchRow, dismiss: () -> Void) -> Task<Void, Never>? {
+    func activate(_ row: SearchRow, dismiss: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
         switch row.kind {
         case .inDocument(let shown):
             dismiss()
@@ -520,14 +520,17 @@ final class SearchController {
             return nil
         case .fileName, .fileContent:
             guard let url = row.url else { return nil }
-            dismiss()
+            // The menu stays up until the file's text is in hand (`WordMenuOpenHold`).
+            let hold = WordMenuOpenHold(close: dismiss)
             let query = self.query
             let open = self.open
             let editor = self.editor
             let editorWait = self.editorWait
             let kind = row.kind
             return Task {
-                guard let text = await open(url) else { return }
+                let opened = await open(url)
+                hold.release()
+                guard let text = opened else { return }
                 guard case .fileContent(let shown) = kind else { return }
                 // Re-resolve against the opened text: the file may have changed since it was read.
                 let hits = EditorSearchResolver.matches(in: text, query: query)
