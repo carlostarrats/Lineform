@@ -786,11 +786,12 @@ struct FilesFolderRows: View {
                     .filesSwipeActions(FilesSwipeAction.actions(for: folder, store: store))
                     .contextMenu {
                         ForEach(FilesRowAction.menuActions(for: folder), id: \.self) { action in
-                            Button {
+                            Button(role: action == .delete ? .destructive : nil) {
                                 actions.perform(action, on: folder)
                             } label: {
                                 Label(action.title, systemImage: action.systemImage)
                             }
+                            .menuIconMatchesText(isDestructive: action == .delete)
                         }
                     }
                 }
@@ -833,11 +834,12 @@ struct FilesDocumentRows: View {
                 .filesSwipeActions(FilesSwipeAction.actions(for: item, store: store))
                 .contextMenu {
                     ForEach(FilesRowAction.menuActions(for: item), id: \.self) { action in
-                        Button {
+                        Button(role: action == .delete ? .destructive : nil) {
                             actions.perform(action, on: item)
                         } label: {
                             Label(action.title, systemImage: action.systemImage)
                         }
+                        .menuIconMatchesText(isDestructive: action == .delete)
                     }
                 }
             }

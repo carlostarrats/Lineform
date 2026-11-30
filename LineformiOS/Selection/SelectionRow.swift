@@ -229,7 +229,9 @@ struct SelectionRow: View {
                 // or Files, both through the paste path.
                 Menu {
                     Button(String(localized: "Photos"), systemImage: "photo.on.rectangle") { controller.pickImage(from: .photos) }
+                        .menuIconMatchesText()
                     Button(String(localized: "Files"), systemImage: "folder") { controller.pickImage(from: .files) }
+                        .menuIconMatchesText()
                 } label: {
                     chip(isDark: isDark) { label(for: item, blue: blue) }
                 }

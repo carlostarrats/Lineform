@@ -53,8 +53,6 @@ struct DocumentScreen: View {
     @State private var isShowingMenu = false
     /// A close has begun and not yet finished (`closeWordMenu`): the page already takes touches.
     @State private var isMenuClosing = false
-    /// ← from a section to the words: the section fades as the card slides out.
-    @State private var isLeavingMenuPage = false
     /// The slide-over: 0 the page fills the screen, 1 the card sits at the strip with the words
     /// out (`MenuSlideOver`).
     @State private var menuReveal: CGFloat = 0
@@ -394,12 +392,15 @@ struct DocumentScreen: View {
             isActive: isShowingMenu,
             isClosing: isMenuClosing,
             showsPage: !menuSession.navigation.isOnWordList,
-            isLeavingPage: isLeavingMenuPage,
+            isPageParked: menuSession.navigation.isParked,
+            stripLabel: menuSession.navigation.isParked
+                ? menuSession.resumeAccessibilityLabel
+                : WordMenuCornerButton.Glyph.close.accessibilityLabel,
             cardColor: Color(uiColor: Theme.theme(for: profile).backgroundColor),
             cornerFill: AnyView(WordMenuPalette.forTheme(Theme.theme(for: profile)).wash),
             words: wordMenu(.words),
             page: wordMenu(.pages),
-            onStripTap: { closeWordMenu() },
+            onStripTap: { leaveMenuWords() },
             onStripDrag: { reveal in
                 menuMotion += 1
                 var transaction = Transaction()
@@ -408,7 +409,7 @@ struct DocumentScreen: View {
             },
             onStripDragEnd: { reveal in
                 if reveal < 0.5 {
-                    closeWordMenu()
+                    leaveMenuWords()
                 } else {
                     withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
                 }
@@ -672,7 +673,6 @@ struct DocumentScreen: View {
         menuSession = WordMenuSession()
         menuMotion += 1
         isMenuClosing = false
-        isLeavingMenuPage = false
         isShowingMenu = true
         MenuSlideOverMotion.bump()
         // The words are built in this pass with the card still full screen; the slide starts on
@@ -699,7 +699,6 @@ struct DocumentScreen: View {
         menuMotion += 1
         menuReveal = 0
         isMenuClosing = false
-        isLeavingMenuPage = false
         isShowingMenu = true
     }
 
@@ -748,11 +747,13 @@ struct DocumentScreen: View {
     /// beat where ⋯ came back and nothing moved before the sheet rose (owner TestFlight
     /// review, 2026-11-27: "going to themes… things need to be better").
     private func closeWordMenu(overlapping: Bool = false, then action: (() -> Void)? = nil) {
-        // Closed while a ← was still sliding the card out: that section is left now, so it never
-        // comes back into the card on the way to the page.
-        if isLeavingMenuPage {
-            isLeavingMenuPage = false
-            menuSession.navigation.back()
+        // Closed from the words with a section parked in the card (Themes, Read Aloud…): the
+        // section fades out of the card as it slides home, so the document is what lands.
+        if menuSession.navigation.isParked {
+            withAnimation(EditorMotionPolicy.animation(.easeOut(duration: LineformDesign.Motion.standard),
+                                                       reduceMotion: reduceMotion)) {
+                menuSession.navigation.leaveParked()
+            }
         }
         // A card or search result opened a document: the ← offers the way back.
         if menuSession.openedDocument {
@@ -800,6 +801,25 @@ struct DocumentScreen: View {
         }
     }
 
+    /// A tap (or drag) on the card at the strip: back to the section parked in it, or, with none,
+    /// the menu closes to the document.
+    private func leaveMenuWords() {
+        if menuSession.navigation.isParked {
+            returnToParkedMenuPage()
+        } else {
+            closeWordMenu()
+        }
+    }
+
+    /// The card slides back over the words, showing the section that was parked in it.
+    private func returnToParkedMenuPage() {
+        guard menuSession.navigation.isParked else { return }
+        menuSession.navigation.unpark()
+        menuMotion += 1
+        MenuSlideOverMotion.bump()
+        withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 0 }
+    }
+
     private func wordMenu(_ layer: WordMenu.Layer) -> some View {
         menuSession.findInDocument = { query in findInDocument(query) }
         return WordMenu(
@@ -831,18 +851,11 @@ struct DocumentScreen: View {
                 MenuSlideOverMotion.bump()
                 withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 0 }
             },
-            onBackToWords: { leave in
+            onBackToWords: {
                 menuMotion += 1
-                let motion = menuMotion
-                isLeavingMenuPage = true
-                withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) {
-                    menuReveal = 1
-                } completion: {
-                    guard motion == menuMotion, isLeavingMenuPage else { return }
-                    leave()
-                    isLeavingMenuPage = false
-                }
-            }
+                withAnimation(MenuSlideOverMotion.move(reduceMotion: reduceMotion)) { menuReveal = 1 }
+            },
+            onReturnToPage: { returnToParkedMenuPage() }
         )
         .environment(\.scanFlow, scanFlow)
     }

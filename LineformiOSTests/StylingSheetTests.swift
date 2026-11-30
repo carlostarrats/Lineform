@@ -9,11 +9,12 @@ import XCTest
 @MainActor
 final class StylingSheetTests: XCTestCase {
     /// In dark, the sheet is a step darker than the Quiet card, so Quiet never blends into it;
-    /// a light theme keeps its page colour; the sheet never gets lighter than a darker page.
+    /// a light theme keeps its page colour; on a page darker than the dark sheet (Night) the sheet
+    /// is Quiet's grey, so it never blends into a black page.
     func testDarkSheetIsDarkerThanTheQuietCard() {
         let quiet = Theme.quiet
         XCTAssertLessThan(Theme.relativeLuminance(StylingSheet.surface(for: quiet)), Theme.relativeLuminance(quiet.backgroundColor))
-        XCTAssertEqual(StylingSheet.surface(for: .night), Theme.night.backgroundColor)
+        XCTAssertGreaterThan(Theme.relativeLuminance(StylingSheet.surface(for: .night)), Theme.relativeLuminance(Theme.night.backgroundColor))
         // Every preset card has a visible edge on the dark sheet.
         let edge = StylingPresetCard.unselectedStrokeColor(usesDarkChrome: true)
         XCTAssertGreaterThan(edge.cgColor.alpha, 0.2)

@@ -273,6 +273,7 @@ struct ReadingExperienceInspector: View {
                     ReadingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
+                        isEdited: store.isEdited(preset.id),
                         usesDarkChrome: usesDarkChrome
                     ) {
                         store.applyPreset(preset)
@@ -302,6 +303,7 @@ struct ReadingExperienceInspector: View {
                     ReadingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
+                        isEdited: store.isEdited(preset.id),
                         usesDarkChrome: usesDarkChrome
                     ) {
                         store.applyPreset(preset)
@@ -455,6 +457,9 @@ private struct PickerRow<Content: View>: View {
 struct ReadingPresetCard: View {
     var preset: ReadingPreset
     var isSelected: Bool
+    /// The preset holds edits (Reset to Default would undo them): its outline is dashed, as on
+    /// iPhone (owner, 2026-11-29).
+    var isEdited: Bool = false
     var usesDarkChrome: Bool
     var apply: () -> Void
     @State private var isHovered = false
@@ -528,7 +533,13 @@ struct ReadingPresetCard: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? selectedStrokeColor : Color(nsColor: Self.unselectedStrokeColor(usesDarkChrome: usesDarkChrome)), lineWidth: isSelected ? 2 : 1)
+                    .stroke(
+                        isSelected ? selectedStrokeColor : Color(nsColor: Self.unselectedStrokeColor(usesDarkChrome: usesDarkChrome)),
+                        style: StrokeStyle(
+                            lineWidth: isSelected ? 2 : 1,
+                            dash: isEdited ? ReadingExperienceControls.editedPresetDash.map { CGFloat($0) } : []
+                        )
+                    )
             }
         }
         .buttonStyle(.plain)
@@ -538,6 +549,7 @@ struct ReadingPresetCard: View {
             }
         }
         .accessibilityLabel(String(localized: "\(preset.title) reading theme"))
+        .accessibilityValue(isEdited ? ReadingExperienceControls.editedPresetValue : "")
     }
 
     /// Edge for an unselected card. The popover's page is the active theme's colour, so under

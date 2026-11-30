@@ -648,7 +648,9 @@ struct NewDocumentChoices<Label: View>: View {
         if let scanFlow, ScanFlow.isAvailable {
             Menu {
                 Button(ScanFlow.documentChoice, systemImage: "doc", action: onDocument)
+                    .menuIconMatchesText()
                 Button(ScanFlow.scanChoice, systemImage: "doc.viewfinder") { scanFlow.begin(in: folder) }
+                    .menuIconMatchesText()
             } label: {
                 label()
             }
@@ -834,5 +836,15 @@ struct ResumeMenuButton: View {
         // The glass and the arrow are one view, so they fade in and out together. (A compositing
         // group, which the drawn fill, hairline and shadow needed, would flatten the glass.)
         .accessibilityIdentifier("document.backToMenu")
+    }
+}
+
+extension View {
+    /// A menu item's icon in the ink of its own text: the label's ink beside ordinary text, red
+    /// beside a destructive item's red. Without it the app's accent made every menu icon Lineform
+    /// blue (owner, 2026-11-29: "the trash can should be red and the writing symbol should be
+    /// white"). Goes on each `Button` inside a `Menu` or `.contextMenu`.
+    func menuIconMatchesText(isDestructive: Bool = false) -> some View {
+        tint(Color(uiColor: isDestructive ? .systemRed : .label))
     }
 }

@@ -32,8 +32,9 @@ struct StylingSheet: View {
     /// The sheet's surface, always a step apart from the page so the sheet reads as its own
     /// surface (owner review 4): on a light theme the page colour a little darker
     /// (`lightSurfaceBrightness`); on a dark one #1F1F1F, so the Quiet card (the page's own
-    /// colour) never blends into the sheet. Every ink on it is measured on this surface
-    /// (`Inks`).
+    /// colour) never blends into the sheet. On a page darker than that (Night's near-black) the
+    /// sheet is Quiet's grey instead: a black sheet on a black page blended into it (owner,
+    /// 2026-11-29). Every ink on it is measured on this surface (`Inks`).
     static func surface(for theme: Theme) -> UIColor {
         guard theme.usesDarkChrome else {
             let page = theme.backgroundColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
@@ -42,8 +43,10 @@ struct StylingSheet: View {
             return UIColor(hue: hue, saturation: saturation, brightness: brightness * lightSurfaceBrightness, alpha: 1)
         }
         let darker = UIColor(white: 0x1F / 255, alpha: 1)
-        // A page darker still (Low Light) keeps its own colour: the sheet never gets lighter.
-        return Theme.relativeLuminance(theme.backgroundColor) < Theme.relativeLuminance(darker) ? theme.backgroundColor : darker
+        // A page darker still: the sheet steps up to Quiet's grey, the inverse of the usual
+        // dark sheet on a grey page.
+        return Theme.relativeLuminance(theme.backgroundColor) < Theme.relativeLuminance(darker)
+            ? Theme.quiet.backgroundColor : darker
     }
     static let cornerRadius: CGFloat = LineformDesign.Radius.modal
     /// The Mac panel's section spacing and padding.
@@ -310,6 +313,7 @@ struct StylingSheet: View {
                     StylingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
+                        isEdited: bindings.store.isEdited(preset.id),
                         usesDarkChrome: usesDarkChrome
                     ) {
                         bindings.selectPreset(preset)
@@ -338,6 +342,7 @@ struct StylingSheet: View {
                     StylingPresetCard(
                         preset: preset,
                         isSelected: selectedPresetID == preset.id,
+                        isEdited: bindings.store.isEdited(preset.id),
                         usesDarkChrome: usesDarkChrome
                     ) {
                         bindings.selectPreset(preset)

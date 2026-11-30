@@ -50,10 +50,11 @@ struct WordMenu: View {
     var layer: Layer = .pages
     /// A word opened its page: the screen slides the card back over the words, showing it.
     var onPageOpened: () -> Void = {}
-    /// ← left the first page: the screen slides the card out to the words again.
-    /// ← from the last section: the screen slides the card out, then calls `leave` (which takes
-    /// the section off the stack) once it is out.
-    var onBackToWords: (_ leave: @escaping () -> Void) -> Void = { $0() }
+    /// ← left the first page: the screen slides the card out to the words again, the page still
+    /// in it (parked).
+    var onBackToWords: () -> Void = {}
+    /// Esc on the words with a page parked: the card slides back over them, showing that page.
+    var onReturnToPage: () -> Void = {}
 
     /// The menu is a slide-over (owner, 2026-11-26): the page card shrinks and moves right to
     /// show the words behind it, and a section opens INSIDE the card, which slides back.
@@ -71,6 +72,10 @@ struct WordMenu: View {
         nonmutating set { currentSession.navigation = newValue }
     }
     @State private var fileActions = FilesItemActions()
+    /// A page has been on screen `cornerSettleDelay` untouched by navigation: the ← has faded and
+    /// the page button is ⋯, as on the document after a card opened it (owner, 2026-11-29: "it
+    /// should be consistent"). Never while VoiceOver runs.
+    @State private var cornerButtonsSettled = false
     /// Bumped when a background count lands, so the status line shows it.
     @State private var countsGeneration = 0
     /// Bumped when a background slide check lands, so Present shows.
@@ -199,10 +204,11 @@ struct WordMenu: View {
             topWashBand(palette)
         }
         .modifier(WordMenuLayerChrome(palette: palette, session: currentSession))
-        .accessibilityAction(.escape) { onClose() }
+        .accessibilityAction(.escape) { leaveWords() }
         .background {
-            // Esc on a hardware keyboard closes the menu from the words.
-            Button(String(localized: "Close menu")) { onClose() }
+            // Esc on a hardware keyboard: what a tap on the card does (back to the parked page,
+            // else close the menu).
+            Button(String(localized: "Close menu")) { leaveWords() }
                 .keyboardShortcut(.cancelAction)
                 .hidden()
         }
@@ -231,33 +237,50 @@ struct WordMenu: View {
                 ? WordMenuMetrics.cornerButtonDiameter + MarkdownEditor.chromeMargin + 8 : 0)
             topWashBand(palette)
             // The ← sits alone at the bottom left; the page button never moves (owner review 4,
-            // and 2026-11-26: the ← stays where it was).
+            // and 2026-11-26: the ← stays where it was). It fades once the page has settled.
+            if !cornerButtonsSettled {
+                WordMenuCornerButton(
+                    glyph: .back,
+                    ink: palette.ink,
+                    isDark: palette.isDark,
+                    action: { back() }
+                )
+                .accessibilityIdentifier("wordMenu.corner")
+                .padding(MarkdownEditor.chromeMargin)
+                .padding(.bottom, keyboardLift)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // The lift is measured here; SwiftUI's own keyboard avoidance would add it twice
+                // (owner review 6: the buttons sat far up under the search bar).
+                .ignoresSafeArea(.keyboard)
+                .transition(.opacity)
+            }
+            // The page button; once settled, ⋯: the words come out with this page in the card.
             WordMenuCornerButton(
-                glyph: .back,
+                glyph: cornerButtonsSettled ? .more : .document,
                 ink: palette.ink,
                 isDark: palette.isDark,
-                action: { back() }
+                action: { cornerButtonsSettled ? showWords() : onClose() }
             )
-            .accessibilityIdentifier("wordMenu.corner")
-            .padding(MarkdownEditor.chromeMargin)
-            .padding(.bottom, keyboardLift)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            // The lift is measured here; SwiftUI's own keyboard avoidance would add it twice
-            // (owner review 6: the buttons sat far up under the search bar).
-            .ignoresSafeArea(.keyboard)
-            WordMenuCornerButton(
-                glyph: .document,
-                ink: palette.ink,
-                isDark: palette.isDark,
-                action: { onClose() }
-            )
-            .accessibilityIdentifier("wordMenu.document")
+            .id(cornerButtonsSettled)
+            .transition(.opacity)
+            .accessibilityIdentifier(cornerButtonsSettled ? "wordMenu.more" : "wordMenu.document")
             .padding(MarkdownEditor.chromeMargin)
             .padding(.bottom, keyboardLift)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea(.keyboard)
         }
         .transaction { $0.animation = nil }
+        // Inside the transaction above, so the fade still animates (0.22 s, the document's ←).
+        .animation(.easeOut(duration: Self.cornerFadeDuration), value: cornerButtonsSettled)
+        .task(id: navigation) {
+            // Every page change (a folder, back, the card tapped back in) brings the ← back.
+            cornerButtonsSettled = false
+            guard !navigation.isOnWordList, !navigation.isParked,
+                  !UIAccessibility.isVoiceOverRunning else { return }
+            try? await Task.sleep(for: Self.cornerSettleDelay)
+            guard !Task.isCancelled, !UIAccessibility.isVoiceOverRunning else { return }
+            cornerButtonsSettled = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardLift = Self.keyboardLift(from: note)
         }
@@ -322,19 +345,32 @@ struct WordMenu: View {
 
     private var showsFiles: Bool { navigation.top?.showsFiles == true }
 
-    /// ← inside a page: back one page; from the first page, back to the words (the screen
-    /// slides the card out again).
+    /// How long a page shows its ← before it fades and the page button becomes ⋯: the
+    /// document's ← (`DocumentScreen.resumeButtonDuration`), so both behave alike.
+    static let cornerSettleDelay: Duration = .seconds(4)
+    static let cornerFadeDuration: TimeInterval = 0.22
+
+    /// ⋯ on a settled page: the words come out with this page parked in the card.
+    private func showWords() {
+        navigation.park()
+        onBackToWords()
+    }
+
+    /// Leaving the words the way the card on the right does: to the page parked in it, or to the
+    /// document.
+    private func leaveWords() {
+        navigation.isParked ? onReturnToPage() : onClose()
+    }
+
+    /// ← inside a page: back one page; from the first page, back to the words with that page
+    /// still in the card (the screen slides the card out again). A tap on the card goes back to it.
     private func back() {
         if navigation.isOnWordList { return onClose() }
         if navigation.stack.count == 1 {
-            // Back to the words: the section stays in the card and fades as the card slides out,
-            // and leaves the stack once the card is out. Taken off at once, the bare page showed
-            // full screen for a moment before the slide (owner, build 52: "flashes").
-            let session = currentSession
-            onBackToWords {
-                session.navigation.back()
-                session.scrollOffsets = session.scrollOffsets.filter { $0.key <= 0 }
-            }
+            // The page stays in the card at the strip: the card shows where the writer was, not
+            // the document they never went back to (owner, 2026-11-29).
+            navigation.park()
+            onBackToWords()
             return
         }
         navigation.back()
@@ -345,6 +381,14 @@ struct WordMenu: View {
 
     private func open(_ page: WordMenuPage) {
         WordMenuTiming.begin(.openPage)
+        if navigation.isParked {
+            // A word chosen with a page parked in the card: that word's page (the parked one
+            // keeps its scroll when it is the same word).
+            if navigation.stack != [page] { currentSession.scrollOffsets = [:] }
+            navigation.openFromWords(page)
+            onPageOpened()
+            return
+        }
         let fromWords = navigation.isOnWordList
         navigation.push(page)
         if fromWords { onPageOpened() }
@@ -821,8 +865,11 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
     /// caret until the app was restarted).
     var isClosing: Bool = false
     var showsPage: Bool
-    /// ← from a section to the words: the section fades out as the card slides out.
-    var isLeavingPage: Bool = false
+    /// ← from a section to the words: the section stays in the card at the strip, the words are
+    /// out to choose from, and a tap on the card goes back to that section.
+    var isPageParked: Bool = false
+    /// The strip's VoiceOver name: "Close menu", or "Back to Files" with a section parked.
+    var stripLabel: String = WordMenuCornerButton.Glyph.close.accessibilityLabel
     var cardColor: Color
     /// What shows round the card's corners: the words' wash (the card is never clipped — a clip
     /// moves the editor's text up under the mode switch — so its corners are covered instead).
@@ -866,7 +913,7 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
             .overlay {
                 if isActive && showsPage {
                     page
-                        .opacity(isLeavingPage ? 1 - k : 1)
+                        .accessibilityHidden(isPageParked && out)
                         .transition(.opacity)
                 }
             }
@@ -881,7 +928,7 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                             .onChanged { onStripDrag(1 + $0.translation.width / travel) }
                             .onEnded { onStripDragEnd(1 + $0.predictedEndTranslation.width / travel) }
                     )
-                    .accessibilityLabel(WordMenuCornerButton.Glyph.close.accessibilityLabel)
+                    .accessibilityLabel(stripLabel)
                     .accessibilityIdentifier("wordMenu.corner")
                     .ignoresSafeArea()
                 }
@@ -924,8 +971,8 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                             .mask {
                                 Path(roundedRect: cardRect, cornerRadius: MenuSlideOverMotion.cornerRadius * k, style: .continuous)
                             }
-                            .opacity(isLeavingPage ? 1 - k : 1)
                             .ignoresSafeArea()
+                            .transition(.opacity)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -937,8 +984,8 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                         .offset(x: -MenuSlideOverMotion.wordsTravel * (1 - k))
                         .scaleEffect(MenuSlideOverMotion.wordsScale(reveal), anchor: .center)
                         .opacity(showsPage && k < 0.001 ? 0 : MenuSlideOverMotion.wordsOpacity(reveal))
-                        .allowsHitTesting(out && !showsPage && !isClosing)
-                        .accessibilityHidden(showsPage && !out)
+                        .allowsHitTesting(out && (!showsPage || isPageParked) && !isClosing)
+                        .accessibilityHidden(showsPage && !isPageParked && !out)
                 }
             }
             .background {

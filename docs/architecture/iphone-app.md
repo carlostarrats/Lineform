@@ -395,7 +395,11 @@ Roadmap step 7 (plan `2026-11-22-iphone-styling-sheet.md` in the Lineform-mobile
   apart from the page (`StylingSheet.surface(for:)`, owner review 4): on a light theme the page
   colour at 0.95 of its brightness, hue and saturation kept (white → #F2F2F2, Paper stays warm,
   Calm stays mint); on a dark theme #1F1F1F, with a white 0.26 edge on every preset card, so Quiet
-  never blends. Every ink on it comes from `StylingSheet.Inks`, measured on that surface (labels,
+  never blends. On a page darker than #1F1F1F (Night) the sheet is Quiet's grey instead, so a black
+  sheet never sits on a black page (owner, 2026-11-29). A preset whose own settings were changed
+  (`ReadingProfileStore.isEdited`, what Reset to Theme undoes) draws its card's outline dashed
+  (`ReadingExperienceControls.editedPresetDash`, short dashes, small gaps) and VoiceOver reads
+  "Edited"; the Mac's `ReadingPresetCard` reads the same two, so both apps match. Every ink on it comes from `StylingSheet.Inks`, measured on that surface (labels,
   values and descriptions 4.5:1; the Font menu's name and Reset in Lineform blue as text,
   #2F6BDE / #7FA6F5 made readable; the switches `WordMenuPalette.blueFill`, as Settings'), in
   every display theme (`StylingSheetTests.testEveryInkMeetsAAOnTheSheetInEveryDisplayTheme`). The
@@ -830,6 +834,27 @@ path; copy it into `LineformiOSTests/Fixtures/export-parity/` in its own commit.
 > every move, ≈0.2 s to open and ≈0.15 s for the rest (`MenuSlideOverMotion`, the mockup ×3),
 > none under Reduce Motion; a light `UIImpactFeedbackGenerator` bump at an open and at a choice.
 > The words have no ✕; Esc closes from the words.
+>
+> **2026-11-29 — the section stays in the card** (owner: "I never click to go to writing. So why
+> is the writing showing on the right-hand side?"). ← on a section's first page slides the card out
+> with that section STILL in it (`WordMenuNavigation.park()`), never the document. A tap or drag on
+> the card (or Esc on the words) slides it back over the words showing that section
+> (`returnToParkedMenuPage`); choosing a word shows that word's page (the same word keeps its
+> scroll). The strip reads "Back to Files" (or the section's name) while a section is parked.
+> Themes, Read Aloud and the other words that close the menu first fade the parked section out of
+> the card as it slides home (`leaveParked`), so the document is what lands.
+>
+> **The section's corners settle like the document's** (owner, 2026-11-29: "it should be
+> consistent"). A section page shows ← and the page button for `WordMenu.cornerSettleDelay` (4 s,
+> the document's `resumeButtonDuration`); then the ← fades (0.22 s) and the page button becomes ⋯,
+> which slides the words out with that page parked in the card. Every navigation change (a folder,
+> ←, the card tapped back in) brings the ← back. Never on a timer while VoiceOver runs; Esc still
+> goes back.
+>
+> **Menu icons match their text** (owner, 2026-11-29): every menu item's icon carries
+> `menuIconMatchesText(isDestructive:)` — the label's ink, or red beside a destructive item's red
+> text — instead of the AccentColor's blue. Rename and Move to Trash use the destructive role in
+> both the long-press menu and a card's ⋯.
 >
 > **Never clip the page card.** A `clipShape`/`mask` on the document screen breaks the
 > `UITextView`'s safe-area / `adjustedContentInset`: the text moved up under the mode switch and the

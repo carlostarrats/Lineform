@@ -20,6 +20,16 @@ public enum ReadingExperienceControls {
     /// The Increase Contrast row when its key is absent: off.
     public static let increaseContrastDefault = LineformSettingKeys.Defaults.increaseContrast
 
+    /// A preset card whose preset was changed from its own defaults draws its outline dashed,
+    /// short dashes with small gaps so it still reads as an outline (owner, 2026-11-29). Points,
+    /// for a `StrokeStyle`; the Mac card and the iPhone card both read it.
+    public static let editedPresetDash: [Double] = [5, 2.5]
+
+    /// VoiceOver's value on an edited preset card (the dash is its visual twin).
+    public static var editedPresetValue: String {
+        String(localized: "Edited", bundle: .module)
+    }
+
     /// The Increase Contrast row's spoken hint while the system setting holds it on.
     public static var increaseContrastForcedHint: String {
         String(localized: "On because Increase Contrast is on in Settings", bundle: .module)

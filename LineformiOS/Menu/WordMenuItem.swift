@@ -137,8 +137,16 @@ enum WordMenuPage: Hashable {
 struct WordMenuNavigation: Equatable {
     private(set) var stack: [WordMenuPage] = []
 
+    /// ← from the first page went back to the words, and that page stays in the card at the strip:
+    /// the card shows where the writer was, and a tap on it goes back there (owner, 2026-11-29:
+    /// "I never click to go to writing. So why is the writing showing on the right-hand side?").
+    private(set) var isParked = false
+
     var top: WordMenuPage? { stack.last }
+    /// No page at all: the card holds the document.
     var isOnWordList: Bool { stack.isEmpty }
+    /// The words are out to be chosen from: the document's card, or a parked page's.
+    var showsWords: Bool { stack.isEmpty || isParked }
 
     mutating func push(_ page: WordMenuPage) { stack.append(page) }
 
@@ -148,6 +156,30 @@ struct WordMenuNavigation: Equatable {
         guard !stack.isEmpty else { return false }
         stack.removeLast()
         return true
+    }
+
+    /// ← on the first page (or ⋯ on any page): the words come out with that page still in the
+    /// card.
+    mutating func park() {
+        guard !stack.isEmpty else { return }
+        isParked = true
+    }
+
+    /// The parked page's card was tapped: it is the page again.
+    mutating func unpark() { isParked = false }
+
+    /// A word chosen while a page is parked: that word's page, or the parked one if it is the
+    /// same word (its scroll kept).
+    mutating func openFromWords(_ page: WordMenuPage) {
+        if stack != [page] { stack = [page] }
+        isParked = false
+    }
+
+    /// The menu closes from the words: the parked page leaves the card for the document.
+    mutating func leaveParked() {
+        guard isParked else { return }
+        stack = []
+        isParked = false
     }
 }
 

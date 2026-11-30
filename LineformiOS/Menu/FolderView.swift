@@ -129,6 +129,7 @@ struct DocumentCard: View {
                         } label: {
                             Label(action.title, systemImage: action.systemImage)
                         }
+                        .menuIconMatchesText(isDestructive: action == .delete)
                     }
                 } label: {
                     Image(systemName: "ellipsis")

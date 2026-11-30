@@ -7,6 +7,8 @@ import UIKit
 struct StylingPresetCard: View {
     var preset: ReadingPreset
     var isSelected: Bool
+    /// The preset holds edits (Reset to Theme would undo them): its outline is dashed.
+    var isEdited: Bool = false
     /// Threaded from the live theme, never read from the environment.
     var usesDarkChrome: Bool
     var apply: () -> Void
@@ -91,7 +93,10 @@ struct StylingPresetCard: View {
                     Color(uiColor: isSelected
                         ? Self.selectedStrokeColor(usesDarkChrome: usesDarkChrome)
                         : Self.unselectedStrokeColor(usesDarkChrome: usesDarkChrome)),
-                    lineWidth: isSelected ? Self.selectedStrokeWidth : Self.unselectedStrokeWidth
+                    style: StrokeStyle(
+                        lineWidth: isSelected ? Self.selectedStrokeWidth : Self.unselectedStrokeWidth,
+                        dash: isEdited ? ReadingExperienceControls.editedPresetDash.map { CGFloat($0) } : []
+                    )
                 )
             )
             // The chosen theme also carries a small blue check in its top-right corner (owner
@@ -110,6 +115,7 @@ struct StylingPresetCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Self.accessibilityLabel(for: preset))
+        .accessibilityValue(isEdited ? ReadingExperienceControls.editedPresetValue : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
