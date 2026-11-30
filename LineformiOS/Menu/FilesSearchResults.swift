@@ -190,7 +190,7 @@ struct FilesSearchResults: View {
                         position: String(localized: "\(index + 1) of \(count)")
                     ) {
                         session?.noteOpenedDocument()
-                        controller.activate(row, dismiss: onDismiss)
+                        controller.activate(row, dismiss: { onDismiss() })
                     }
                 }
             }
@@ -229,7 +229,7 @@ struct FilesSearchResults: View {
                 let actions = item(for: card).map { FilesSwipeAction.actions(for: $0, store: store) } ?? []
                 SearchResultCardView(card: card, unread: unread(for: card)) {
                     session?.noteOpenedDocument()
-                    controller.activate(card.row, dismiss: onDismiss)
+                    controller.activate(card.row, dismiss: { onDismiss() })
                 }
                 .filesSwipeAccessibilityActions(actions)
                 .filesSwipeActions(actions)

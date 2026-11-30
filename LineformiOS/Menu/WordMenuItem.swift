@@ -231,6 +231,42 @@ final class WordMenuSession {
     }
 }
 
+/// A card or search result opens a document: the menu stays up until the new text is in hand,
+/// then closes straight onto it. Closed at the tap, the outgoing page showed for a few frames
+/// before the new text replaced it (owner, 2026-11-29: "it's so fast… almost glitchy"). A slow
+/// open (a download, a very long file) still closes the menu after `limit`; the page then shows
+/// that open's own state.
+@MainActor
+final class WordMenuOpenHold {
+    nonisolated static let limit: Duration = .milliseconds(450)
+
+    private var close: (@MainActor () -> Void)?
+
+    init(close: @escaping @MainActor () -> Void, limit: Duration = WordMenuOpenHold.limit) {
+        self.close = close
+        Task { @MainActor in
+            try? await Task.sleep(for: limit)
+            self.release()
+        }
+    }
+
+    /// The new text is in hand (or the open ended another way): the menu closes, once.
+    func release() {
+        guard let close else { return }
+        self.close = nil
+        close()
+    }
+
+    /// Opens `url` through `open` and closes the menu once it is in, or after `limit`.
+    static func open(_ open: @escaping @MainActor () async -> Void, then close: @escaping @MainActor () -> Void) {
+        let hold = WordMenuOpenHold(close: close)
+        Task { @MainActor in
+            await open()
+            hold.release()
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// The menu's session, for the cards that note an open and the pages that keep their scroll.
     @Entry var wordMenuSession: WordMenuSession? = nil

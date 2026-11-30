@@ -644,11 +644,19 @@ struct NewDocumentChoices<Label: View>: View {
     @ViewBuilder var label: () -> Label
     @Environment(\.scanFlow) private var scanFlow
 
+    /// How long the system pop-up takes to fade after a choice (measured: about 0.22 s).
+    static var popUpFade: TimeInterval { 0.25 }
+
     var body: some View {
         if let scanFlow, ScanFlow.isAvailable {
             Menu {
-                Button(ScanFlow.documentChoice, systemImage: "doc", action: onDocument)
-                    .menuIconMatchesText()
+                // The pop-up finishes fading over Files before the page changes: started at the
+                // tap, its words faded out over the new blank page (owner, 2026-11-29: "does
+                // anything like this pop up anywhere else").
+                Button(ScanFlow.documentChoice, systemImage: "doc") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.popUpFade) { onDocument() }
+                }
+                .menuIconMatchesText()
                 Button(ScanFlow.scanChoice, systemImage: "doc.viewfinder") { scanFlow.begin(in: folder) }
                     .menuIconMatchesText()
             } label: {

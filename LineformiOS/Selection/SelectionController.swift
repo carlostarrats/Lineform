@@ -1226,6 +1226,8 @@ final class SelectionController: NSObject, ObservableObject {
             overlap = 0
         }
         notifiedKeyboardOverlap = overlap
+        let duration = (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0
+        keyboardMoveEnds = CACurrentMediaTime() + max(duration, 0) + 0.1
         // The row moves with the keyboard: its last measurement is stale until it settles.
         if overlap >= Self.minimumSoftwareKeyboardOverlap { formatBarOverlap = 0 }
         setKeyboardOverlap(effectiveOverlap, notification: notification)
@@ -1261,6 +1263,15 @@ final class SelectionController: NSObject, ObservableObject {
     /// The keyboard's overlap as its frame notification gave it: the one source for "a software
     /// keyboard is up".
     private var notifiedKeyboardOverlap: CGFloat = 0
+    /// When the keyboard's current move ends (its notified duration from the frame change).
+    private var keyboardMoveEnds: CFTimeInterval = 0
+    /// The system keyboard's own motion (UIKit's curve 7, front-loaded: about half its travel in
+    /// the first 33 ms of a 0.38 s move), fitted to recorded frames: ⋯, ← and Read Aloud's pill ride
+    /// on the keyboard instead of trailing it. With an ease-out (and with a spring from rest) they
+    /// fell behind, and the rising keyboard covered ⋯ for a moment before it came out above the
+    /// row (owner, 2026-11-29).
+    static let keyboardMotion: Animation = .timingCurve(0.1, 0.5, 0.5, 1, duration: 0.2)
+
     /// A software keyboard is up (from the notification alone).
     var hasSoftwareKeyboard: Bool { notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap }
     /// Whether the format row was last sized for a software keyboard.
@@ -1289,6 +1300,8 @@ final class SelectionController: NSObject, ObservableObject {
         formatBarOverlap = measured
         let target = effectiveOverlap
         guard abs(target - keyboard.overlap) > 0.5 else { return }
+        // The row is added about 60 ms into the keyboard's rise: the buttons keep riding the
+        // keyboard's own motion to the new height (`keyboardMotion`), never a second, slower move.
         setKeyboardOverlap(target, duration: 0.25)
     }
 
@@ -1313,8 +1326,9 @@ final class SelectionController: NSObject, ObservableObject {
     private func setKeyboardOverlap(_ overlap: CGFloat, duration: Double) {
         let pageOverlap = editorOwnsKeyboard ? overlap : 0
         guard overlap != keyboard.overlap || pageOverlap != keyboard.pageOverlap else { return }
-        let animation = EditorMotionPolicy.animation(.easeOut(duration: duration),
-                                                     reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        // While the keyboard moves, the keyboard's own motion; else a short ease.
+        let curve: Animation = CACurrentMediaTime() < keyboardMoveEnds ? Self.keyboardMotion : .easeOut(duration: duration)
+        let animation = EditorMotionPolicy.animation(curve, reduceMotion: UIAccessibility.isReduceMotionEnabled)
         let isSoftware = notifiedKeyboardOverlap >= Self.minimumSoftwareKeyboardOverlap
         let softwareChanged = isSoftware != barSizedForSoftwareKeyboard
         barSizedForSoftwareKeyboard = isSoftware
