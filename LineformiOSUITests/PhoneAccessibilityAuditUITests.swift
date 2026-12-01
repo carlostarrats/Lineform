@@ -73,7 +73,10 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
             tap(app.buttons[section].firstMatch, "Word \(section)")
             XCTAssertTrue(app.buttons[labels.back].waitForExistence(timeout: 5), "\(section) never opened")
             try audit(app, screen: "Menu ▸ \(section)", sheetIsUp: true)
-            tap(app.buttons[labels.back].firstMatch, "Back")
+            // The ← fades once the page settles (owner, 2026-11-29), and an audit outlasts it, so
+            // go back with Esc, which the menu takes like the ←.
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            XCTAssertTrue(app.buttons[labels.closeMenu].waitForExistence(timeout: 5), "\(section): Esc never went back to the words")
         }
 
         // Themes leaves the menu for the Styling sheet.
