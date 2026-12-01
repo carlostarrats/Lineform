@@ -75,6 +75,11 @@ Use an **Apple Distribution** certificate and Mac App Store provisioning profile
       profile made before that date lacks it: regenerate it.
 - [ ] The Quick Look profile is for `com.lineform.app.quicklook` and matches the extension's own
       sandbox entitlements.
+- [ ] The Share profile ("Lineform Share Mac App Store", made 2026-12-01 for 2.0) is for
+      `com.lineform.app.share` and carries CloudDocuments access to `iCloud.com.lineform.app` and
+      the `TV4QZT7A7X.*` app groups (the extension writes into `TV4QZT7A7X.com.lineform.app`). The
+      iPhone share extension signs automatically; its App ID was registered by the first
+      `-allowProvisioningUpdates` archive.
 - [ ] No unused App Group or temporary-exception entitlement is present.
 - [ ] After any certificate or capability change, confirm the selected certificate is embedded in
       the profile used by the archive.
