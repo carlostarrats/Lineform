@@ -184,6 +184,41 @@ for line alike. Do not switch it to TextKit 2.
   in the document that was open when its paste or drop started (`imageInsertionDocumentIdentity`,
   bumped when another document takes this one's place); otherwise its PNG is removed and nothing
   is inserted.
+- **Pictures in Write** (`LineformiOSTextView+EmbeddedImages.swift`, spec
+  `docs/superpowers/specs/2026-11-30-embedded-images-design.md`). Every base64 `data:image`
+  destination is folded into a chip ("image1 · PNG · 84 KB"), display only: the layout manager's
+  delegate (`EmbeddedImageFoldLayout`, the only `NSLayoutManagerDelegate` on the editor) makes the
+  payload's first glyph a control glyph (`.whitespace`, as wide as the chip, one body line tall) and
+  the rest `.null`, and `EmbeddedImageChipsView` draws the chip behind the text for the visible
+  lines. Always one glyph per character (handing TextKit fewer glyphs makes it call again per
+  character). A payload longer than `payloadChunk` (2048) is laid out differently, because millions
+  of null glyphs on one line fragment make the typesetter quadratic (6 MB took 14 s to open and
+  0.5 s a keystroke): its glyphs are `.whitespace` control glyphs with a zero-width box (`.zeroAdvancement` still
+  advances ~0.5 pt a glyph) and a hidden `.lineBreak` every
+  2048 characters and on its last character; `shouldSetLineFragmentRect` puts all those fragments
+  on the chip's row and starts the fragment after the payload right after the chip. They sit
+  between the chip and the rest of the note in glyph order, so drawing would walk them all on
+  every redraw: the editor is built on its own TextKit 1 stack (`LineformTextView.makeTextKit1`,
+  the same settings `init(usingTextLayoutManager: false)` makes) whose `EmbeddedFoldLayoutManager`
+  draws around them. A 7.8 MB note opens in about 7 s in the simulator (CoreText shaping the
+  payload's paragraph once); typing on other lines stays a few ms a keystroke. Typing on the
+  definition line itself re-lays that whole line, as any edit of a 7.8 MB line does.
+  `EmbeddedImageFoldIndex` follows every edit from the storage's `willProcessEditing`
+  (line-local, never a rescan); when a fold appears, goes or changes outside the edited range, that
+  range is marked edited (attributes) so its glyphs are made again. The caret snaps out of a fold
+  in `textViewDidChangeSelection`; Backspace after it (`deleteBackward`) or Delete before it (the
+  delegate's `shouldChangeTextIn`) removes its `removalRange` through `applyRuleEdit`, one undo
+  step; typing inside is refused. The "Linked ▾" / "Embedded ▾" pill sits at the end of an own-line
+  picture's line (`ImageEmbedding.picture(at:in:)`, cached per text generation and line) while the
+  editor has focus and the caret is on that line; its one-item menu, the long-press menu's leading
+  item and an accessibility custom action offer Embed in Note (≈ size of the data URI, from a
+  background `encodeForEmbedding` cached by path + modification date) or Save as File and Link.
+  Embed encodes off main and lands only if the line is unchanged; Save writes the embedded bytes
+  through the paste path's `writeImage` (its extension from the picture's format, the same notice
+  when the folder is not writable, a never-saved document saved first). Each is ONE undo group
+  of `applyRuleEdit`s; the linked file is never deleted. Read and Preview draw embedded pictures
+  through one `.background` `EmbeddedImageProvider` per Read view, re-rendering once when a big
+  decode lands; neither has a pill.
 - **Stored properties.** `LineformTextView` comes from UIKit's `textViewUsingTextLayoutManager:`
   factory, on which Swift's property initializers never run: memory is zeroed instead, so a
   class-typed default reads as nil and an optional struct (`CGPoint?`, `NSRange?`) reads as a

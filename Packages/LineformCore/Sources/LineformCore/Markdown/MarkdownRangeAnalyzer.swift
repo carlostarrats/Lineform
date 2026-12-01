@@ -100,6 +100,13 @@ public struct MarkdownRangeAnalyzer {
             tokens.append(offsetToken(kind: .blockquoteMarker, localRange: quoteRange, lineRange: lineRange))
         }
 
+        // `[label]: destination` — the destination is a link destination like `(…)`'s: styled as
+        // one and never spell-checked (a base64 picture would otherwise be one long misspelling).
+        // Line-local: the definition is recognised from this line alone.
+        if let definition = MarkdownReferenceDefinition.parse(line as String) {
+            tokens.append(offsetToken(kind: .linkDestination, localRange: definition.destinationRange, lineRange: lineRange))
+        }
+
         return tokens
     }
 

@@ -73,6 +73,8 @@ public enum MarkdownStructureMap {
         case .image: return .whole
         // Front matter is structure for AI and Writing Tools alike: the YAML is never prose.
         case .frontMatter: return .whole
+        // A picture's base64 is never prose (and never sent to an AI).
+        case .imageDefinition: return .whole
         }
     }
 
@@ -662,6 +664,7 @@ public enum MarkdownStructureMap {
             case .fencedCode(_, _, _, let closingIndex): last = closingIndex ?? lines.count - 1
             case .image(_, _, _, let lineIndex): last = lineIndex
             case .frontMatter(_, let lastLineIndex): last = lastLineIndex
+            case .imageDefinition(let lineIndex): last = lineIndex
             }
             let first = cursor
             let upper = min(max(last, first), lines.count - 1)
@@ -707,7 +710,7 @@ public enum MarkdownStructureMap {
         case .table:
             if isDelimiter { return [content] }
             return pipeStructure(in: model.text, line: content)
-        case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image, .frontMatter:
+        case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image, .frontMatter, .imageDefinition:
             return []
         }
     }

@@ -1945,3 +1945,67 @@ disk), the Save As `.txt` path, and the App Intents' staged note. A move follows
 
 **Not done here.** The "Changed text" rotor (Build 7). Mac App Intents writing into existing
 documents arrive in Build 7 and must call `MacChangeMarks.noteWrite` too.
+
+## Embedded pictures in Write (2026-11-30)
+
+Spec `docs/superpowers/specs/2026-11-30-embedded-images-design.md`; rendering side in
+`rendering.md` § Embedded pictures.
+
+- **Fold (display only).** `LineformEditorLayoutManager` keeps an `EmbeddedImageFoldIndex` current
+  in `processEditing`. Only the edited LINES are re-read; folds on other lines are shifted, and a
+  definition's removal range is redone from its stored line range, so typing beside a 10 MB base64
+  line never re-reads it (fuzzed against a full rebuild in `EmbeddedImageTests`). The layout
+  delegate (`EmbeddedImageFoldLayout`) hides the destination's glyphs and gives the first one the
+  chip's width; `drawBackground` draws the chip ("image1 · PNG · 84 KB", `photo` symbol,
+  `Theme.readableInk`). Never the text storage, attributes, undo or the file — copy and Find still
+  see every character.
+- **Caret and deletion.** The selection snaps out of a fold (click to the nearer side, arrows jump
+  it); an edit that would cut a fold is refused. Backspace after / Delete before a chip removes the
+  fold's `removalRange` (the whole definition line, or the whole `![…](…)`) as ONE undo step through
+  `shouldChangeText → replaceCharacters → didChangeText`.
+- **Linked ▾ / Embedded ▾ pill (Write only).** An overlay at the end of an own-line picture's line
+  (`ImageEmbedding.picture(at:in:)`), right-aligned under the line when there is no room; shown on
+  hover over the line and whenever the caret is on it, never on a timer. Its one menu item is also
+  in the right-click menu, Format ▸ Image and the editor's accessibility custom actions.
+  Embed in Note encodes off main (`ImageEmbedEncoder`; the menu's "≈ size" comes from a cached
+  background encode keyed by path + mtime), then checks `ImageEmbedding.isCurrent` and applies
+  `embedEdits` as one undo step; the linked file is never deleted. Save as File and Link writes the
+  bytes as they are into `images/` (`ImageFileNaming`, coordinated, never overwriting;
+  `ImageLinkRewrite.markdownDestination`) then applies `linkEdits` as one undo step. A failure
+  beeps and changes nothing (the Mac has no image notice); an untitled document follows the paste
+  path's rule.
+- **Counts.** `DocumentStatistics` leaves `data:image` payloads out of the word and character
+  counts.
+- **Loose fold.** A bare `data:image/…;base64,` run of 256+ characters that is NOT a valid picture
+  (a broken `![chart]data:…` with the `(` lost, a pasted URI) still folds to a chip, so a broken
+  note never shows a wall of letters. It has no pill and no Backspace-removes-all.
+- **Spell check** skips every `data:image` payload (`MarkdownSpellCheckRegions` subtracts
+  `MarkdownTokenStyler.embeddedPayloads(longerThan: 0)`). Reading 7 MB of base64 cost ~4 s on the
+  iPhone at open.
+- **Typing-pause restyle — write only what changed.** `MarkdownTokenStyler.applyTokens` (both apps)
+  leaves `data:image` runs longer than 2,048 characters untouched (they are hidden), and styles the
+  rest through an `AttributeSink`: a private copy per piece of the scope, written back ONLY where
+  the copy differs from the storage, each piece in its OWN begin/endEditing. Why both halves are
+  load-bearing: `NSTextStorage` reports one edited range per transaction (the UNION of every write),
+  so one transaction around writes on either side of a payload re-laid the payload anyway; and on
+  iOS ANY attribute write makes `UITextView` re-measure to the end of the text
+  (`_updateContentSize`), which froze a 6 MB note ~4 s per typing pause. A pass with nothing new to
+  style now writes nothing (`testRepeatTypingPassLeavesAPayloadParagraphUnedited`). The full pass
+  still styles everything.
+- **Other per-keystroke costs found by profiling a 6 MB note** (each was a whole-document walk):
+  `DocumentSaveStatus.isDirty` compares the saved UTF-8 length before hashing; the Writing Tools
+  math scan skips lines with no `$` or `\`; `MarkdownHorizontalRule.candidate` and
+  `MathDelimiters.singleLineBlock` bail out on the first non-matching character; the fold layout
+  delegates cache the last fold (`foldRange(containing:)` is a binary search) instead of a lookup
+  per glyph.
+- **Open styles first (iPhone).** `setDocumentText` styles a standalone `NSTextStorage` (no layout
+  manager) and hands it to the view once, then runs only the diffing typing pass on the real
+  visible window. Styling the view's own storage after the set made UITextView lay out the whole
+  text a second time. Measured on a 2 MB embedded picture: open 2.26 s → 1.63 s; twenty pictures
+  totalling 2 MB: ~1 s (simulator, Debug).
+- **Known limits (2026-11-30).** Opening a note with multi-MB pictures is still slow on the
+  iPhone: the one layout pass inside `setAttributedText` lays out every hidden character (about
+  0.7 s per MB of base64 in the Debug simulator). Typing
+  afterwards is smooth (1.1 MB note: main thread 95% idle while typing). On the Mac, Debug-build
+  background layout costs ~0.15 s per key in a 6 MB note. The real fix is keeping payloads out of
+  the text storage (a follow-up).

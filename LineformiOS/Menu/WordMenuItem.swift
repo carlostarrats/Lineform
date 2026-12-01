@@ -14,6 +14,9 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
     case readAloud
     /// Only for a note with two or more slides (`visible(hasHistory:hasSlides:)`).
     case present
+    /// Only for a note with embedded images (`visible(…hasEmbeddedImages:)`): writes them into
+    /// `images/` beside the note and links them (the large-images alert's Convert).
+    case convertImages
     /// Always listed, so a writer can find it; empty, it says how versions are made (owner,
     /// 2026-11-28: "there's no history in iOS").
     case history
@@ -36,20 +39,22 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case readAloud
         /// The menu closes and the slides cover the screen.
         case present
+        /// The menu closes and the note's embedded images are converted to linked ones.
+        case convertImages
     }
 
     var id: Self { self }
 
     /// `hasSlides` is the cached answer (`SlidesAvailability`), never worked out on the open path.
-    static func visible(hasHistory: Bool, hasSlides: Bool = false) -> [WordMenuItem] {
-        allCases.filter { $0 != .present || hasSlides }
+    static func visible(hasHistory: Bool, hasSlides: Bool = false, hasEmbeddedImages: Bool = false) -> [WordMenuItem] {
+        allCases.filter { ($0 != .present || hasSlides) && ($0 != .convertImages || hasEmbeddedImages) }
     }
 
     var style: Style {
         switch self {
         case .files, .outline, .basics: .large
         case .themes, .settings: .largeGrey
-        case .exportPrint, .readAloud, .present, .history, .connectAI, .about: .small
+        case .exportPrint, .readAloud, .present, .convertImages, .history, .connectAI, .about: .small
         }
     }
 
@@ -63,6 +68,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .exportPrint: .page(.exportPrint)
         case .readAloud: .readAloud
         case .present: .present
+        case .convertImages: .convertImages
         case .history: .page(.history)
         case .connectAI: .page(.connectAI)
         case .about: .page(.about)
@@ -80,6 +86,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .exportPrint: String(localized: "Export & Print")
         case .readAloud: String(localized: "Read Aloud")
         case .present: String(localized: "Present")
+        case .convertImages: String(localized: "Convert to Linked Images")
         case .history: String(localized: "History")
         case .connectAI: String(localized: "Connect Your AI")
         case .about: String(localized: "About Lineform")
@@ -93,6 +100,7 @@ enum WordMenuItem: String, CaseIterable, Identifiable {
         case .themesSheet: String(localized: "Closes the menu and opens the reading themes.")
         case .readAloud: String(localized: "Closes the menu and reads the document aloud.")
         case .present: String(localized: "Closes the menu and shows the note as slides.")
+        case .convertImages: String(localized: "Closes the menu and saves the note’s embedded images as files.")
         }
     }
 }

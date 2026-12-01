@@ -23,7 +23,7 @@ in this area.
 
 - Callouts / admonitions (2026-07-18): GitHub-style `> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]` blockquotes (case-insensitive, optional custom title `> [!NOTE] Remember this`) render as a monochrome title row — a per-type SF Symbol + title, **bold weight** (the code comment in `MarkdownPreviewRenderer.appendCallout` says "medium weight"; it actually applies `.boldFontMask`), in the ink tone, **not a per-type color** — over the existing blockquote body styling. Detection (`MarkdownCallout.parse`) and the `.callout` block case live in `MarkdownBlockGrouping.swift`; an unrecognized type degrades gracefully to an ordinary blockquote. The shared indent/de-emphasis loop was extracted out of `appendBlockquote` into `appendQuoteLines`, reused by both, so blockquote output stays byte-identical. Renders in Read/Preview **and** PDF/RTF export (pure text + a small tinted SF Symbol, no color concern). Info sidebar tab gets a syntax row. See `docs/superpowers/specs/2026-07-18-callouts-admonitions-design.md`.
 
-- Inline local image rendering + Reconnect (2026-07-18): `![alt](path)` sitting **alone on its own line** with a path that resolves to an existing **local** image file (relative-to-document or absolute; common bitmap UTIs) renders the actual picture, **left-aligned like mermaid** (only block math centers), in Read/Preview. **Remote `http(s)`/`data:` URLs are never fetched** — always a placeholder — preserving the app's network-free invariant. An image mid-sentence (not alone on its line) stays the `🖼` placeholder token by design, not a limitation. Sizing fits inside (column width × a height cap) with aspect ratio preserved and **downscale-only** (never upscales past native size); the height cap is `max(240, min(500, 0.70 × visible viewport height))` points (`ImageFit.maxHeight`), so a tall/portrait image narrows rather than dominating the page, and refits on window resize like other block attachments. A missing-local or remote reference shows the placeholder plus a hover **Reconnect** pill (translucent, `arrow.counterclockwise`, same treatment as the code copy pill); clicking opens an `NSOpenPanel` and rewrites the `![alt](path)` link in `document.text` (relative if the picked file is under the document's directory, else absolute) through the same stale-range-safe binding path as checkbox toggling — a normal edit, so dirty-tracking/autosave/undo apply. Resolution only loads files inside an already-granted sandbox scope (the workspace root, or whatever Reconnect's open panel grants); out-of-scope local paths fail to load and fall back to the placeholder — Reconnect is the escape hatch. Auto-heals on the next re-render once a missing file reappears (e.g. iCloud sync) — no manual refresh needed. Images are loaded from disk, downscaled, and kept only in a memory-cost-limited `NSCache` (`ImageAttachmentProvider`, mirroring `MermaidImageProvider`) — never copied, never written into the `.md` except via an explicit Reconnect. **Styled PDF and Print (⌘P) now render resolvable local images**: `documentDirectory` + a real `ImageAttachmentProvider` are threaded into the Styled export path (`DocumentExportRenderer`), and a consolidated `NSOpenPanel` grant prompt (`ImageExportPreflight` + `EditorContainerView.withImageAccessGrantsIfNeeded`) covers images outside the app's sandbox scope before rendering. The prompt is deliberately **honest**: `ImageExportPreflight` scans the renderer's OWN block partition (`markdownBlocks(in:)` `.image` cases) so it flags **only own-line images that would actually render** — never a mid-sentence/fenced image (which stays a placeholder anyway), and never a reference a grant can't fix (remote URLs, or a relative path in an untitled doc with no `documentDirectory` to resolve against). One panel per export (Styled + Print only), Cancel = export with placeholders. **Normal PDF stays raw source and RTF stays `imagesAsText`** — both keep the `🖼` placeholder/caption text, unchanged. See `docs/superpowers/specs/2026-07-18-inline-local-image-rendering-design.md` and `docs/superpowers/specs/2026-07-18-pdf-image-export-design.md`. **Placeholder color:** the `🖼 label` run (both the inline `.image` token and the own-line `appendImagePlaceholder` fallback) renders in `NSColor.linkColor`, so an unresolved image reference reads as a reference, not dim body text. **Drag-to-place indicator:** the drop guide (`LineformTextView+ImageInsertion.updateDropIndicator`) is a **dashed** accent line (`CAShapeLayer`, `lineDashPattern [6,4]`, `controlAccentColor`), reading as a placement hint rather than a divider. **Drop-below-last-line (load-bearing):** an on-line drop snaps to the START of the drop line, but a drop in the empty area BELOW the last line must append at end-of-document — otherwise the line-start snap places the new image ABOVE a trailing image and you can never drop under the last one. `isImageDropBelowLastLine` detects this geometrically (`point.y >= usedRect(for:).maxY + textContainerOrigin.y`) and routes to `ImageInsertionText.appendingAtEnd` (leading newline only when the doc isn't already newline-terminated); the on-line path uses `ImageInsertionText.insertingOnLine`. Placement rules are the pure, tested `ImageInsertionText` helper; both paths apply through `shouldChangeText → replaceCharacters → didChangeText` (one undo step, binding synced).
+- Inline local image rendering + Reconnect (2026-07-18): `![alt](path)` sitting **alone on its own line** with a path that resolves to an existing **local** image file (relative-to-document or absolute; common bitmap UTIs) renders the actual picture, **left-aligned like mermaid** (only block math centers), in Read/Preview. **Remote `http(s)` URLs are never fetched** — always a placeholder — preserving the app's network-free invariant. (Until 2026-11-30 `data:` URLs were placeholders too; base64 pictures embedded in the note now render, decoded on the device — see "Embedded pictures" below.) An image mid-sentence (not alone on its line) stays the `🖼` placeholder token by design, not a limitation. Sizing fits inside (column width × a height cap) with aspect ratio preserved and **downscale-only** (never upscales past native size); the height cap is `max(240, min(500, 0.70 × visible viewport height))` points (`ImageFit.maxHeight`), so a tall/portrait image narrows rather than dominating the page, and refits on window resize like other block attachments. A missing-local or remote reference shows the placeholder plus a hover **Reconnect** pill (translucent, `arrow.counterclockwise`, same treatment as the code copy pill); clicking opens an `NSOpenPanel` and rewrites the `![alt](path)` link in `document.text` (relative if the picked file is under the document's directory, else absolute) through the same stale-range-safe binding path as checkbox toggling — a normal edit, so dirty-tracking/autosave/undo apply. Resolution only loads files inside an already-granted sandbox scope (the workspace root, or whatever Reconnect's open panel grants); out-of-scope local paths fail to load and fall back to the placeholder — Reconnect is the escape hatch. Auto-heals on the next re-render once a missing file reappears (e.g. iCloud sync) — no manual refresh needed. Images are loaded from disk, downscaled, and kept only in a memory-cost-limited `NSCache` (`ImageAttachmentProvider`, mirroring `MermaidImageProvider`) — never copied, never written into the `.md` except via an explicit Reconnect. **Styled PDF and Print (⌘P) now render resolvable local images**: `documentDirectory` + a real `ImageAttachmentProvider` are threaded into the Styled export path (`DocumentExportRenderer`), and a consolidated `NSOpenPanel` grant prompt (`ImageExportPreflight` + `EditorContainerView.withImageAccessGrantsIfNeeded`) covers images outside the app's sandbox scope before rendering. The prompt is deliberately **honest**: `ImageExportPreflight` scans the renderer's OWN block partition (`markdownBlocks(in:)` `.image` cases) so it flags **only own-line images that would actually render** — never a mid-sentence/fenced image (which stays a placeholder anyway), and never a reference a grant can't fix (remote URLs, or a relative path in an untitled doc with no `documentDirectory` to resolve against). One panel per export (Styled + Print only), Cancel = export with placeholders. **Normal PDF stays raw source and RTF stays `imagesAsText`** — both keep the `🖼` placeholder/caption text, unchanged. See `docs/superpowers/specs/2026-07-18-inline-local-image-rendering-design.md` and `docs/superpowers/specs/2026-07-18-pdf-image-export-design.md`. **Placeholder color:** the `🖼 label` run (both the inline `.image` token and the own-line `appendImagePlaceholder` fallback) renders in `NSColor.linkColor`, so an unresolved image reference reads as a reference, not dim body text. **Drag-to-place indicator:** the drop guide (`LineformTextView+ImageInsertion.updateDropIndicator`) is a **dashed** accent line (`CAShapeLayer`, `lineDashPattern [6,4]`, `controlAccentColor`), reading as a placement hint rather than a divider. **Drop-below-last-line (load-bearing):** an on-line drop snaps to the START of the drop line, but a drop in the empty area BELOW the last line must append at end-of-document — otherwise the line-start snap places the new image ABOVE a trailing image and you can never drop under the last one. `isImageDropBelowLastLine` detects this geometrically (`point.y >= usedRect(for:).maxY + textContainerOrigin.y`) and routes to `ImageInsertionText.appendingAtEnd` (leading newline only when the doc isn't already newline-terminated); the on-line path uses `ImageInsertionText.insertingOnLine`. Placement rules are the pure, tested `ImageInsertionText` helper; both paths apply through `shouldChangeText → replaceCharacters → didChangeText` (one undo step, binding synced).
 
 ## Byte-order marks (2026-07-27)
 
@@ -348,3 +348,91 @@ the window when it starts inside the laid-out prefix, and positions are never es
   highlight, so the band follows the voice.
 
 - Clickable links in Read and Preview (2026-11-28, both apps): `MarkdownPreviewRenderer` tags a link's text with `.lineformLinkURL` (a `URL`) for `[text](url)`, a CommonMark autolink `<https://…>` (drawn without its brackets) and a GFM bare `https://…` / `www.…` address (drawn as written, never starting inside a word). A custom key, NOT `.link`: `.link` would make NSTextView/UITextView restyle the run and open it on their own, and would move the render golden's look. Only `http`, `https` and `mailto` are tagged (`openableURL`; `www.` gets `https://`); relative paths, `file:` and script schemes open nothing. The Mac opens on a single click in `MarkdownPreviewTextView.mouseDown` (after checkboxes and pills; a pointing-hand cursor over visible links), the iPhone on the Read view's checkbox tap recognizer, which now also begins on a link (`LineformReadView.linkURL(at:)`); Line focus ignores taps on links. Opening a link hands the address to the system browser on the writer's tap — the app itself still fetches nothing. HTML export is unchanged (one-to-one with the source). Headings render without inline styling, so a URL in a heading is not tappable. Guarded by `ReadLinkTests`.
+
+## Embedded pictures (2026-11-30)
+
+Spec: `docs/superpowers/specs/2026-11-30-embedded-images-design.md` (owner-approved, with the
+mockup `Lineform-mobile/docs/mockups/embedded-images.html`).
+
+**What it fixes.** Codex, Google Docs and similar tools export a note with its screenshots INSIDE
+the `.md` as base64: `![][image1]` where the picture belongs and
+`[image1]: data:image/png;base64,iVBOR…` (Google: `<data:…>`) at the bottom. Lineform drew the
+definition as a paragraph of letters, spell-check underlined it, and `![][image1]` stayed literal
+text, because (1) reference-style images were not parsed and (2) `data:` URLs were always the
+placeholder under the network-free rule above.
+
+**Why changing the `data:` rule keeps the promise.** The rule exists so opening a note never
+contacts anything. A `data:` URI is not a location — the bytes are already in the file. Decoding
+it is base64 → bytes → ImageIO on the device, no different from reading a local image file, so the
+no-network promise holds. What stays forbidden is unchanged: `http(s)` is never fetched, and SVG
+goes only through the system image decoder (`NSImage(data:)` / `UIImage(data:)`), never a web view
+or anything that can run script — where that decoder returns nothing, the placeholder shows.
+
+**Pieces (all in `Packages/LineformCore`, so both apps match):**
+- `MarkdownReferenceDefinition` (`Markdown/EmbeddedImage.swift`) parses one line as a CommonMark
+  definition (≤3 spaces indent, `<…>` destinations, optional title; never `[^1]:` footnotes; a BOM
+  and `\r`/`\r\n` tolerated). `collect(lines:)` builds the label map: case-insensitive labels with
+  whitespace collapsed, FIRST definition wins, nothing inside a code fence or front matter, and a
+  definition cannot continue a paragraph (the line before is blank, a definition, or none).
+- `markdownBlocks` resolves an own-line `![alt][label]` / `![alt][]` / `![alt]` to the ordinary
+  `.image(path:)` with the definition's destination — so Read, Styled PDF, Print, read-aloud and
+  HTML treat it exactly like an inline image — and turns each `data:image` definition line into
+  `.imageDefinition(lineIndex:)`, which nothing draws. The definition map is collected lazily, only
+  when a line looks like a reference image. A missing definition leaves the line as text
+  (CommonMark). Ordinary-URL definitions (`[site]: https://…`) are NOT hidden: reference LINKS are a
+  separate change, and hiding them now would drop a URL a link needs. Mid-sentence reference images
+  stay literal text (only own-line pictures render, the local-image rule).
+- `EmbeddedImageData` parses `data:image/<png|jpeg|gif|webp|heic|svg+xml>[;…];base64,…`; anything
+  else (no `;base64`, other types) is the placeholder with NO Reconnect (there is no path).
+- `EmbeddedImageDecoder` reads the pixel size from the header first and refuses > 100 megapixels
+  (decompression bomb) and > 20 MB decoded; it decodes with ImageIO's thumbnail path at the FITTED
+  pixel size, so a big photo is never decoded full size.
+- `EmbeddedImageProvider` caches the small fitted raster (never the base64) keyed by payload length
+  + full hash + fit box + scale, with a failure cache. `.synchronous` is for exports;
+  `.background(onDecoded:)` is for Read/Preview: a payload ≤ 1 M base64 characters (~750 KB)
+  decodes during the render — a few ms, so opening a note never flashes a placeholder (the owner
+  has flagged flashes before) — and a bigger one decodes on a background queue while the
+  placeholder shows, then the view re-renders once.
+
+**Write mode.** The base64 is FOLDED, never shown: `EmbeddedImageFoldIndex` finds each `data:image`
+destination (definition lines and inline `![alt](data:…)`) line-locally and is kept current by
+edits WITHOUT rescanning the document (only the edited lines and one neighbour each side are
+re-read; a 10 MB line is parsed once, not per keystroke). Each editor's layout manager hides the
+fold's glyphs and draws a chip ("image1 · PNG · 84 KB") in their place, so the line is one line
+tall. Display only, like change marks. The caret treats the chip as one unit, and Backspace/Delete
+at its edge removes the whole definition (or the whole inline image) in one undo step. A bare
+`data:image` run of 256+ characters outside valid picture syntax folds too ("loose", no pill), so
+a broken note never shows base64. Spell check skips every `data:image` payload. Typing-pause
+restyles write only the attributes that changed (`editor-behavior.md` § Embedded pictures in
+Write, which also lists the measured open-time limits).
+
+**Linked ⇄ Embedded (Write only; Read stays clean).** `ImageEmbedding` finds the own-line picture
+on a line and builds the edits; `ImageEmbedEncoder` shrinks for embedding (longest side ≤ 2048 px,
+never enlarged; PNG stays PNG and transparency forces PNG, otherwise JPEG 0.8; SVG kept as SVG).
+Save as File and Link writes the embedded bytes AS THEY ARE through the paste path's writer. A
+reference picture's definition line is removed only when no other reference uses its label.
+
+**AI.** The `.imageDefinition` block is `.whole` structure in `MarkdownStructureMap`, like `.image`:
+an AI can never add, change or receive a picture (`MarkdownStructureGuard` refuses structure
+changes, and the payload is never a prose segment).
+
+**Quick Look.** The appex draws no pictures. It mirrors the definition parser by hand
+(`QuickLookMarkdownRenderer.referenceDefinition`), hides `data:image` definition lines, and draws a
+defined own-line `![alt][id]` as the `🖼` placeholder; an inline `data:` image's label is "Image",
+never base64 noise.
+
+
+**Large embedded images (2026-11-30).** At `LargeEmbeddedImages.threshold` (3 MB of base64) the
+note offers "Load this note faster?" once it is open — the SYSTEM alert on both apps (iPhone
+`UIAlertController`, Mac `NSAlert` sheet; owner rejected a drawn card as not native). Convert to
+Linked Images writes every picture into `images/` beside the note and rewrites the note as ONE
+edit (one Undo, which also takes the written files away: `LinkedImageFiles`); Not Now is
+remembered per note (`LargeImagesDecline`); untitled notes are never asked. On the Mac a note opened
+on its own from Finder asks once for its folder (`ImagesFolderAccess`, a remembered security-scoped
+bookmark) before writing. Do NOT try to give a fold fewer glyphs than characters (a custom
+`NSGlyphGenerator`): TextKit 1 then regenerates glyphs forever (tried 2026-11-30). The iPhone opens such a note
+empty with "Loading images…" and puts the text in a turn later; the Mac does not (its window is
+not on screen until layout ends). The Mac offer waits for the window to be visible AND the note's
+URL to arrive (`offerConvertingLargeImagesSoon`): `documentURL` is nil when `makeNSView` runs.
+Code: `Lineform/Editor/LineformTextView+LargeImages.swift`,
+`LineformiOS/Editor/LineformiOSTextView+LargeImages.swift`. Spec § Large embedded images.

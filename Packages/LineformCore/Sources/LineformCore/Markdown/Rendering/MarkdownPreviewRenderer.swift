@@ -109,6 +109,10 @@ public struct MarkdownPreviewRenderer {
         // provider that never loads, so callers that don't care about images (tests, export)
         // get the placeholder fallback for free.
         imageProvider: ImageAttachmentProviding = DisabledImageAttachmentProvider(),
+        // Pictures embedded in the document as base64 `data:image` URIs (decoded on the device,
+        // never fetched). The default decodes synchronously, which is what exports need; Read and
+        // Preview pass a `.background` provider so a big picture never stalls the main thread.
+        embeddedImageProvider: EmbeddedImageProviding = EmbeddedImageProvider(),
         // Export/print's Style presets scale heading sizes over body (multiplier on the
         // per-level boost). Not a `ReadingProfile` field. Defaults to a no-op so on-screen
         // Read/Preview rendering is byte-identical.
@@ -283,10 +287,15 @@ public struct MarkdownPreviewRenderer {
                     columnWidth: columnWidth,
                     documentDirectory: documentDirectory,
                     imageProvider: imageProvider,
+                    embeddedImageProvider: embeddedImageProvider,
                     bodyAttributes: bodyAttributes,
                     isLastLine: lineIndex >= lines.count - 1,
                     displayMetrics: displayMetrics
                 )
+            case .imageDefinition:
+                // `[image1]: data:image/png;base64,…` is never drawn: the picture appears where
+                // `![][image1]` is used.
+                break
             }
 
             // Advance the cursor past this block, then tag it. `.lines` blocks attach a precise
@@ -342,6 +351,8 @@ public struct MarkdownPreviewRenderer {
             return lineIndex
         case .frontMatter(_, let lastLineIndex):
             return lastLineIndex
+        case .imageDefinition(let lineIndex):
+            return lineIndex
         }
     }
 
@@ -1485,24 +1496,30 @@ public struct MarkdownPreviewRenderer {
         columnWidth: CGFloat,
         documentDirectory: URL?,
         imageProvider: ImageAttachmentProviding,
+        embeddedImageProvider: EmbeddedImageProviding,
         bodyAttributes: [NSAttributedString.Key: Any],
         isLastLine: Bool,
         displayMetrics: RenderDisplayMetrics
     ) {
         let spacedAttributes = imageBlockSpacing(bodyAttributes, profile: profile)
+        let isEmbedded = EmbeddedImageData.isDataImage(path)
 
-        if case .localFile(let url) = ImageResolver.resolve(path: path, documentDirectory: documentDirectory) {
-            let scale = displayMetrics.scale
-            // The renderer has no live view to measure a real viewport at initial-render time;
-            // approximate with the display's visible height (`displayMetrics`; on macOS the main
-            // screen's, read at render time — almost always resolves near the
-            // flat 500pt ceiling). This is HARMLESS: the raster itself is downscale-only (never
-            // upscaled), and the resize-refit path (`MarkdownPreviewTextView.refitBlockAttachments`,
-            // which fires unconditionally right after this render via `apply()`) re-clamps the
-            // attachment's on-screen HEIGHT to the real viewport via `appliesViewportHeightCap`, so
-            // the initial approximation is corrected before the user ever sees it.
-            let maxHeight = ImageFit.maxHeight(visibleViewportHeight: displayMetrics.visibleViewportHeight)
-            if let baseImage = imageProvider.image(at: url, maxSize: CGSize(width: columnWidth, height: maxHeight), scale: scale) {
+        let loaded: PlatformImage?
+        let scale = displayMetrics.scale
+        let maxHeight = ImageFit.maxHeight(visibleViewportHeight: displayMetrics.visibleViewportHeight)
+        if isEmbedded {
+            loaded = EmbeddedImageData(destination: path).flatMap {
+                embeddedImageProvider.image(for: $0, maxSize: CGSize(width: columnWidth, height: maxHeight), scale: scale)
+            }
+        } else if case .localFile(let url) = ImageResolver.resolve(path: path, documentDirectory: documentDirectory) {
+            loaded = imageProvider.image(at: url, maxSize: CGSize(width: columnWidth, height: maxHeight), scale: scale)
+        } else {
+            loaded = nil
+        }
+
+        if let baseImage = loaded {
+            do {
+
                 let natural = baseImage.size
                 let width = min(natural.width, max(columnWidth, 1))
                 let height = natural.width > 0 ? natural.height * (width / natural.width) : natural.height
@@ -1562,7 +1579,8 @@ public struct MarkdownPreviewRenderer {
         // placeholder is a plain TEXT line, so it needs the SAME one-sided block spacing every other
         // block uses — otherwise it butts straight up against the surrounding paragraphs.
         let placeholderSpacing = blockSpacingAttributes(bodyAttributes, profile: profile)
-        appendImagePlaceholder(alt: alt, path: path, sourceRange: sourceRange, to: output, attributes: placeholderSpacing)
+        // An embedded picture has no path to reconnect: no pill, and no broken-file label.
+        appendImagePlaceholder(alt: alt, path: isEmbedded ? "" : path, sourceRange: sourceRange, to: output, attributes: placeholderSpacing, offersReconnect: !isEmbedded)
         if !isLastLine {
             output.append(NSAttributedString(string: "\n", attributes: placeholderSpacing))
         }
@@ -1577,7 +1595,8 @@ public struct MarkdownPreviewRenderer {
         path: String,
         sourceRange: NSRange,
         to output: NSMutableAttributedString,
-        attributes: [NSAttributedString.Key: Any]
+        attributes: [NSAttributedString.Key: Any],
+        offersReconnect: Bool = true
     ) {
         let label: String
         if !alt.isEmpty {
@@ -1589,7 +1608,9 @@ public struct MarkdownPreviewRenderer {
         var placeholderAttributes = attributes
         placeholderAttributes[.foregroundColor] = PlatformColor.lineformLink
         placeholderAttributes[.imageSourceRange] = NSValue(range: sourceRange)
-        placeholderAttributes[.imageReconnect] = NSNumber(value: true)
+        if offersReconnect {
+            placeholderAttributes[.imageReconnect] = NSNumber(value: true)
+        }
         // A broken-heart glyph between the frame and the label signals "this image didn't
         // resolve" (remote/missing/unloadable) at a glance — the Reconnect pill is the fix.
         output.append(NSAttributedString(string: "🖼 💔 \(label)", attributes: placeholderAttributes))
@@ -1629,6 +1650,8 @@ public struct MarkdownPreviewRenderer {
     /// The last path component of an image URL/path (the filename), stripped of any query or
     /// fragment. Pure string work — never resolves or touches the file.
     private static func imageFilename(from url: String) -> String {
+        // A base64 picture has no file name (its last `/`-segment is base64 noise).
+        if EmbeddedImageData.isDataImage(url) { return "" }
         let path = url.split(separator: "?", maxSplits: 1).first.map(String.init) ?? url
         let withoutFragment = path.split(separator: "#", maxSplits: 1).first.map(String.init) ?? path
         let lastComponent = withoutFragment.split(separator: "/").last.map(String.init) ?? withoutFragment

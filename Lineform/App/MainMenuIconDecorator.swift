@@ -486,6 +486,10 @@ enum MainMenuIconDecorator {
         "link": "link",
         "insert table": "tablecells",
         "reformat table": "tablecells.badge.ellipsis",
+        "image": "photo",
+        "embed in note": "square.and.arrow.down",
+        "save as file and link": "link",
+        "convert to linked images": "link",
         "convert to plain text": "arrow.left.arrow.right",
         "convert to markdown": "arrow.left.arrow.right",
         // View menu

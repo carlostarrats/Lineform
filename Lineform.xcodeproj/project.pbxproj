@@ -47,6 +47,8 @@
 		1F0000410000000000000097 /* PhonePrintRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000097 /* PhonePrintRenderer.swift */; };
 		1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */; };
 		1F0045A10000000000000005 /* LineformiOSTextView+ImagePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */; };
+		1F00E1A10000000000000001 /* LineformiOSTextView+EmbeddedImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00E1A20000000000000001 /* LineformiOSTextView+EmbeddedImages.swift */; };
+		1F00E1B10000000000000001 /* LineformiOSTextView+LargeImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00E1B20000000000000001 /* LineformiOSTextView+LargeImages.swift */; };
 		1F0045A10000000000000777 /* LineformiOSTextView+SpokenWord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000777 /* LineformiOSTextView+SpokenWord.swift */; };
 		1F0045A10000000000000778 /* LineformiOSTextView+QuoteBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */; };
 		1F0045A1000000000000077A /* LineformiOSTextView+FindHighlights.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0045A2000000000000077A /* LineformiOSTextView+FindHighlights.swift */; };
@@ -56,6 +58,7 @@
 		1F0000410000000000000020 /* EditorConstructionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000020 /* EditorConstructionTests.swift */; };
 		1F0000410000000000000021 /* LineformiOSTextView+ImagePaste.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000021 /* LineformiOSTextView+ImagePaste.swift */; };
 		1F0000410000000000000022 /* ImagePasteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000022 /* ImagePasteTests.swift */; };
+		1F00E1A10000000000000002 /* EmbeddedImagesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00E1A20000000000000002 /* EmbeddedImagesTests.swift */; };
 		1F0000410000000000000023 /* LineformReadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000023 /* LineformReadView.swift */; };
 		B4C530D5CE83243DD9115FF9 /* ReadChangeMarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C430D5CE83243DD9115FF9 /* ReadChangeMarksView.swift */; };
 		AB6926645782A6E163D74F24 /* PhoneReadSpokenWordHighlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABE16CE89E290EEC54FDA27C /* PhoneReadSpokenWordHighlight.swift */; };
@@ -112,6 +115,7 @@
 		1F00000100000000000004D9 /* HistorySidebarPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004D9 /* HistorySidebarPresentationTests.swift */; };
 		1F00000100000000000004D6 /* LineformTextViewHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004D6 /* LineformTextViewHistoryTests.swift */; };
 		1F00000100000000000004FC /* LineformTextViewAITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004FC /* LineformTextViewAITests.swift */; };
+		1FE1B0000000000000000003 /* LineformTextViewEmbeddedImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE1B0000000000000000004 /* LineformTextViewEmbeddedImageTests.swift */; };
 		1F00000100000000000004DB /* DocumentHistoryControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004DB /* DocumentHistoryControllerTests.swift */; };
 		1F00000100000000000004DC /* SettingsClearHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004DC /* SettingsClearHistoryTests.swift */; };
 		1F0000010000000000000011 /* LineformApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000011 /* LineformApp.swift */; };
@@ -155,6 +159,8 @@
 		B7B701000000000000000002 /* TextNavigationRotors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B701000000000000000001 /* TextNavigationRotors.swift */; };
 		1F00000100000000000004DA /* DocumentHistoryController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004DA /* DocumentHistoryController.swift */; };
 		1F0000270000000000000001 /* LineformTextView+ImageInsertion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000270000000000000002 /* LineformTextView+ImageInsertion.swift */; };
+		1FE1B0000000000000000001 /* LineformTextView+EmbeddedImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE1B0000000000000000002 /* LineformTextView+EmbeddedImages.swift */; };
+		1FE1C0000000000000000A01 /* LineformTextView+LargeImages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE1C0000000000000000A02 /* LineformTextView+LargeImages.swift */; };
 		1F0000280000000000000001 /* SaveAsExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000280000000000000002 /* SaveAsExport.swift */; };
 		1F0000010000000000000032 /* MarkdownSyntaxHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000032 /* MarkdownSyntaxHighlighter.swift */; };
 		1F00003A0000000000000007 /* MarkdownSyntaxTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00003A0000000000000008 /* MarkdownSyntaxTokens.swift */; };
@@ -162,6 +168,7 @@
 		1F00000100000000000004B1 /* MainMenuIconDecorator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004B1 /* MainMenuIconDecorator.swift */; };
 		1F0000320000000000000001 /* SystemMenuItemTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000320000000000000011 /* SystemMenuItemTitles.swift */; };
 		1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */; };
+		1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000A10000000000000302 /* WhatsNewCard.swift */; };
 		1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000052 /* SystemAppearanceMonitor.swift */; };
 		1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000055 /* ReadingExperiencePopover.swift */; };
 		1F0000010000000000000065 /* LineformAppNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000065 /* LineformAppNotification.swift */; };
@@ -252,6 +259,7 @@
 		1F0000B20000000000000002 /* FirstRunGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000002 /* FirstRunGate.swift */; };
 		1F0000B20000000000000003 /* FirstRunOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000003 /* FirstRunOverlay.swift */; };
 		1F0000B20000000000000004 /* FirstRunLineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000004 /* FirstRunLineView.swift */; };
+		1F0000A20000000000000301 /* WhatsNewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000A10000000000000301 /* WhatsNewSheet.swift */; };
 		1F0000B20000000000000007 /* FirstRunFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000006 /* FirstRunFlow.swift */; };
 		1F0000B20000000000000006 /* FirstLaunchIntro in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000131 /* FirstLaunchIntro */; };
 		1F0000410000000000000007 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000007 /* Localizable.xcstrings */; };
@@ -416,6 +424,8 @@
 		1F0000400000000000000097 /* PhonePrintRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePrintRenderer.swift; sourceTree = "<group>"; };
 		1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+SpellCheck.swift"; sourceTree = "<group>"; };
 		1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ImagePicker.swift"; sourceTree = "<group>"; };
+		1F00E1A20000000000000001 /* LineformiOSTextView+EmbeddedImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+EmbeddedImages.swift"; sourceTree = "<group>"; };
+		1F00E1B20000000000000001 /* LineformiOSTextView+LargeImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+LargeImages.swift"; sourceTree = "<group>"; };
 		1F0045A20000000000000777 /* LineformiOSTextView+SpokenWord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+SpokenWord.swift"; sourceTree = "<group>"; };
 		1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+QuoteBars.swift"; sourceTree = "<group>"; };
 		1F0045A2000000000000077A /* LineformiOSTextView+FindHighlights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+FindHighlights.swift"; sourceTree = "<group>"; };
@@ -425,6 +435,7 @@
 		1F0000400000000000000020 /* EditorConstructionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorConstructionTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000021 /* LineformiOSTextView+ImagePaste.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ImagePaste.swift"; sourceTree = "<group>"; };
 		1F0000400000000000000022 /* ImagePasteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImagePasteTests.swift; sourceTree = "<group>"; };
+		1F00E1A20000000000000002 /* EmbeddedImagesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedImagesTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000023 /* LineformReadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformReadView.swift; sourceTree = "<group>"; };
 		B4C430D5CE83243DD9115FF9 /* ReadChangeMarksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReadChangeMarksView.swift"; sourceTree = "<group>"; };
 		ABE16CE89E290EEC54FDA27C /* PhoneReadSpokenWordHighlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReadSpokenWordHighlight.swift; sourceTree = "<group>"; };
@@ -480,6 +491,7 @@
 		1F0000020000000000000082 /* LineformTextViewWritingToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewWritingToolsTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000004D6 /* LineformTextViewHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewHistoryTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000004FC /* LineformTextViewAITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewAITests.swift; sourceTree = "<group>"; };
+		1FE1B0000000000000000004 /* LineformTextViewEmbeddedImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewEmbeddedImageTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000004DB /* DocumentHistoryControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentHistoryControllerTests.swift; sourceTree = "<group>"; };
 		1F00000200000000000004DC /* SettingsClearHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsClearHistoryTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -526,6 +538,8 @@
 		B7B701000000000000000001 /* TextNavigationRotors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextNavigationRotors.swift"; sourceTree = "<group>"; };
 		1F00000200000000000004DA /* DocumentHistoryController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentHistoryController.swift; sourceTree = "<group>"; };
 		1F0000270000000000000002 /* LineformTextView+ImageInsertion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformTextView+ImageInsertion.swift"; sourceTree = "<group>"; };
+		1FE1B0000000000000000002 /* LineformTextView+EmbeddedImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformTextView+EmbeddedImages.swift"; sourceTree = "<group>"; };
+		1FE1C0000000000000000A02 /* LineformTextView+LargeImages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformTextView+LargeImages.swift"; sourceTree = "<group>"; };
 		1F0000280000000000000002 /* SaveAsExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveAsExport.swift; sourceTree = "<group>"; };
 		1F0000020000000000000032 /* MarkdownSyntaxHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSyntaxHighlighter.swift; sourceTree = "<group>"; };
 		1F00003A0000000000000008 /* MarkdownSyntaxTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownSyntaxTokens.swift; sourceTree = "<group>"; };
@@ -533,6 +547,7 @@
 		1F00000200000000000004B1 /* MainMenuIconDecorator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenuIconDecorator.swift; sourceTree = "<group>"; };
 		1F0000320000000000000011 /* SystemMenuItemTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMenuItemTitles.swift; sourceTree = "<group>"; };
 		1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchIntroOverlay.swift; sourceTree = "<group>"; };
+		1F0000A10000000000000302 /* WhatsNewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewCard.swift; sourceTree = "<group>"; };
 		1F0000020000000000000052 /* SystemAppearanceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAppearanceMonitor.swift; sourceTree = "<group>"; };
 		1F0000020000000000000055 /* ReadingExperiencePopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingExperiencePopover.swift; sourceTree = "<group>"; };
 		1F0000020000000000000120 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
@@ -618,6 +633,7 @@
 		1F0000B10000000000000002 /* FirstRunGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunGate.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000003 /* FirstRunOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunOverlay.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000004 /* FirstRunLineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunLineView.swift; sourceTree = "<group>"; };
+		1F0000A10000000000000301 /* WhatsNewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewSheet.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000006 /* FirstRunFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFlow.swift; sourceTree = "<group>"; };
 		1F0000400000000000000002 /* DocumentScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScreen.swift; sourceTree = "<group>"; };
 		1F0000400000000000000014 /* LineformiOSTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformiOSTextView.swift; sourceTree = "<group>"; };
@@ -885,6 +901,7 @@
 				1F0000020000000000000321 /* SettingsView.swift */,
 				AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */,
 				1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */,
+				1F0000A10000000000000302 /* WhatsNewCard.swift */,
 				1F0000020000000000000036 /* AppCommands.swift */,
 				1F00000200000000000004B1 /* MainMenuIconDecorator.swift */,
 				1F0000320000000000000011 /* SystemMenuItemTitles.swift */,
@@ -933,6 +950,8 @@
 				B7B701000000000000000001 /* TextNavigationRotors.swift */,
 				1F00000200000000000004DA /* DocumentHistoryController.swift */,
 				1F0000270000000000000002 /* LineformTextView+ImageInsertion.swift */,
+				1FE1B0000000000000000002 /* LineformTextView+EmbeddedImages.swift */,
+				1FE1C0000000000000000A02 /* LineformTextView+LargeImages.swift */,
 				1F0000280000000000000002 /* SaveAsExport.swift */,
 				1F0000020000000000000032 /* MarkdownSyntaxHighlighter.swift */,
 				1F00003A0000000000000008 /* MarkdownSyntaxTokens.swift */,
@@ -1037,6 +1056,7 @@
 				1F00000200000000000004D9 /* HistorySidebarPresentationTests.swift */,
 				1F00000200000000000004D6 /* LineformTextViewHistoryTests.swift */,
 				1F00000200000000000004FC /* LineformTextViewAITests.swift */,
+				1FE1B0000000000000000004 /* LineformTextViewEmbeddedImageTests.swift */,
 				1F00000200000000000004DB /* DocumentHistoryControllerTests.swift */,
 				1F00000200000000000004DC /* SettingsClearHistoryTests.swift */,
 				1F0000020000000000000105 /* ReleaseResourceTests.swift */,
@@ -1139,6 +1159,7 @@
 				1F000040000000000000001A /* EditingRulesTests.swift */,
 				1F000040000000000000001D /* SpellCheckTests.swift */,
 				1F0000400000000000000022 /* ImagePasteTests.swift */,
+				1F00E1A20000000000000002 /* EmbeddedImagesTests.swift */,
 				1F0000400000000000000026 /* ReadViewTests.swift */,
 				1F000040000000000000002A /* ModeSwitchTests.swift */,
 				1F000040000000000000002D /* LinkedScrollTests.swift */,
@@ -1222,6 +1243,7 @@
 				1F0000B10000000000000002 /* FirstRunGate.swift */,
 				1F0000B10000000000000003 /* FirstRunOverlay.swift */,
 				1F0000B10000000000000004 /* FirstRunLineView.swift */,
+				1F0000A10000000000000301 /* WhatsNewSheet.swift */,
 				1F0000B10000000000000006 /* FirstRunFlow.swift */,
 			);
 			path = FirstRun;
@@ -1236,6 +1258,8 @@
 				1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */,
 				1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */,
 				1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */,
+				1F00E1A20000000000000001 /* LineformiOSTextView+EmbeddedImages.swift */,
+				1F00E1B20000000000000001 /* LineformiOSTextView+LargeImages.swift */,
 				1F0045A20000000000000003 /* LineformiOSTextView+Highlighter.swift */,
 				1F0045A20000000000000778 /* LineformiOSTextView+QuoteBars.swift */,
 				1F0045A2000000000000077A /* LineformiOSTextView+FindHighlights.swift */,
@@ -1696,6 +1720,8 @@
 				B7B701000000000000000002 /* TextNavigationRotors.swift in Sources */,
 				1F00000100000000000004DA /* DocumentHistoryController.swift in Sources */,
 				1F0000270000000000000001 /* LineformTextView+ImageInsertion.swift in Sources */,
+				1FE1B0000000000000000001 /* LineformTextView+EmbeddedImages.swift in Sources */,
+				1FE1C0000000000000000A01 /* LineformTextView+LargeImages.swift in Sources */,
 				1F0000280000000000000001 /* SaveAsExport.swift in Sources */,
 				1F0000010000000000000032 /* MarkdownSyntaxHighlighter.swift in Sources */,
 				1F00003A0000000000000007 /* MarkdownSyntaxTokens.swift in Sources */,
@@ -1716,6 +1742,7 @@
 				1F0000010000000000000500 /* AIReviewSurfaceRepresentable.swift in Sources */,
 				1F00000100000000000004C8 /* AnnouncementCard.swift in Sources */,
 				1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */,
+				1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */,
 				1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */,
 				1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */,
 				1F0000010000000000000065 /* LineformAppNotification.swift in Sources */,
@@ -1795,6 +1822,7 @@
 				1F00000100000000000004D9 /* HistorySidebarPresentationTests.swift in Sources */,
 				1F00000100000000000004D6 /* LineformTextViewHistoryTests.swift in Sources */,
 				1F00000100000000000004FC /* LineformTextViewAITests.swift in Sources */,
+				1FE1B0000000000000000003 /* LineformTextViewEmbeddedImageTests.swift in Sources */,
 				1F00000100000000000004DB /* DocumentHistoryControllerTests.swift in Sources */,
 				1F00000100000000000004DC /* SettingsClearHistoryTests.swift in Sources */,
 				1F0000010000000000000105 /* ReleaseResourceTests.swift in Sources */,
@@ -1849,6 +1877,8 @@
 				1F0000410000000000000016 /* LineformiOSTextView+Editing.swift in Sources */,
 				1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */,
 				1F0045A10000000000000005 /* LineformiOSTextView+ImagePicker.swift in Sources */,
+				1F00E1A10000000000000001 /* LineformiOSTextView+EmbeddedImages.swift in Sources */,
+				1F00E1B10000000000000001 /* LineformiOSTextView+LargeImages.swift in Sources */,
 				1F0045A10000000000000003 /* LineformiOSTextView+Highlighter.swift in Sources */,
 				1F0045A10000000000000778 /* LineformiOSTextView+QuoteBars.swift in Sources */,
 				1F0045A1000000000000077A /* LineformiOSTextView+FindHighlights.swift in Sources */,
@@ -1901,6 +1931,7 @@
 				1F0000B20000000000000002 /* FirstRunGate.swift in Sources */,
 				1F0000B20000000000000003 /* FirstRunOverlay.swift in Sources */,
 				1F0000B20000000000000004 /* FirstRunLineView.swift in Sources */,
+				1F0000A20000000000000301 /* WhatsNewSheet.swift in Sources */,
 				1F0000B20000000000000007 /* FirstRunFlow.swift in Sources */,
 				1F000041000000000000002E /* WordMenu.swift in Sources */,
 				2B5D00000000000000000003 /* WordMenuChrome.swift in Sources */,
@@ -1945,6 +1976,7 @@
 				1F000041000000000000001A /* EditingRulesTests.swift in Sources */,
 				1F000041000000000000001D /* SpellCheckTests.swift in Sources */,
 				1F0000410000000000000022 /* ImagePasteTests.swift in Sources */,
+				1F00E1A10000000000000002 /* EmbeddedImagesTests.swift in Sources */,
 				1F0000410000000000000026 /* ReadViewTests.swift in Sources */,
 				1F0000410000000000000096 /* PhoneExportWriterTests.swift in Sources */,
 				1F0000410000000000000093 /* PhoneRasterInk.swift in Sources */,

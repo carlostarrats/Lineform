@@ -110,3 +110,22 @@ boundary that prevents the blank-page regression without changing later systems.
   to one with the source. Front matter is not rendered as a header in HTML (the HTML renderer does
   not ask for the block).
 - **ExportParityTests.** `mac-expected.json` was re-recorded for these changes in its own commit.
+
+## Embedded pictures in exports (2026-11-30)
+
+Pictures embedded in the note as base64 (`![](data:image/…)`, or `![][id]` + `[id]: data:…`)
+render wherever a format can draw them. Linked pictures are UNCHANGED in every export (owner,
+2026-11-30), and the image-grant preflight is unchanged (Styled PDF and Print only). Everything
+lives in the shared `ExportContent`, so the Mac and iPhone exports match.
+
+- **Styled PDF / Print:** the embedded picture, decoded synchronously.
+- **Normal PDF** (`ExportContent.rawSource`) stays the source as typed, except that a base64
+  payload prints as its Write chip text (`[image1 · PNG · 84 KB]`) and the embedded picture is
+  drawn under its source line.
+- **RTF:** embedded pictures are attachments in the render; Cocoa's RTF writer drops attachments,
+  so `rtfData` swaps each for a marker, writes the RTF, and replaces each marker with a standard
+  `{\pict\pngblip …}` group at the picture's fitted size (twips). Word and Google Docs read it;
+  **Pages and TextEdit do not show it** (they go through Cocoa's RTF reader, which ignores
+  `\pict`) — a platform limit, not a bug to chase. Use Styled PDF for Apple apps.
+- **HTML:** still one-to-one. An embedded `data:image` is emitted as written; a reference picture
+  emits `<img src>` with its definition's destination and the definition line is not emitted.

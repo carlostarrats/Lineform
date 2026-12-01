@@ -131,13 +131,15 @@ final class FirstRunTests: XCTestCase {
     func testCopyIsTheApprovedWording() throws {
         try skipUnlessEnglishInterface()
         XCTAssertEqual(FirstRunCopy.pointItems.map(\.title), [
-            "Free and private", "Real files, in iCloud", "More than text", "Made to be read",
+            "Free and private", "On Mac and iPhone", "More than text", "Made to be read",
+            "Your own AI, if you want it",
         ])
         XCTAssertEqual(FirstRunCopy.pointItems.map(\.text), [
             "No account, nothing to sign up for. Your writing stays with you.",
-            "Plain Markdown files that sync with Lineform for Mac and open anywhere.",
-            "Images, tables, math and diagrams. Export styled PDFs in a tap.",
-            "Reading themes, accessible fonts and read aloud. AI only if you connect your own.",
+            "Plain Markdown files, synced with the cloud service you use.",
+            "Images, tables, math and diagrams. Export styled PDFs.",
+            "Reading themes, accessible fonts and read aloud.",
+            "Connect your own AI provider to ask about or edit a note.",
         ])
         XCTAssertEqual(FirstRunCopy.tagline, "Simple markdown editing")
         XCTAssertEqual(FirstRunCopy.getStarted, "Get Started")
@@ -164,7 +166,7 @@ final class FirstRunTests: XCTestCase {
     }
 
     func testEveryPointHasItsOwnSymbol() {
-        XCTAssertEqual(FirstRunCopy.pointItems.count, 4)
+        XCTAssertEqual(FirstRunCopy.pointItems.count, 5)
         for point in FirstRunCopy.pointItems {
             XCTAssertNotNil(UIImage(systemName: point.symbol), "'\(point.symbol)' is not an SF Symbol")
             XCTAssertFalse(point.title.isEmpty)

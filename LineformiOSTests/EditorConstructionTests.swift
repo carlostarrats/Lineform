@@ -49,6 +49,19 @@ final class EditorConstructionTests: XCTestCase {
         XCTAssertNil(textView.state.historyTapRecognizer, "the History tap is made on first use")
         XCTAssertTrue(textView.isEditable)
         XCTAssertNotNil(textView.undoManager, "outside History mode, the real undo manager")
+        XCTAssertNotNil(textView.state.embeddedFoldLayout, "make installs the picture fold's layout delegate")
+        XCTAssertTrue(textView.layoutManager.delegate === textView.state.embeddedFoldLayout)
+        XCTAssertTrue(textView.layoutManager is EmbeddedFoldLayoutManager, "the layout manager that skips hidden payload glyphs")
+        XCTAssertTrue(textView.textStorage.layoutManagers.count == 1 && textView.textStorage.layoutManagers.first === textView.layoutManager)
+        // The same stack `init(usingTextLayoutManager: false)` builds.
+        let plain = UITextView(usingTextLayoutManager: false)
+        XCTAssertNil(textView.textLayoutManager, "TextKit 1")
+        XCTAssertEqual(textView.layoutManager.allowsNonContiguousLayout, plain.layoutManager.allowsNonContiguousLayout)
+        XCTAssertEqual(textView.layoutManager.usesFontLeading, plain.layoutManager.usesFontLeading)
+        XCTAssertEqual(textView.layoutManager.limitsLayoutForSuspiciousContents, plain.layoutManager.limitsLayoutForSuspiciousContents)
+        XCTAssertEqual(textView.textContainer.size.height, plain.textContainer.size.height)
+        XCTAssertEqual(textView.textContainer.widthTracksTextView, plain.textContainer.widthTracksTextView)
+        XCTAssertEqual(textView.textContainer.heightTracksTextView, plain.textContainer.heightTracksTextView)
     }
 
     private func assertFreshState(_ textView: LineformTextView, path: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -78,6 +91,21 @@ final class EditorConstructionTests: XCTestCase {
         XCTAssertNil(textView.highlighterSelectionView, "highlighterSelectionView, \(path)", file: file, line: line)
         XCTAssertFalse(textView.replacesSystemSelectionHighlight, "replacesSystemSelectionHighlight, \(path)", file: file, line: line)
         XCTAssertEqual(textView.state.highlighterSelectionDrawnOrigin, .zero, "highlighterSelectionDrawnOrigin, \(path)", file: file, line: line)
+        // Pictures in Write.
+        XCTAssertNil(textView.state.embeddedFoldLayout, "embeddedFoldLayout, \(path)", file: file, line: line)
+        XCTAssertTrue(textView.embeddedImageFolds.folds.isEmpty, "embeddedImageFolds, \(path)", file: file, line: line)
+        XCTAssertEqual(textView.state.embeddedTextGeneration, 0, "embeddedTextGeneration, \(path)", file: file, line: line)
+        XCTAssertNil(textView.state.embeddedChipsView, "embeddedChipsView, \(path)", file: file, line: line)
+        XCTAssertFalse(textView.state.needsEmbeddedChipsRedraw, "needsEmbeddedChipsRedraw, \(path)", file: file, line: line)
+        XCTAssertEqual(textView.state.embeddedChipsDrawnOrigin, .zero, "embeddedChipsDrawnOrigin, \(path)", file: file, line: line)
+        XCTAssertNil(textView.state.lastEmbeddedFoldSelection, "lastEmbeddedFoldSelection, \(path)", file: file, line: line)
+        XCTAssertFalse(textView.state.isSnappingEmbeddedFoldSelection, "isSnappingEmbeddedFoldSelection, \(path)", file: file, line: line)
+        XCTAssertNil(textView.state.embeddedPictureCache, "embeddedPictureCache, \(path)", file: file, line: line)
+        XCTAssertNil(textView.state.embeddedPill, "embeddedPill, \(path)", file: file, line: line)
+        _ = textView.state.needsEmbeddedPillUpdate // a dirty flag: UIKit may set it while it builds the view
+        XCTAssertTrue(textView.state.embedSizeCache.isEmpty, "embedSizeCache, \(path)", file: file, line: line)
+        XCTAssertTrue(textView.state.embedSizeInFlight.isEmpty, "embedSizeInFlight, \(path)", file: file, line: line)
+        XCTAssertNil(textView.state.embeddedImageTask, "embeddedImageTask, \(path)", file: file, line: line)
 
         // And the state is writable and reads back.
         textView.profile = .original

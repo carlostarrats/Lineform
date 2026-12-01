@@ -58,8 +58,11 @@ enum LineformLaunchDefaults {
         defaults.bool(forKey: firstLaunchIntroCompletedKey)
     }
 
+    /// Also marks the current What's New release seen: the welcome card already said it, so a
+    /// new writer never gets What's New on top.
     static func markFirstLaunchIntroCompleted(defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: firstLaunchIntroCompletedKey)
+        WhatsNewGate.markSeen(defaults: defaults)
     }
 
     static func dockReopenAction(
@@ -81,13 +84,33 @@ enum LineformLaunchDefaults {
 final class LineformAppDelegate: NSObject, NSApplicationDelegate {
     private static let coldLaunchDocumentDelay: TimeInterval = 0.25
     private let firstLaunchIntroPresenter = FirstLaunchIntroPresenter()
+    /// Whether this launch shows What's New, decided before the intro can mark anything.
+    private var showsWhatsNew = false
+
+    /// Debug builds honour the QA overrides; Release never does.
+    static var allowsDebugForcing: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         LineformLaunchDefaults.prepareForLaunch()
+        // Never under XCTest (the test host is the app), never with the first-launch intro.
+        showsWhatsNew = !AnnouncementStore.isRunningUnderTests
+            && !FirstLaunchIntroPresenter.shouldShowIntro
+            && WhatsNewGate.shouldShow(
+                appVersion: AppReviewPromptStore.bundleShortVersion(),
+                finishedOnboardingBefore: LineformLaunchDefaults.hasCompletedFirstLaunchIntro(),
+                allowsForcing: Self.allowsDebugForcing
+            )
         firstLaunchIntroPresenter.showIfNeeded()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let showsWhatsNew = showsWhatsNew
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.coldLaunchDocumentDelay) { [firstLaunchIntroPresenter] in
             firstLaunchIntroPresenter.showIfNeeded()
             if !AnnouncementStore.isRunningUnderTests {
@@ -95,6 +118,9 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
                 ColdLaunchIntentGate.openWhenDecided {
                     firstLaunchIntroPresenter.openColdLaunchDocumentIfNeeded()
                 }
+            }
+            if showsWhatsNew {
+                WhatsNewPresenter.shared.showWhenWindowAppears()
             }
             #if DEBUG
             // Checking the welcome card on its own, without the full-screen intro.
@@ -666,15 +692,18 @@ enum FirstLaunchWelcomeCopy {
             Point(symbol: "lock",
                   title: String(localized: "Free and private"),
                   text: String(localized: "No account, nothing to sign up for. Your writing stays with you.")),
-            Point(symbol: "icloud",
-                  title: String(localized: "Real files, in iCloud"),
-                  text: String(localized: "Plain Markdown files that sync with Lineform for iPhone and open anywhere.")),
+            Point(symbol: "laptopcomputer.and.iphone",
+                  title: String(localized: "On Mac and iPhone"),
+                  text: String(localized: "Plain Markdown files, synced with the cloud service you use.")),
             Point(symbol: "doc.richtext",
                   title: String(localized: "More than text"),
-                  text: String(localized: "Images, tables, math and diagrams. Export styled PDFs in a click.")),
+                  text: String(localized: "Images, tables, math and diagrams. Export styled PDFs.")),
             Point(symbol: "accessibility",
                   title: String(localized: "Made to be read"),
-                  text: String(localized: "Reading themes, accessible fonts and read aloud. AI only if you connect your own.")),
+                  text: String(localized: "Reading themes, accessible fonts and read aloud.")),
+            Point(symbol: "sparkles",
+                  title: String(localized: "Your own AI, if you want it"),
+                  text: String(localized: "Connect your own AI provider to ask about or edit a note.")),
         ]
     }
 

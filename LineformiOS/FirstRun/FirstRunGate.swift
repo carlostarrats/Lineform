@@ -1,4 +1,5 @@
 import Foundation
+import LineformCore
 
 /// Whether this launch shows first run (roadmap step 11). The flag is per device, in
 /// `UserDefaults.standard` (never iCloud key-value storage), and is set only when the writer
@@ -25,8 +26,16 @@ enum FirstRunGate {
         launchWantsFirstRun && restoredBookmark.isEmpty && restoredPath.isEmpty
     }
 
+    /// Also marks the current What's New release seen: onboarding already said it, so a new
+    /// writer never gets the card on top.
     static func markCompleted(defaults: UserDefaults = .standard) {
         defaults.set(true, forKey: completedKey)
+        WhatsNewGate.markSeen(defaults: defaults)
+    }
+
+    /// Onboarding was finished on an earlier launch (read at launch, before this one can set it).
+    static func hasCompleted(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: completedKey)
     }
 }
 
@@ -129,10 +138,10 @@ enum FirstRunCopy {
                 )
             ),
             FirstRunPoint(
-                symbol: "icloud",
-                title: String(localized: "Real files, in iCloud", comment: "First run point 2 title. The owner edits this copy in FirstRunCopy."),
+                symbol: "laptopcomputer.and.iphone",
+                title: String(localized: "On Mac and iPhone", comment: "First run point 2 title. The owner edits this copy in FirstRunCopy."),
                 text: String(
-                    localized: "Plain Markdown files that sync with Lineform for Mac and open anywhere.",
+                    localized: "Plain Markdown files, synced with the cloud service you use.",
                     comment: "First run point 2. The owner edits this copy in FirstRunCopy."
                 )
             ),
@@ -140,7 +149,7 @@ enum FirstRunCopy {
                 symbol: "doc.richtext",
                 title: String(localized: "More than text", comment: "First run point 3 title. The owner edits this copy in FirstRunCopy."),
                 text: String(
-                    localized: "Images, tables, math and diagrams. Export styled PDFs in a tap.",
+                    localized: "Images, tables, math and diagrams. Export styled PDFs.",
                     comment: "First run point 3. The owner edits this copy in FirstRunCopy."
                 )
             ),
@@ -148,8 +157,16 @@ enum FirstRunCopy {
                 symbol: "accessibility",
                 title: String(localized: "Made to be read", comment: "First run point 4 title. The owner edits this copy in FirstRunCopy."),
                 text: String(
-                    localized: "Reading themes, accessible fonts and read aloud. AI only if you connect your own.",
+                    localized: "Reading themes, accessible fonts and read aloud.",
                     comment: "First run point 4. The owner edits this copy in FirstRunCopy."
+                )
+            ),
+            FirstRunPoint(
+                symbol: "sparkles",
+                title: String(localized: "Your own AI, if you want it", comment: "First run point 5 title. The owner edits this copy in FirstRunCopy."),
+                text: String(
+                    localized: "Connect your own AI provider to ask about or edit a note.",
+                    comment: "First run point 5. The owner edits this copy in FirstRunCopy."
                 )
             ),
         ]

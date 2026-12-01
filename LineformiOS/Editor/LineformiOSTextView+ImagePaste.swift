@@ -13,6 +13,9 @@ protocol ImageInsertionHost: AnyObject {
     /// An image link went into the text (and through the binding). Saves at once, so a document
     /// that had nothing to be named from until now gets its file next to `images/`.
     func imageLinkInserted() async
+    /// The folder relative picture paths resolve against (the open file's folder), read at once;
+    /// nil for a document with no file. Write's picture pill uses it to find a linked file.
+    var imageDocumentDirectory: URL? { get }
     /// Which document is open. An image captures it when the paste or drop starts and is only
     /// inserted if it is unchanged by the time the image is ready.
     var imageInsertionDocumentIdentity: Int { get }
@@ -246,20 +249,22 @@ extension LineformTextView: UIDropInteractionDelegate {
         }
     }
 
-    /// Writes `data` to a new `images/<name>.png` in `folder`, with a coordinated write that never
+    /// Writes `data` to a new `images/<name>.<ext>` in `folder` (PNG for a paste; Save as File
+    /// and Link passes the embedded picture's own type), with a coordinated write that never
     /// replaces a file: a name taken at the last moment is uniqued again. Off the main thread.
     /// Returns the file and its link text (`images/<name>.png`), or nil.
     nonisolated static func writeImage(
         _ data: Data,
         imagesFolderNextTo folder: URL,
-        preferredName: String
+        preferredName: String,
+        ext: String = "png"
     ) async -> (url: URL, link: String)? {
         let result: WrittenImage? = await Task.detached(priority: .userInitiated) {
             let fileManager = FileManager.default
             let imagesFolder = folder.appendingPathComponent("images", isDirectory: true).standardizedFileURL
             for _ in 0..<5 {
                 guard let destination = ImageFileNaming.imagesFolderDestination(
-                    nextTo: folder, preferredName: preferredName, ext: "png", fileManager: fileManager
+                    nextTo: folder, preferredName: preferredName, ext: ext, fileManager: fileManager
                 ) else { return nil }
                 // Only ever inside the document's own `images/`.
                 guard destination.url.deletingLastPathComponent().standardizedFileURL == imagesFolder else { return nil }
@@ -281,6 +286,10 @@ extension LineformTextView: UIDropInteractionDelegate {
         }.value
         return result.map { ($0.url, $0.link) }
     }
+}
+
+extension ImageInsertionHost {
+    var imageDocumentDirectory: URL? { nil }
 }
 
 private struct WrittenImage: Sendable {

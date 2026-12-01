@@ -19,7 +19,7 @@ public enum MarkdownTokenStyler {
 
         storage.beginEditing()
         storage.setAttributes(MarkdownTextStyle.baseAttributes(for: profile), range: fullRange)
-        addTokenAttributes(to: storage, profile: profile, scope: scope)
+        addTokenAttributes(to: AttributeSink(direct: storage), text: storage.string as NSString, profile: profile, scope: scope)
         storage.endEditing()
     }
 
@@ -38,21 +38,154 @@ public enum MarkdownTokenStyler {
             return
         }
 
-        storage.beginEditing()
-        storage.setAttributes(MarkdownTextStyle.baseAttributes(for: profile), range: clamped)
-        addTokenAttributes(to: storage, profile: profile, scope: clamped)
-        storage.endEditing()
+        let text = storage.string as NSString
+        let skipped = largeEmbeddedPayloads(in: text, scope: clamped)
+        // Pieces never cross a payload paragraph's edge: the stretches between those paragraphs,
+        // plus each such paragraph minus its payloads.
+        let paragraphs = payloadParagraphs(around: skipped, in: text, scope: clamped)
+        var pieces = subtracting(paragraphs, from: clamped)
+        for paragraph in paragraphs {
+            pieces += subtracting(skipped.filter { NSIntersectionRange($0, paragraph).length > 0 }, from: paragraph)
+        }
+        let sink = AttributeSink(storage: storage, pieces: pieces.filter { $0.length > 0 }.sorted { $0.location < $1.location })
+        let base = MarkdownTextStyle.baseAttributes(for: profile)
+        for piece in subtracting(skipped, from: clamped) {
+            sink.set(base, range: piece)
+        }
+        addTokenAttributes(to: sink, text: text, profile: profile, scope: clamped, skipping: skipped)
+        sink.commit()
     }
 
-    private static func addTokenAttributes(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange) {
+    /// The paragraphs (clipped to `scope`) that hold a skipped payload, sorted and disjoint.
+    static func payloadParagraphs(around skipped: [NSRange], in text: NSString, scope: NSRange) -> [NSRange] {
+        var result: [NSRange] = []
+        for payload in skipped {
+            let paragraph = NSIntersectionRange(text.paragraphRange(for: NSRange(location: payload.location, length: 0)), scope)
+            if let last = result.last, NSIntersectionRange(last, paragraph).length > 0 || NSMaxRange(last) == paragraph.location {
+                result[result.count - 1] = NSUnionRange(last, paragraph)
+            } else if paragraph.length > 0 {
+                result.append(paragraph)
+            }
+        }
+        return result
+    }
+
+    /// Where a pass's attribute writes go. Direct: straight to the storage, inside the caller's
+    /// transaction (the full pass). Diffing (the typing / scroll pass): each piece is styled on a
+    /// copy and written back only when it changed, in its own transaction. Two reasons:
+    /// - any attribute write makes UIKit re-measure the text view up to its END, which re-lays a
+    ///   big picture's hidden payload (about 1 s a pause for a 1 MB picture on the iPhone), and
+    ///   ordinary typing almost never changes a styled run, so it now writes nothing;
+    /// - NSTextStorage reports ONE edited range per transaction (the union of every write in it)
+    ///   and regenerates glyphs over that whole paragraph-extended range, so a transaction must
+    ///   never span a paragraph holding a big payload.
+    final class AttributeSink {
+        private let storage: NSTextStorage
+        private let diffing: Bool
+        private var copies: [(range: NSRange, copy: NSMutableAttributedString)]
+
+        init(direct storage: NSTextStorage) {
+            self.storage = storage
+            diffing = false
+            copies = []
+        }
+
+        /// `pieces`: sorted, disjoint; writes outside them are dropped (the skipped payloads).
+        init(storage: NSTextStorage, pieces: [NSRange]) {
+            self.storage = storage
+            diffing = true
+            copies = pieces.filter { $0.length > 0 }.map {
+                ($0, NSMutableAttributedString(attributedString: storage.attributedSubstring(from: $0)))
+            }
+        }
+
+        func set(_ attributes: [NSAttributedString.Key: Any], range: NSRange) {
+            guard diffing else { storage.setAttributes(attributes, range: range); return }
+            for (piece, copy) in copies {
+                let overlap = NSIntersectionRange(piece, range)
+                guard overlap.length > 0 else { continue }
+                copy.setAttributes(attributes, range: NSRange(location: overlap.location - piece.location, length: overlap.length))
+            }
+        }
+
+        func add(_ attributes: [NSAttributedString.Key: Any], range: NSRange) {
+            guard diffing else { storage.addAttributes(attributes, range: range); return }
+            for (piece, copy) in copies {
+                let overlap = NSIntersectionRange(piece, range)
+                guard overlap.length > 0 else { continue }
+                copy.addAttributes(attributes, range: NSRange(location: overlap.location - piece.location, length: overlap.length))
+            }
+        }
+
+        /// Writes back each piece whose styling changed.
+        func commit() {
+            for (piece, copy) in copies where !storage.attributedSubstring(from: piece).isEqual(to: copy) {
+                storage.beginEditing()
+                copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attributes, range, _ in
+                    storage.setAttributes(attributes, range: NSRange(location: piece.location + range.location, length: range.length))
+                }
+                storage.endEditing()
+            }
+        }
+    }
+
+    /// Base64 picture payloads longer than this are left alone by the incremental pass: Write
+    /// hides them (`EmbeddedImageFoldIndex`), so their ink is never seen, and rewriting their
+    /// attributes makes TextKit re-lay a multi-megabyte line after every typing pause. The full
+    /// pass (`apply`) still styles them.
+    static let skippedPayloadLength = 2_048
+
+    /// The `data:image/…` runs in `scope` longer than `skippedPayloadLength`, in document order.
+    static func largeEmbeddedPayloads(in text: NSString, scope: NSRange) -> [NSRange] {
+        embeddedPayloads(in: text, scope: scope, longerThan: skippedPayloadLength)
+    }
+
+    /// The `data:image/…` runs in `scope` longer than `minimum`, in document order.
+    static func embeddedPayloads(in text: NSString, scope: NSRange, longerThan minimum: Int) -> [NSRange] {
+        var result: [NSRange] = []
+        var searchStart = scope.location
+        let end = NSMaxRange(scope)
+        while searchStart < end {
+            let hit = text.range(of: "data:image/", options: [.caseInsensitive, .literal], range: NSRange(location: searchStart, length: end - searchStart))
+            guard hit.location != NSNotFound else { break }
+            var stop = NSMaxRange(hit)
+            while stop < end {
+                let c = text.character(at: stop)
+                // Whitespace, `)`, `>` end a destination (matches `DocumentStatistics`).
+                if c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D || c == 0x29 || c == 0x3E { break }
+                stop += 1
+            }
+            if stop - hit.location > minimum {
+                result.append(NSRange(location: hit.location, length: stop - hit.location))
+            }
+            searchStart = max(stop, NSMaxRange(hit))
+        }
+        return result
+    }
+
+    /// `range` minus the sorted, disjoint `holes`.
+    static func subtracting(_ holes: [NSRange], from range: NSRange) -> [NSRange] {
+        guard !holes.isEmpty else { return [range] }
+        var pieces: [NSRange] = []
+        var cursor = range.location
+        for hole in holes {
+            if hole.location > cursor { pieces.append(NSRange(location: cursor, length: hole.location - cursor)) }
+            cursor = max(cursor, NSMaxRange(hole))
+        }
+        if cursor < NSMaxRange(range) { pieces.append(NSRange(location: cursor, length: NSMaxRange(range) - cursor)) }
+        return pieces
+    }
+
+    private static func addTokenAttributes(to sink: AttributeSink, text: NSString, profile: ReadingProfile, scope: NSRange, skipping skipped: [NSRange] = []) {
         guard scope.length > 0 else { return }
-        let text = storage.string as NSString
-        for token in MarkdownTokenScope.tokens(in: text, scope: scope) where NSMaxRange(token.range) <= storage.length {
-            storage.addAttributes(attributes(for: token.kind, profile: profile), range: token.range)
+        for token in MarkdownTokenScope.tokens(in: text, scope: scope) where NSMaxRange(token.range) <= text.length {
+            for piece in subtracting(skipped.filter { NSIntersectionRange($0, token.range).length > 0 }, from: token.range) where piece.length > 0 {
+                sink.add(attributes(for: token.kind, profile: profile), range: piece)
+            }
             // The quote bar beside the line (`QuoteBarLayout`): one per `>` in the marker run.
             if token.kind == .blockquoteMarker {
                 let depth = text.substring(with: token.range).filter { $0 == ">" }.count
-                if depth > 0 { storage.addAttribute(.quoteDepth, value: depth, range: token.range) }
+                if depth > 0 { sink.add([.quoteDepth: depth], range: token.range) }
             }
         }
     }

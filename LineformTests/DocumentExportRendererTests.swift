@@ -613,5 +613,4 @@ final class DocumentExportPDFHostedTests: XCTestCase {
         XCTAssertGreaterThan(withImage.count, noImage.count,
             "A rendered raster image should add bytes over an image-free document.")
     }
-
 }

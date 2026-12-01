@@ -277,13 +277,15 @@ final class ReadViewTests: XCTestCase {
         let text = "![a](https://example.com/a.png)\n\n![b](data:image/png;base64,iVBORw0KGgo=)\n\nEnd\n"
         let document = await preparedDocument(text: text)
         let view = readView(for: document)
-        XCTAssertTrue(blockAttachments(in: view).isEmpty, "remote and data: images never load")
+        XCTAssertTrue(blockAttachments(in: view).isEmpty, "remote images never load; a broken data: picture is a placeholder")
         var placeholders = 0
         view.textStorage.enumerateAttribute(.imageReconnect, in: NSRange(location: 0, length: view.textStorage.length)) { value, _, _ in
             if value != nil { placeholders += 1 }
         }
-        XCTAssertEqual(placeholders, 2)
-        XCTAssertEqual(view.overlayButtons.filter { $0.kind == .reconnect }.count, 2)
+        // Only the remote picture offers Reconnect: an embedded picture has no path to reconnect
+        // (spec 2026-11-30-embedded-images-design.md).
+        XCTAssertEqual(placeholders, 1)
+        XCTAssertEqual(view.overlayButtons.filter { $0.kind == .reconnect }.count, 1)
     }
 
     // MARK: - Width changes

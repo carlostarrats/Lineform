@@ -55,6 +55,11 @@ public enum MarkdownBlock: Equatable {
     /// it as protected structure. HTML export does not ask, so it stays one-to-one with the
     /// source (the lines render as they always have).
     case frontMatter(MarkdownFrontMatter, lastLineIndex: Int)
+    /// A reference definition whose destination is a `data:image` picture
+    /// (`[image1]: data:image/png;base64,…`). Never drawn: Read, export and read-aloud skip it,
+    /// and the picture appears where `![][image1]` is used. Ordinary-URL definitions are not this
+    /// case — they keep rendering as text (reference LINKS are a later change).
+    case imageDefinition(lineIndex: Int)
 }
 
 /// Pure detection of a line that is solely a single `![alt](path)` image, with no other text.
@@ -307,12 +312,21 @@ public enum MarkdownHorizontalRule {
     /// Whether a trimmed line is a thematic-break candidate by syntax alone (3+ of the same
     /// `-` / `*` / `_`, spaces allowed), returning the marker character.
     static func candidate(_ trimmed: String) -> Character? {
-        let compact = trimmed.filter { !$0.isWhitespace }
-        guard compact.count >= 3, let first = compact.first, "-*_".contains(first),
-              compact.allSatisfy({ $0 == first }) else {
-            return nil
+        // One pass that stops at the first character that can't be part of a rule. This runs on
+        // every line on each keystroke (slide split, block grouping); building a filtered copy of
+        // the line made a multi-megabyte embedded-picture line cost seconds per key.
+        var marker: Character?
+        var count = 0
+        for character in trimmed where !character.isWhitespace {
+            if let marker {
+                guard character == marker else { return nil }
+            } else {
+                guard character == "-" || character == "*" || character == "_" else { return nil }
+                marker = character
+            }
+            count += 1
         }
-        return first
+        return count >= 3 ? marker : nil
     }
 
     /// Whether the line at `index` is a real thematic break, given the surrounding lines. Only `-`
@@ -442,6 +456,16 @@ public func markdownBlocks(
             runningOffset += (lines[i] as NSString).length + 1
         }
         lineStartOffsets = offsets
+    }
+
+    // Collected on first use: only a document with an own-line `![…]` that is not inline-style
+    // pays for the whole-document definition scan.
+    var cachedDefinitions: [String: String]?
+    func referenceDefinitions() -> [String: String] {
+        if let cachedDefinitions { return cachedDefinitions }
+        let collected = MarkdownReferenceDefinition.collect(lines: lines)
+        cachedDefinitions = collected
+        return collected
     }
 
     func flushLines(upTo end: Int) {
@@ -599,6 +623,26 @@ public func markdownBlocks(
             continue
         }
 
+        // `![alt][label]` resolved through the document's definitions (Codex / Google Docs
+        // exports). A missing definition leaves the line as text, as CommonMark does.
+        if let reference = MarkdownReferenceImageLine.parse(lines[index]),
+           let path = referenceDefinitions()[reference.label] {
+            flushLines(upTo: index)
+            let sourceRange = NSRange(location: lineStartOffsets[index], length: (lines[index] as NSString).length)
+            blocks.append(.image(alt: reference.alt, path: path, sourceRange: sourceRange, lineIndex: index))
+            index += 1
+            continue
+        }
+
+        if let definition = MarkdownReferenceDefinition.parse(lines[index]),
+           EmbeddedImageData.isDataImage(definition.destination),
+           MarkdownReferenceDefinition.canStartDefinition(previousLine: index > 0 ? lines[index - 1] : nil) {
+            flushLines(upTo: index)
+            blocks.append(.imageDefinition(lineIndex: index))
+            index += 1
+            continue
+        }
+
         if linesStart == nil {
             linesStart = index
         }
@@ -676,6 +720,7 @@ extension MarkdownBlock {
         case .fencedCode(_, _, _, let closingIndex): return closingIndex ?? (totalLines - 1)
         case .image(_, _, _, let lineIndex): return lineIndex
         case .frontMatter(_, let lastLineIndex): return lastLineIndex
+        case .imageDefinition(let lineIndex): return lineIndex
         }
     }
 }

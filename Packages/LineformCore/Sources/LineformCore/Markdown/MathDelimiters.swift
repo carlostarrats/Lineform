@@ -50,7 +50,9 @@ public enum MathBlockFence {
                   span.range == NSRange(location: 0, length: (t as NSString).length) else { return nil }
             return span.latex
         }
-        guard t.count >= 5, t.hasPrefix("$$"), t.hasSuffix("$$") else { return nil }
+        // Prefix and suffix FIRST: `count` walks every Character, and this runs per line on each
+        // keystroke's spell-check pass — a 6 MB base64 picture line made it seconds per key.
+        guard t.hasPrefix("$$"), t.hasSuffix("$$"), t.count >= 5 else { return nil }
         let inner = String(t.dropFirst(2).dropLast(2))
         guard !inner.isEmpty, !inner.contains("$$") else { return nil }
         return inner

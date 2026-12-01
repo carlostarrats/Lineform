@@ -79,6 +79,12 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
         var nameTag: DocumentNameTag?
         let imageProvider = ImageAttachmentProvider()
+        /// Base64 pictures in the document (`data:image`): ONE background provider per view, made
+        /// on first render. A small picture decodes during the render; a big one decodes off main
+        /// and `embeddedImageDidDecode` re-renders once.
+        var embeddedImageProvider: EmbeddedImageProvider?
+        /// A background decode landed: the next `renderIfNeeded` runs even for unchanged inputs.
+        var needsEmbeddedImageRender = false
         let diagramLog = DiagramLogStore()
         var onCheckboxToggle: (NSRange) -> Void = { _ in }
         var onImageReconnect: (NSRange) -> Void = { _ in }
@@ -338,6 +344,24 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         return scale > 0 ? scale : (window?.screen.scale ?? 1)
     }
 
+    /// The view's one background provider for base64 pictures (`EmbeddedImageProvider`).
+    var embeddedImageProvider: EmbeddedImageProvider {
+        if let provider = state.embeddedImageProvider { return provider }
+        let provider = EmbeddedImageProvider(mode: .background(onDecoded: { [weak self] in
+            self?.embeddedImageDidDecode()
+        }))
+        state.embeddedImageProvider = provider
+        return provider
+    }
+
+    /// A big embedded picture finished decoding: render once more so it replaces its placeholder.
+    /// The "nothing changed" guard is bypassed for this one render only.
+    func embeddedImageDidDecode() {
+        guard state.hasRendered else { return }
+        state.needsEmbeddedImageRender = true
+        renderIfNeeded()
+    }
+
     func renderIfNeeded() {
         guard let text = state.desiredText, let window else { return }
         let profile = state.profile
@@ -348,7 +372,9 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
             || profile != state.renderedProfile
             || directory != state.renderedDocumentDirectory
             || scale != state.renderedScale
+            || state.needsEmbeddedImageRender
         else { return }
+        state.needsEmbeddedImageRender = false
 
         // A new profile (a font size, a theme) rewraps everything: keep the passage at the top by
         // its SOURCE position, which survives the new storage.
@@ -369,6 +395,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
             documentDirectory: directory,
             imageProvider: state.imageProvider,
+            embeddedImageProvider: embeddedImageProvider,
             displayMetrics: metrics
         )
         // Only here, right before the storage is replaced: the blanket colour would flatten the
