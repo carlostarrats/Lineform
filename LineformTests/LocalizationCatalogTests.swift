@@ -171,7 +171,9 @@ final class LocalizationCatalogTests: XCTestCase {
         // "Read" here is the ordinary verb ("made to be read", "read aloud"), not Read mode, so
         // the mode's noun ("Lectura", "Lecture", "閲覧") would be wrong in these sentences.
         "Made to be read",
-        "Reading themes, accessible fonts and read aloud. AI only if you connect your own.",
+        "Reading themes, accessible fonts and read aloud.",
+        // The review card (2026-11-30): "write" a review is the ordinary verb, not Write mode.
+        "Write a review",
         // "Read" as the ordinary verb again, not Read mode: a note that could not be read from
         // disk, and a "read-only" API key. The mode's noun would be wrong in both.
         "That note couldn't be read.",

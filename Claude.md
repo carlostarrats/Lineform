@@ -53,6 +53,7 @@ Core product principles:
 - Apple Books-style reader themes plus accessibility-oriented font and contrast options. Each reading preset keeps its own edits; Reset to Default resets only the current preset.
 - Native Writing Tools protection around Markdown regions such as fenced code and front matter.
 - In-app announcements: a once-a-day read of a small static JSON file on the marketing site surfaces at most one dismissible card in the editor. No account, no identifier, no server. The Settings toggle (default on) gates the network request itself, not just the display.
+- What's New and the review ask (spec `docs/superpowers/specs/2026-11-30-whats-new-and-reviews-design.md`): a card once per big release for existing users (`WhatsNewRelease.current`, built in and switched OFF; Debug `LINEFORM_SHOW_WHATS_NEW=1`), then a review step whose stars are only ever Apple's own sheet (`AppStore.requestReview`), with the App Store write-review page as the fallback. `ReviewAskPolicy` keeps the automatic prompt quiet for 182 days after the card and for good after Rate. Help menu (Mac) and About (iPhone) carry Rate, Send Feedback, Share and the other app.
 - Lineform ▸ Check for Updates… (under About): on the writer's choice only, one App Store lookup for the current version, then one alert that can open the App Store page; never installs anything.
 - Local release/help resources bundled in the app.
 - SF Symbol icons on every main-menu row, matching Apple's iconed menus on macOS 26.

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import LineformCore
 
 /// When Lineform asks StoreKit for the App Store review sheet on iPhone: the Mac's
 /// `AppReviewPromptStore` policy, under the Mac's keys (per device).
@@ -95,6 +96,8 @@ final class PhoneReviewPromptStore: ObservableObject {
         guard recordsEngagement else { return false }
         guard defaults.string(forKey: Self.lastPromptedVersionKey) != appVersion else { return false }
         if forcePrompt { return true }
+        // The What's New review card asked recently, or the writer already tapped Rate on it.
+        guard !ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now()) else { return false }
         guard recordedEngagementThisSession else { return false }
         guard defaults.integer(forKey: Self.engagedSessionCountKey) >= Self.requiredEngagedSessions else { return false }
         guard let first = defaults.object(forKey: Self.firstEngagedDateKey) as? Date else { return false }

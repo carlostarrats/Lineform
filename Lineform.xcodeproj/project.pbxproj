@@ -162,6 +162,7 @@
 		1F00000100000000000004B1 /* MainMenuIconDecorator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000004B1 /* MainMenuIconDecorator.swift */; };
 		1F0000320000000000000001 /* SystemMenuItemTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000320000000000000011 /* SystemMenuItemTitles.swift */; };
 		1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */; };
+		1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000A10000000000000302 /* WhatsNewCard.swift */; };
 		1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000052 /* SystemAppearanceMonitor.swift */; };
 		1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000055 /* ReadingExperiencePopover.swift */; };
 		1F0000010000000000000065 /* LineformAppNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000065 /* LineformAppNotification.swift */; };
@@ -252,6 +253,7 @@
 		1F0000B20000000000000002 /* FirstRunGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000002 /* FirstRunGate.swift */; };
 		1F0000B20000000000000003 /* FirstRunOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000003 /* FirstRunOverlay.swift */; };
 		1F0000B20000000000000004 /* FirstRunLineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000004 /* FirstRunLineView.swift */; };
+		1F0000A20000000000000301 /* WhatsNewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000A10000000000000301 /* WhatsNewSheet.swift */; };
 		1F0000B20000000000000007 /* FirstRunFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000006 /* FirstRunFlow.swift */; };
 		1F0000B20000000000000006 /* FirstLaunchIntro in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000131 /* FirstLaunchIntro */; };
 		1F0000410000000000000007 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000007 /* Localizable.xcstrings */; };
@@ -533,6 +535,7 @@
 		1F00000200000000000004B1 /* MainMenuIconDecorator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenuIconDecorator.swift; sourceTree = "<group>"; };
 		1F0000320000000000000011 /* SystemMenuItemTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMenuItemTitles.swift; sourceTree = "<group>"; };
 		1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchIntroOverlay.swift; sourceTree = "<group>"; };
+		1F0000A10000000000000302 /* WhatsNewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewCard.swift; sourceTree = "<group>"; };
 		1F0000020000000000000052 /* SystemAppearanceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAppearanceMonitor.swift; sourceTree = "<group>"; };
 		1F0000020000000000000055 /* ReadingExperiencePopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingExperiencePopover.swift; sourceTree = "<group>"; };
 		1F0000020000000000000120 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
@@ -618,6 +621,7 @@
 		1F0000B10000000000000002 /* FirstRunGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunGate.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000003 /* FirstRunOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunOverlay.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000004 /* FirstRunLineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunLineView.swift; sourceTree = "<group>"; };
+		1F0000A10000000000000301 /* WhatsNewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewSheet.swift; sourceTree = "<group>"; };
 		1F0000B10000000000000006 /* FirstRunFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunFlow.swift; sourceTree = "<group>"; };
 		1F0000400000000000000002 /* DocumentScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentScreen.swift; sourceTree = "<group>"; };
 		1F0000400000000000000014 /* LineformiOSTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformiOSTextView.swift; sourceTree = "<group>"; };
@@ -885,6 +889,7 @@
 				1F0000020000000000000321 /* SettingsView.swift */,
 				AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */,
 				1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */,
+				1F0000A10000000000000302 /* WhatsNewCard.swift */,
 				1F0000020000000000000036 /* AppCommands.swift */,
 				1F00000200000000000004B1 /* MainMenuIconDecorator.swift */,
 				1F0000320000000000000011 /* SystemMenuItemTitles.swift */,
@@ -1222,6 +1227,7 @@
 				1F0000B10000000000000002 /* FirstRunGate.swift */,
 				1F0000B10000000000000003 /* FirstRunOverlay.swift */,
 				1F0000B10000000000000004 /* FirstRunLineView.swift */,
+				1F0000A10000000000000301 /* WhatsNewSheet.swift */,
 				1F0000B10000000000000006 /* FirstRunFlow.swift */,
 			);
 			path = FirstRun;
@@ -1716,6 +1722,7 @@
 				1F0000010000000000000500 /* AIReviewSurfaceRepresentable.swift in Sources */,
 				1F00000100000000000004C8 /* AnnouncementCard.swift in Sources */,
 				1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */,
+				1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */,
 				1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */,
 				1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */,
 				1F0000010000000000000065 /* LineformAppNotification.swift in Sources */,
@@ -1901,6 +1908,7 @@
 				1F0000B20000000000000002 /* FirstRunGate.swift in Sources */,
 				1F0000B20000000000000003 /* FirstRunOverlay.swift in Sources */,
 				1F0000B20000000000000004 /* FirstRunLineView.swift in Sources */,
+				1F0000A20000000000000301 /* WhatsNewSheet.swift in Sources */,
 				1F0000B20000000000000007 /* FirstRunFlow.swift in Sources */,
 				1F000041000000000000002E /* WordMenu.swift in Sources */,
 				2B5D00000000000000000003 /* WordMenuChrome.swift in Sources */,

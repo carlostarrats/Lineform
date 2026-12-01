@@ -187,7 +187,9 @@ final class SettingsTests: XCTestCase {
         let mac = try NSRegularExpression(pattern: "\\bMac(s|’s|'s)?\\b")
         // First run's copy is the owner's own product wording (`FirstRunCopy`, step 11), which may
         // name the Mac app on purpose (iCloud sync with it). The rule is for the app's UI.
-        let ownerCopy = Set(FirstRunCopy.allStrings)
+        // What's New and About's "Lineform for Mac" name the other app on purpose (owner,
+        // 2026-11-30): telling iPhone writers the Mac app exists is the point.
+        let ownerCopy = Set(FirstRunCopy.allStrings + WhatsNewCopy.allStrings + [AboutSection.otherAppTitle])
         for (key, entry) in strings {
             // The English value is the key unless an `en` localization says otherwise.
             let localizations = entry["localizations"] as? [String: [String: Any]]

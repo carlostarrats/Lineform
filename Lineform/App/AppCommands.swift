@@ -940,6 +940,12 @@ struct AppCommands: Commands {
                     NSWorkspace.shared.open(url)
                 }
             }
+            Divider()
+            // Rate: Apple's star sheet, or the Mac App Store's review page when Apple won't show it.
+            Button(String(localized: "Rate Lineform…")) { MacReviewActions.rate() }
+            Button(String(localized: "Send Feedback…")) { MacReviewActions.sendFeedback() }
+            Button(String(localized: "Share Lineform…")) { MacReviewActions.share() }
+            Button(String(localized: "Get Lineform for iPhone…")) { MacReviewActions.openAppStore() }
         }
 
         // Put New Window in AppKit's existing Window menu. Declaring a second CommandMenu named

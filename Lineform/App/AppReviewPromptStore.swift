@@ -1,4 +1,5 @@
 import Foundation
+import LineformCore
 import SwiftUI
 
 /// Tracks enough local, meaningful use to ask StoreKit for Apple's review prompt.
@@ -114,6 +115,8 @@ final class AppReviewPromptStore: ObservableObject {
     func isEligible() -> Bool {
         guard defaults.string(forKey: Self.lastPromptedVersionKey) != appVersion else { return false }
         if forcePrompt { return true }
+        // The What's New review card asked recently, or the writer already tapped Rate on it.
+        guard !ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now()) else { return false }
         guard recordedEngagementThisSession else { return false }
         guard defaults.integer(forKey: Self.engagedSessionCountKey) >= Self.requiredEngagedSessions else {
             return false

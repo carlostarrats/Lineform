@@ -103,6 +103,12 @@ struct DocumentScreen: View {
     @StateObject private var selection: SelectionController
     /// The announcement sheet on screen.
     @State private var presentedAnnouncement: Announcement?
+    /// What's New is still owed this launch (decided at launch; it waits for an idle page).
+    @State private var whatsNewPending: Bool
+    /// What's New is on screen.
+    @State private var isShowingWhatsNew = false
+    /// Its review step may follow (decided when it comes up).
+    @State private var whatsNewIncludesReview = false
     /// The keyboard is up: no announcement sheet comes up over typing.
     @State private var isKeyboardUp = false
     /// The page's find bar is up: the ⋯ button steps aside until it closes (owner, 2026-11-28).
@@ -141,6 +147,7 @@ struct DocumentScreen: View {
         updateCommand: PhoneUpdateCommand = .shared,
         initialMode: EditorDisplayMode = .write,
         showsFirstRun: Bool = false,
+        showsWhatsNew: Bool = false,
         selection: SelectionController? = nil,
         systemAppearance: SystemAppearance? = nil
     ) {
@@ -153,6 +160,7 @@ struct DocumentScreen: View {
         self.updateCommand = updateCommand
         _storedDisplayMode = SceneStorage(wrappedValue: initialMode, "displayMode")
         _firstRun = State(initialValue: FirstRunPresentation(launchWantsFirstRun: showsFirstRun))
+        _whatsNewPending = State(initialValue: showsWhatsNew)
         _selection = StateObject(wrappedValue: selection ?? SelectionController())
         _scanFlow = State(initialValue: ScanFlow(document: document))
         _systemAppearance = StateObject(wrappedValue: systemAppearance ?? SystemAppearance())
@@ -443,6 +451,19 @@ struct DocumentScreen: View {
             // Switched off (or dismissed elsewhere): the sheet goes too.
             if shownAnnouncement == nil { presentedAnnouncement = nil }
         }
+        // What's New: once, at the first idle moment (never over first run, the menu, a sheet or the
+        // keyboard). Announcements wait for it.
+        .onChange(of: canPresentWhatsNew, initial: true) { _, can in
+            guard can else { return }
+            whatsNewPending = false
+            WhatsNewGate.markSeen()
+            whatsNewIncludesReview = ReviewAskPolicy.canShowCard()
+                || WhatsNewGate.isForced(allowsForcing: LineformiOSApp.allowsDebugForcing)
+            isShowingWhatsNew = true
+        }
+        .sheet(isPresented: $isShowingWhatsNew) {
+            WhatsNewSheet(includesReview: whatsNewIncludesReview) { isShowingWhatsNew = false }
+        }
         .sheet(item: $presentedAnnouncement) { announcement in
             PhoneAnnouncementSheet(
                 announcement: announcement,
@@ -618,7 +639,7 @@ struct DocumentScreen: View {
     /// card, an announcement, a notice or alert, a download, an update check).
     private var canPresentReviewPrompt: Bool {
         let obstructed = isShowingMenu || isShowingStyling || isPickingReconnectImage || reconnectRange != nil
-            || presentsFirstRun || isHistoryModeActive
+            || presentsFirstRun || isHistoryModeActive || whatsNewPending || isShowingWhatsNew
             || selection.phase != .hidden || selection.aiState != .idle
             || announcements.visible != nil || noticeMessage != nil
             || document.failedOpenURL != nil || document.downloadingName != nil
@@ -643,6 +664,16 @@ struct DocumentScreen: View {
             .first { $0.activationState == .foregroundActive }
     }
 
+    /// What's New may come up: owed, and the page is idle (the announcement's rule, minus the
+    /// announcement itself).
+    private var canPresentWhatsNew: Bool {
+        whatsNewPending && presentedAnnouncement == nil
+            && !presentsFirstRun && !isShowingMenu && !isShowingStyling && !isHistoryModeActive
+            && !isKeyboardUp && !isPickingReconnectImage && reconnectRange == nil
+            && selection.phase == .hidden && selection.aiState == .idle && !selection.isShowingAISheet
+            && noticeMessage == nil && document.downloadingName == nil && document.failedOpenURL == nil
+    }
+
     /// The announcement the store holds, while Lineform announcements is on.
     private var shownAnnouncement: Announcement? {
         guard let visible = announcements.visible, settings.checksForAnnouncements else { return nil }
@@ -653,7 +684,7 @@ struct DocumentScreen: View {
     /// the Styling sheet, History mode, the selection row or comment field, an AI request or
     /// review, a notice, a download, or the keyboard; it waits for the next idle moment instead.
     private var canPresentAnnouncement: Bool {
-        shownAnnouncement != nil
+        shownAnnouncement != nil && !whatsNewPending && !isShowingWhatsNew
             && !presentsFirstRun && !isShowingMenu && !isShowingStyling && !isHistoryModeActive
             && !isKeyboardUp && !isPickingReconnectImage && reconnectRange == nil
             && selection.phase == .hidden && selection.aiState == .idle && !selection.isShowingAISheet
@@ -927,7 +958,7 @@ struct DocumentScreen: View {
             isShowingMenu: isShowingMenu,
             isShowingStyling: isShowingStyling,
             isShowingFirstRun: presentsFirstRun,
-            isShowingOtherSheet: presentedAnnouncement != nil || isPickingReconnectImage
+            isShowingOtherSheet: presentedAnnouncement != nil || isShowingWhatsNew || isPickingReconnectImage
                 || scanFlow.isShowingCamera || document.failedOpenURL != nil
         )
     }

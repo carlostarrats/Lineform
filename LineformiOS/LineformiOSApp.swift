@@ -16,6 +16,22 @@ struct LineformiOSApp: App {
     /// app, and the hosted tests expect the document on screen. Guarded here, at the launch call
     /// site, never inside the gate, whose own tests drive it directly.
     private let showsFirstRun = !Self.isRunningUnderTests && FirstRunGate.shouldShowAtLaunch()
+    /// Whether this launch shows What's New, decided once, before first run can mark anything
+    /// (`WhatsNewGate`: switched off until the owner says go; `LINEFORM_SHOW_WHATS_NEW=1` in Debug).
+    private let showsWhatsNew = !Self.isRunningUnderTests && WhatsNewGate.shouldShow(
+        appVersion: PhoneUpdateCommand.bundleShortVersion(),
+        finishedOnboardingBefore: FirstRunGate.hasCompleted(),
+        allowsForcing: Self.allowsDebugForcing
+    )
+
+    /// Debug builds honour the QA overrides; Release never does.
+    static var allowsDebugForcing: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
 
     /// True when this process is a test host rather than a real launch: the same check as the
     /// Mac's `AnnouncementStore.isRunningUnderTests`, which lives in the Mac app, not the package.
@@ -58,7 +74,8 @@ struct LineformiOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            DocumentScreen(document: document, profileStore: profileStore, showsFirstRun: showsFirstRun)
+            DocumentScreen(document: document, profileStore: profileStore, showsFirstRun: showsFirstRun,
+                           showsWhatsNew: showsWhatsNew)
                 .onOpenURL { url in Task { await Self.handleOpen(url, document: document) } }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
