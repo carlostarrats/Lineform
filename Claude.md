@@ -12,7 +12,8 @@ Public-facing links:
 - GitHub repo: `https://github.com/carlostarrats/Lineform`
 - Distribution: the **Mac App Store, and nothing else**. The app has no self-updater, alternate
   package, command-line helper, or helper installer. Do not add a second distribution path.
-  Runbook: `docs/release/app-store-release.md`.
+  (The optional `lineform` script in `skills/lineform` is installed by the person, outside the
+  app; it writes plain files and opens them with `open -b com.lineform.app`.) Runbook: `docs/release/app-store-release.md`.
 
 Core product principles:
 
@@ -680,6 +681,8 @@ Update docs when behavior, workflows, or quality gates change:
 - Use `docs/architecture/*.md` for per-area implementation detail. New feature narrative goes there, not here; add at most a one-line feature entry and, if the change creates a rule that can never be broken, one line under Load-Bearing Invariants.
 - Use `docs/release/app-store-release.md` for App Store submission, signing, and TestFlight. It is the only release runbook.
 - Use `Lineform/Resources/*.md` for user-facing bundled app/help/release docs.
+- The Lineform agent skill (`skills/lineform`) must be updated when you change: Markdown rendering, change marks/live reload, the notes folder, the `lineform` command, or the Shortcuts actions. `scripts/check-lineform-skill.sh` (CI) catches drift; the command only adds options, never renames/removes.
+- Custom UI that imitates native must be listed in `docs/architecture/custom-ui-register.md` (add a row when you build one).
 
 ## PR / Marketing / Positioning Reference
 

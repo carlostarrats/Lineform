@@ -1,0 +1,34 @@
+#!/bin/sh
+# lineform-hook: an agent hook that opens in Lineform the Markdown and text files the agent
+# changed. For hooks that fire after each tool but don't say which file changed (OpenAI Codex,
+# GitHub Copilot CLI, Devin): it opens every .md/.markdown/.txt under the session's folder
+# changed since the last run. Recipes: https://lineform.app/hooks.html
+#
+# The folder is the hook input's `cwd` (Codex, Copilot), else $DEVIN_PROJECT_DIR (Devin), else
+# the current folder. Uses `lineform recent` when installed, otherwise the same scan inline with
+# `open -b com.lineform.app`. Always exits 0 and prints nothing, so it never blocks the agent.
+
+PATH="$HOME/.local/bin:$PATH"
+input=$(cat)
+dir=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
+[ -n "$dir" ] || dir=${DEVIN_PROJECT_DIR:-$PWD}
+cd "$dir" 2>/dev/null || exit 0
+
+if command -v lineform >/dev/null 2>&1; then
+    lineform recent . >/dev/null 2>&1
+    exit 0
+fi
+
+# Without the command: the same as `lineform recent`, stamp kept in $TMPDIR per folder.
+key=$(pwd -P | cksum | cut -d ' ' -f 1)
+stamp="${TMPDIR:-/tmp}/lineform-recent-$key.stamp"
+: > "$stamp.next.$$" 2>/dev/null || exit 0
+[ -e "$stamp" ] || touch -t "$(date -v-10S +%Y%m%d%H%M.%S)" "$stamp"
+find . \( -name .git -o -name node_modules -o -name .build -o -name DerivedData \
+    -o \( -name '.*' ! -name . \) \) -prune \
+    -o -type f \( -iname '*.md' -o -iname '*.markdown' -o -iname '*.txt' \) \
+    -newer "$stamp" -print 2>/dev/null | while IFS= read -r f; do
+    open -b com.lineform.app "$f" >/dev/null 2>&1
+done
+mv -f "$stamp.next.$$" "$stamp"
+exit 0

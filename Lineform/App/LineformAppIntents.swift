@@ -144,17 +144,25 @@ enum LineformShortcutSupport {
     /// document system opens it as a real (autosaving) document; the user can Save As elsewhere.
     /// Staged notes older than 7 days are pruned so the folder doesn't accumulate.
     static func stageNote(text: String) throws -> URL {
-        let directory = try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Lineform/ShortcutNotes", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        pruneOldNotes(in: directory)
+        let directory = try stagingFolder()
 
         let name = uniqueFileName(for: text, in: directory)
         let url = directory.appendingPathComponent(name)
         try Data(text.utf8).write(to: url)
         MacChangeMarks.noteWrite(text, to: url)
         return url
+    }
+
+    /// The app container's staging folder for new notes (New Lineform Note, and notes the Share
+    /// extension left in the app group: `MacSharedNotePickup`), made if missing, with notes
+    /// untouched for 7 days pruned.
+    static func stagingFolder() throws -> URL {
+        let directory = try FileManager.default
+            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Lineform/ShortcutNotes", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        pruneOldNotes(in: directory)
+        return directory
     }
 
     private static func uniqueFileName(for text: String, in directory: URL) -> String {

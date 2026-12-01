@@ -13,6 +13,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # The Lineform agent skill and `lineform` command (skills/lineform) agree with the app:
+      # commands, bundle id, iCloud folder, Markdown features, version, plus a smoke test with
+      # `open` stubbed. Plain sh, no Xcode, a few seconds; first so drift fails fast.
+      - name: Check Lineform skill
+        run: sh scripts/check-lineform-skill.sh
       - name: Resolve packages
         run: xcodebuild -resolvePackageDependencies -project Lineform.xcodeproj -scheme Lineform
       # The shared LineformCore package on its own: proves it builds and its tests pass

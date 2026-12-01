@@ -1957,6 +1957,33 @@ in the iPhone catalog with the Mac's translations.
   only, never text. Debounced refresh on scene active, on `document.url` changes and on a Files
   rescan of a note root; the first refresh in a process replaces everything, later ones send only
   the diff. Inert under XCTest. A tap runs Open Lineform Note.
+## Share extension
+
+`LineformShareiOS` puts Lineform in every app's share sheet (spec
+`docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` §1; the Mac twin and the shared rules
+are in `app-integration.md` ▸ Share extensions).
+
+- **Write first, then say so.** No compose sheet. `ShareNoteSaving` loads the shared text, file or
+  link and `SharedNoteWriter` writes it off the main thread; only then does the "Saved to Lineform"
+  box show (SF Symbol `checkmark`, `.systemMaterial`, `.headline` with Dynamic Type, centred over
+  the sharing app, `modalPresentationStyle = .overFullScreen` on a clear view) for about 1 s, and the
+  extension completes. The writer stays in the app they shared from; iOS does not let a share
+  extension open Lineform. "Couldn't save" + reason + OK stays until OK, and takes VoiceOver focus;
+  "Saved" is announced and, with VoiceOver on, waits for the announcement (5 s at most).
+- **Where the note goes.** Release: iCloud's Lineform folder when the container resolves. Debug
+  (no iCloud entitlement, the app's rule) and iCloud off: the app group `group.com.lineform.app`,
+  `Shared Notes/`.
+- **Pickup** (`PhoneSharedNotePickup`, from `LineformiOSApp`'s scene-phase hook on `.active`, never
+  under XCTest): off main, notes in `Shared Notes/` move into On My iPhone › Lineform
+  (`DocumentFolderResolver.deviceFolder`) under their own name or the next free one (`Notes 2.md`),
+  coordinated and never overwriting; each is recorded with `ChangeMarkRecords.noteWrite`, and its
+  source is deleted only after the copy is written. It only creates new files, so the open document
+  is never touched, whatever it is doing. The same step drains the change-mark ledger for notes the
+  extension wrote straight into iCloud (`SharedNoteMarkLedger`).
+- **Ruling: a shared note never drops its text.** Nothing is shown as saved until the file is on
+  disk; a note waiting in the app group is on disk too, so "Saved" is true there as well. A failed
+  move leaves the note where it is for the next activation.
+
 ## Accessibility
 
 Every iPhone screen supports Dynamic Type up to the largest accessibility size (AX5), VoiceOver,

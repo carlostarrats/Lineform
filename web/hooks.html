@@ -17,32 +17,64 @@
   h1 { font-size: 1.9rem; letter-spacing: -0.01em; margin: 0 0 0.25rem; }
   .updated { color: #8a8a8e; font-size: 0.9rem; margin: 0 0 2.25rem; }
   h2 { font-size: 1.2rem; margin: 2.5rem 0 0.5rem; }
+  h3 { font-size: 1.02rem; margin: 1.75rem 0 0.4rem; }
+  h4 { font-size: 0.97rem; margin: 1.4rem 0 0.35rem; }
   p, li { margin: 0.5rem 0; }
-  ol { padding-left: 1.25rem; }
+  ol, ul { padding-left: 1.25rem; }
   a { color: #2f6df0; text-decoration: none; } a:hover { text-decoration: underline; }
   code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88em; }
   pre { background: #f0f0ee; border-radius: 10px; padding: 1rem 1.1rem; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; }
+  .doc { color: #8a8a8e; font-size: 0.9rem; }
   nav { margin-top: 3rem; font-size: 0.95rem; color: #8a8a8e; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Open agent-written Markdown in Lineform</h1>
-  <p class="updated">Claude Code hook · verified against Claude Code v2.1.198</p>
+  <h1>Open what your AI writes in Lineform</h1>
+  <p class="updated">For any AI agent · hook formats checked against each tool’s docs on 1 December 2026</p>
 
-  <p>This hook opens any Markdown or text file your agent writes or edits in Lineform, so you read
-    and review it in a real window (with live reload) instead of scrolling the terminal.</p>
+  <p>Read and review the Markdown your agent writes in a real Lineform window, with live reload and
+    change marks, instead of scrolling the terminal. Three ways, from the one that works with every
+    agent to per-agent hooks.</p>
 
-  <h2>Setup</h2>
-  <ol>
-    <li>Install the <code>lineform</code> command line tool: in Lineform, choose
-      <strong>Lineform → Install Command Line Tool…</strong>. (The recipe also works without it,
-      via <code>open</code>.)</li>
-    <li>Add the hook to your Claude Code settings — <code>~/.claude/settings.json</code> (all
-      projects), <code>.claude/settings.json</code> (this project), or
-      <code>.claude/settings.local.json</code> (this project, local only).</li>
-  </ol>
+  <h2>Set up the <code>lineform</code> command (optional)</h2>
+  <p>A small shell script you install yourself; the App Store app doesn’t install command-line
+    tools:</p>
+<pre>mkdir -p ~/.local/bin &amp;&amp; curl -fsSL https://raw.githubusercontent.com/carlostarrats/Lineform/main/skills/lineform/bin/lineform -o ~/.local/bin/lineform &amp;&amp; chmod +x ~/.local/bin/lineform</pre>
+  <p>See <a href="https://github.com/carlostarrats/Lineform/tree/main/skills/lineform">the
+    Lineform skill</a>, which also teaches agents to use it. Every recipe on this page falls back to
+    <code>open -b com.lineform.app</code> when the command isn’t installed.</p>
 
+  <h2>1. Any agent: <code>lineform watch</code></h2>
+  <p>In a terminal, in your project folder, while the agent works:</p>
+<pre>lineform watch</pre>
+  <p>Every <code>.md</code>, <code>.markdown</code> or <code>.txt</code> file created or changed
+    under the folder opens in Lineform, once per burst of writes. It skips hidden folders,
+    <code>.git</code>, <code>node_modules</code>, <code>.build</code> and <code>DerivedData</code>.
+    Ctrl-C stops it. It works with any agent, with no configuration, and uses
+    <code>fswatch</code> when you have it.</p>
+
+  <h2>2. Agents that read AGENTS.md</h2>
+  <p>Codex, Cursor, GitHub Copilot, Gemini CLI and others read <code>AGENTS.md</code> in your
+    project. Add:</p>
+<pre>## Lineform
+After writing or editing a Markdown note the user will read, run `lineform &lt;file&gt;` to open it
+in Lineform (if `lineform` isn't installed: `open -b com.lineform.app &lt;file&gt;`). Edit notes in
+place, never delete and re-create them, so Lineform's live reload and change marks show the edit.</pre>
+
+  <h2>3. Hooks, per agent</h2>
+  <p>A hook runs after each file the agent writes. Claude Code, Cursor, Gemini CLI, Cline and
+    Aider tell the hook which file changed; Codex, Copilot and Devin don’t, so their recipe opens
+    whatever changed in the project since the last run. The recipes
+    use <code>jq</code>, which ships with macOS 15 and later (on macOS 14:
+    <code>brew install jq</code>).</p>
+
+  <!-- Claude Code: https://code.claude.com/docs/en/hooks (checked 2026-12-01).
+       PostToolUse, matcher on the tool name, JSON on stdin with tool_input.file_path (absolute)
+       for Write and Edit. -->
+  <h3>Claude Code</h3>
+  <p>In <code>~/.claude/settings.json</code> (all projects), <code>.claude/settings.json</code>
+    (this project) or <code>.claude/settings.local.json</code> (this project, local only):</p>
 <pre>{
   "hooks": {
     "PostToolUse": [
@@ -58,22 +90,198 @@
     ]
   }
 }</pre>
+  <p class="doc">Docs: <a href="https://code.claude.com/docs/en/hooks">code.claude.com/docs/en/hooks</a>.
+    Lineform live-reloads, so repeated edits refresh the open window rather than piling up new
+    ones.</p>
 
-  <p><strong>What it does:</strong> after Claude Code’s <code>Write</code> or <code>Edit</code>
-    tool runs, the hook reads the event JSON on stdin, extracts <code>tool_input.file_path</code>
-    with <code>jq</code>, and — only for <code>.md</code>, <code>.markdown</code>, or
-    <code>.txt</code> files — opens it in Lineform (using the <code>lineform</code> CLI if
-    installed, otherwise <code>open -b com.lineform.app</code>). It exits silently for anything
-    else. Because Lineform live-reloads, repeated edits refresh the open window rather than piling
-    up new ones. Requires <code>jq</code>.</p>
+  <!-- Cursor: https://cursor.com/docs/agent/hooks, which redirects (308) to
+       https://docs.grok.com/build/agents-window/hooks (checked 2026-12-01). afterFileEdit, JSON on
+       stdin with file_path (absolute); command may be a shell string; project hooks run from the
+       project root. -->
+  <h3>Cursor</h3>
+  <p>In <code>.cursor/hooks.json</code> (this project) or <code>~/.cursor/hooks.json</code>
+    (all projects):</p>
+<pre>{
+  "version": 1,
+  "hooks": {
+    "afterFileEdit": [
+      { "command": "f=$(jq -r '.file_path // empty'); case \"$f\" in *.md|*.markdown|*.txt) command -v lineform >/dev/null 2>&amp;1 &amp;&amp; lineform \"$f\" || open -b com.lineform.app \"$f\";; esac" }
+    ]
+  }
+}</pre>
+  <p class="doc">Docs: <a href="https://cursor.com/docs/agent/hooks">cursor.com/docs/agent/hooks</a>
+    (event <code>afterFileEdit</code>).</p>
+
+  <!-- Gemini CLI: https://geminicli.com/docs/hooks/ and https://geminicli.com/docs/hooks/reference/
+       (AfterTool; tool_input is "The original arguments"; stdout must be JSON) and
+       https://geminicli.com/docs/tools/file-system/ (write_file and replace take file_path).
+       Checked 2026-12-01. -->
+  <h3>Gemini CLI</h3>
+  <p>Save this as <code>.gemini/hooks/lineform.sh</code> and run
+    <code>chmod +x .gemini/hooks/lineform.sh</code>:</p>
+<pre>#!/bin/sh
+f=$(jq -r '.tool_input.file_path // empty')
+case "$f" in
+  *.md|*.markdown|*.txt)
+    command -v lineform >/dev/null 2>&amp;1 &amp;&amp; lineform "$f" >/dev/null 2>&amp;1 || open -b com.lineform.app "$f" ;;
+esac
+echo '{}'</pre>
+  <p>Then in <code>.gemini/settings.json</code> (or <code>~/.gemini/settings.json</code>):</p>
+<pre>{
+  "hooks": {
+    "AfterTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          { "name": "lineform", "type": "command", "command": "$GEMINI_PROJECT_DIR/.gemini/hooks/lineform.sh", "timeout": 5000 }
+        ]
+      }
+    ]
+  }
+}</pre>
+  <p class="doc">Docs: <a href="https://geminicli.com/docs/hooks/">geminicli.com/docs/hooks</a>. The
+    hook prints <code>{}</code> because Gemini CLI reads a hook’s output as JSON.</p>
+
+  <!-- Cline: https://github.com/cline/cline/blob/main/.clinerules/hooks/README.md (official repo;
+       docs.cline.bot/customization/hooks is now a stub). Checked 2026-12-01. PostToolUse is an
+       executable named exactly PostToolUse; stdin JSON has workspaceRoots and
+       postToolUse.parameters.path; it must print JSON with "cancel". Whether the path is relative
+       is not documented, so a relative path is resolved against the first workspace root. -->
+  <h3>Cline</h3>
+  <p>Save this as <code>.clinerules/hooks/PostToolUse</code> (this workspace) or
+    <code>~/Documents/Cline/Hooks/PostToolUse</code> (all workspaces), run
+    <code>chmod +x</code> on it, and turn on <strong>Enable Hooks</strong> in Cline’s Feature
+    Settings:</p>
+<pre>#!/bin/sh
+input=$(cat)
+f=$(printf '%s' "$input" | jq -r '.postToolUse.parameters.path // empty')
+case "$f" in
+  /*) ;;
+  ?*) f="$(printf '%s' "$input" | jq -r '.workspaceRoots[0] // empty')/$f" ;;
+esac
+case "$f" in
+  *.md|*.markdown|*.txt)
+    command -v lineform >/dev/null 2>&amp;1 &amp;&amp; lineform "$f" >/dev/null 2>&amp;1 || open -b com.lineform.app "$f" ;;
+esac
+echo '{"cancel": false}'</pre>
+  <p class="doc">Docs: <a href="https://github.com/cline/cline/blob/main/.clinerules/hooks/README.md">Cline
+    hooks README</a>.</p>
+
+  <!-- Aider: https://aider.chat/docs/usage/lint-test.html (checked 2026-12-01). "The lint command
+       should accept the filenames of the files to lint"; aider lints every file it edits; a
+       non-zero exit means lint errors, so the script always exits 0. -->
+  <h3>Aider</h3>
+  <p>Aider runs its lint command on every file it edits. Save this as
+    <code>~/.local/bin/lineform-aider</code> and run <code>chmod +x</code> on it:</p>
+<pre>#!/bin/sh
+for f in "$@"; do
+  case "$f" in
+    *.md|*.markdown|*.txt)
+      command -v lineform >/dev/null 2>&amp;1 &amp;&amp; lineform "$f" >/dev/null 2>&amp;1 || open -b com.lineform.app "$f" ;;
+  esac
+done
+exit 0</pre>
+  <p>Then start aider with <code>aider --lint-cmd ~/.local/bin/lineform-aider</code>. A non-zero
+    exit would read as a lint error, which is why it always exits 0. The docs don’t say whether a
+    custom lint command replaces aider’s built-in linters; if you rely on them, use
+    <code>lineform watch</code> instead.</p>
+  <p class="doc">Docs: <a href="https://aider.chat/docs/usage/lint-test.html">aider.chat/docs/usage/lint-test.html</a>.</p>
+
+  <!-- Codex, GitHub Copilot and Devin: their post-tool hooks fire after edits but don't document
+       which file changed, so these recipes don't read the edit's arguments. lineform-hook opens
+       every Markdown/text file under the session folder changed since its last run
+       (`lineform recent`), taking the folder from the documented `cwd` input field (Codex,
+       Copilot) or DEVIN_PROJECT_DIR (Devin). Tested with each tool's documented payload by
+       scripts/check-lineform-skill.sh. -->
+  <h3>OpenAI Codex, GitHub Copilot CLI and Devin</h3>
+  <p>These agents run a hook after every tool, but their docs don’t say which file an edit
+    changed. So the hook doesn’t ask: <code>lineform-hook</code> opens every Markdown or text file
+    in the session’s folder that changed since it last ran (first time: the last 10 seconds),
+    each once, skipping hidden folders, <code>.git</code>, <code>node_modules</code>,
+    <code>.build</code> and <code>DerivedData</code>. It prints nothing and never blocks the
+    agent. Install it once:</p>
+<pre>mkdir -p ~/.local/bin &amp;&amp; curl -fsSL https://raw.githubusercontent.com/carlostarrats/Lineform/main/skills/lineform/bin/lineform-hook -o ~/.local/bin/lineform-hook &amp;&amp; chmod +x ~/.local/bin/lineform-hook</pre>
+  <p>It runs <code>lineform recent</code> when the command is installed, and otherwise does the
+    same scan itself with <code>open -b com.lineform.app</code>
+    (<a href="https://github.com/carlostarrats/Lineform/blob/main/skills/lineform/bin/lineform-hook">source</a>).</p>
+
+  <!-- Codex: https://learn.chatgpt.com/docs/hooks (developers.openai.com/codex/hooks redirects
+       there), checked 2026-12-01. hooks.json: "hooks" -> event -> matcher groups -> "hooks" ->
+       {"type": "command", "command"}; omitting "matcher" matches every tool; PostToolUse runs after
+       Bash, apply_patch, MCP and other local tools; stdin has "cwd" ("Working directory for the
+       session"); "Plain text on stdout is ignored"; project .codex/hooks.json loads only in
+       trusted projects. -->
+  <h4>OpenAI Codex CLI</h4>
+  <p>In <code>~/.codex/hooks.json</code> (all projects) or <code>.codex/hooks.json</code> (a
+    trusted project):</p>
+<pre>{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          { "type": "command", "command": "$HOME/.local/bin/lineform-hook", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}</pre>
+  <p class="doc">Docs: <a href="https://learn.chatgpt.com/docs/hooks">Codex hooks</a>. No
+    <code>matcher</code>, so it also catches notes written by shell commands.</p>
+
+  <!-- GitHub Copilot: https://docs.github.com/en/copilot/reference/hooks-configuration, checked
+       2026-12-01. {"version": 1, "hooks": {"postToolUse": [{"type": "command", "bash": ...,
+       "timeoutSec": ...}]}}; files in .github/hooks/*.json (repository) or ~/.copilot/hooks/
+       (user, CLI); input has "cwd"; "Return {} or empty output" keeps the result. -->
+  <h4>GitHub Copilot CLI</h4>
+  <p>Save as <code>~/.copilot/hooks/lineform.json</code> (all projects) or
+    <code>.github/hooks/lineform.json</code> (this repository):</p>
+<pre>{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      { "type": "command", "bash": "$HOME/.local/bin/lineform-hook", "timeoutSec": 30 }
+    ]
+  }
+}</pre>
+  <p class="doc">Docs: <a href="https://docs.github.com/en/copilot/reference/hooks-configuration">Copilot
+    hooks configuration</a>. This is for the Copilot CLI on your Mac; the cloud coding agent runs
+    on GitHub’s machines, where Lineform isn’t.</p>
+
+  <!-- Devin (Devin Desktop, Devin CLI): https://docs.devin.ai/cli/extensibility/hooks/overview.md
+       and https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks.md, checked 2026-12-01.
+       .devin/hooks.v1.json is keyed by event name with no wrapper; ~/.config/devin/config.json
+       nests under "hooks"; omitted matcher = all tools; PostToolUse "Fires after a tool finishes
+       executing"; "The same events fire in the Devin CLI, Devin Desktop, and cloud sessions";
+       no cwd field, DEVIN_PROJECT_DIR is the project root; exit 0 = success. Windsurf's Cascade
+       was removed in Devin Desktop v3.9.19 (https://docs.devin.ai/desktop/changelog). -->
+  <h4>Devin Desktop and Devin CLI (formerly Windsurf)</h4>
+  <p>In <code>.devin/hooks.v1.json</code> (this project):</p>
+<pre>{
+  "PostToolUse": [
+    {
+      "hooks": [
+        { "type": "command", "command": "$HOME/.local/bin/lineform-hook" }
+      ]
+    }
+  ]
+}</pre>
+  <p>Or for all projects, the same <code>PostToolUse</code> entry under a <code>"hooks"</code> key
+    in <code>~/.config/devin/config.json</code>.</p>
+  <p class="doc">Docs: <a href="https://docs.devin.ai/cli/extensibility/hooks/overview.md">Devin
+    hooks</a>. Windsurf’s Cascade has been replaced by Devin Local
+    (<a href="https://docs.devin.ai/desktop/changelog">changelog</a>).</p>
+
+  <!-- Zed: https://zed.dev/docs/ai/agent-settings has no hooks. Continue: no hooks in the official
+       docs (docs.continue.dev). Checked 2026-12-01. -->
+  <h3>Zed and Continue</h3>
+  <p>Neither has a documented hook that runs after the agent writes a file. Use
+    <code>lineform watch</code> or the AGENTS.md line.</p>
 
   <h2>Why there is no “open approved plans” recipe (yet)</h2>
-  <p>Verified against Claude Code v2.1.198, <code>ExitPlanMode</code> does not emit a
-    <code>PostToolUse</code> file-path event — it triggers a permission request, and the plan is
-    passed as text, not a file — so there is no reliable path for a hook to open. Rather than
-    publish a recipe that doesn’t work, it is omitted until a verified mechanism exists. (If you
-    write plans to a file yourself, the recipe above already opens them.) Recipes for other agents
-    will be added only after the same end-to-end verification.</p>
+  <p>In Claude Code, <code>ExitPlanMode</code> does not emit a <code>PostToolUse</code>
+    file-path event: the plan is passed as text, not a file, so there is no path for a hook to open.
+    If you write plans to a file, the recipes above (or <code>lineform watch</code>) already open
+    them.</p>
 
   <nav>
     <a href="./privacy.html">Privacy</a> · <a href="./terms.html">Terms</a> ·

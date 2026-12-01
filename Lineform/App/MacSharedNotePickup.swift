@@ -1,0 +1,52 @@
+import AppKit
+import LineformCore
+
+/// Picks up what the Share extension (`LineformShareMac`) could not put straight into iCloud.
+/// Each time Lineform becomes active (never under XCTest, never while the first-launch intro is
+/// up), off the main thread:
+///
+/// 1. The change-mark ledger: a note the extension wrote into iCloud that still holds the bytes it
+///    wrote is recorded as Lineform's own write, so it never gets an amber dot.
+/// 2. Notes in the app group's `Shared Notes/` (iCloud off, and every Debug build) are MOVED into
+///    the ShortcutNotes staging folder first (so they are never opened twice), recorded, then
+///    opened as new notes the way New Lineform Note does: a real autosaving document the writer
+///    can Save As anywhere. A source is deleted only after its copy is written.
+@MainActor
+enum MacSharedNotePickup {
+    private static var observer: NSObjectProtocol?
+    private static var isRunning = false
+
+    /// Starts listening for activation. Called once from `applicationDidFinishLaunching`, never
+    /// under XCTest.
+    static func install() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { MacSharedNotePickup.run() }
+        }
+    }
+
+    static func run() {
+        guard !isRunning, !FirstLaunchIntroPresenter.shouldShowIntro else { return }
+        isRunning = true
+        Task {
+            let notes = await Task.detached(priority: .utility) { pickUp() }.value
+            for url in notes { LineformShortcutSupport.openInLineform(url) }
+            isRunning = false
+        }
+    }
+
+    nonisolated private static func pickUp() -> [URL] {
+        guard let shared = SharedNoteLocations.sharedNotesFolder() else { return [] }
+        SharedNoteMarkLedger(sharedNotesFolder: shared).drain { data, url in
+            MacChangeMarks.records.noteWrite(data, to: url)
+        }
+        guard !SharedNotePickup.waitingNotes(in: shared).isEmpty,
+              let staging = try? LineformShortcutSupport.stagingFolder() else { return [] }
+        return SharedNotePickup.moveAll(from: shared, into: staging).map { moved in
+            MacChangeMarks.records.noteWrite(moved.data, to: moved.url)
+            return moved.url
+        }
+    }
+}

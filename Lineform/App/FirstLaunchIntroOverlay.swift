@@ -132,6 +132,9 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
         // Spotlight's note index: listens for activation; never scans at launch or under XCTest.
         if !AnnouncementStore.isRunningUnderTests {
             MacSpotlightIndex.shared.install()
+            // Notes the Share extension left in the app group: on each activation, off main.
+            MacSharedNotePickup.install()
+            MacSharedNotePickup.run()
         }
         ManualSaveIntentMonitor.installIfNeeded()
         MainMenuIconDecorator.installIfNeeded()

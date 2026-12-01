@@ -10,5 +10,11 @@
 	<true/>
 	<key>com.apple.security.print</key>
 	<true/>
+	<!-- App group, no iCloud: the Debug Share extension always leaves notes in the group's
+	     Shared Notes/ folder, which this app opens when it becomes active. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>TV4QZT7A7X.com.lineform.app</string>
+	</array>
 </dict>
 </plist>
