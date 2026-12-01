@@ -663,9 +663,12 @@ final class EditorDrawerMotionHostedTests: XCTestCase {
         let memoryGrowth = memoryAfter > memoryBefore ? memoryAfter - memoryBefore : 0
 
         XCTAssertEqual(completedSwitches, EditorDisplayMode.allCases.count * 20 * Theme.builtIn.count)
+        // A hang guard, not a speed budget: the 1.7.2 loop never returned. A Debug build on
+        // macOS 27 measures 55–63 ms per switch (300 switches, 16.8–19 s, on main as well), past
+        // the old flat 15 s; the limit is 100 ms per switch and follows the number of themes.
         XCTAssertLessThan(
             elapsed,
-            15,
+            Double(completedSwitches) * 0.1,
             "Theme switching stopped making forward progress; the 1.7.2 feedback loop hung here."
         )
         XCTAssertLessThan(
