@@ -23,8 +23,10 @@ final class PhoneReviewPromptStore: ObservableObject {
     static let firstEngagedDateKey = "Lineform.review.firstEngagedDate"
     static let lastPromptedVersionKey = "Lineform.review.lastPromptedVersion"
 
-    static let requiredEngagedSessions = 4
-    static let minimumEngagementAge: TimeInterval = 7 * 24 * 60 * 60
+    static let lastPromptedDateKey = "Lineform.review.lastPromptedDate"
+
+    static let requiredEngagedSessions = AutomaticReviewCadence.requiredEngagedSessions
+    static let minimumEngagementAge = AutomaticReviewCadence.minimumEngagementAge
     static let presentationDelay: Duration = .seconds(4)
 
     /// Every real write advances this token; the screen restarts its quiet-period task on it.
@@ -94,10 +96,15 @@ final class PhoneReviewPromptStore: ObservableObject {
     /// Pure eligibility; consumes nothing.
     func isEligible() -> Bool {
         guard recordsEngagement else { return false }
-        guard defaults.string(forKey: Self.lastPromptedVersionKey) != appVersion else { return false }
+        guard AutomaticReviewCadence.isDue(
+            lastPromptedVersion: defaults.string(forKey: Self.lastPromptedVersionKey),
+            lastPromptedDate: defaults.object(forKey: Self.lastPromptedDateKey) as? Date,
+            appVersion: appVersion,
+            now: now()
+        ) else { return false }
         if forcePrompt { return true }
         // The What's New review card asked recently, or the writer already tapped Rate on it.
-        guard !ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now()) else { return false }
+        guard !ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: appVersion, defaults: defaults, now: now()) else { return false }
         guard recordedEngagementThisSession else { return false }
         guard defaults.integer(forKey: Self.engagedSessionCountKey) >= Self.requiredEngagedSessions else { return false }
         guard let first = defaults.object(forKey: Self.firstEngagedDateKey) as? Date else { return false }
@@ -108,6 +115,7 @@ final class PhoneReviewPromptStore: ObservableObject {
     func claimPromptIfEligible() -> Bool {
         guard isEligible() else { return false }
         defaults.set(appVersion, forKey: Self.lastPromptedVersionKey)
+        defaults.set(now(), forKey: Self.lastPromptedDateKey)
         return true
     }
 

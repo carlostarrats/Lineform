@@ -58,11 +58,15 @@ Five points, same words on both:
   too." with **Write a review** (App Store write-review page) and **Share Lineform** (share sheet
   with the App Store link).
 - Not now closes.
-- Shown only after What's New. `ReviewAskPolicy` (LineformCore):
-  - never again once Rate was tapped;
-  - otherwise no sooner than 182 days after it was last shown;
-  - while inside those 182 days after showing, Apple's automatic usage-based prompt
-    (`AppReviewPromptStore`, `PhoneReviewPromptStore`) stays quiet, so nobody is asked twice.
+- Shown only after What's New. `ReviewAskPolicy` (LineformCore), owner 2026-11-30 ("ask often,
+  it's a free app"; Apple shows its sheet at most three times a year whatever we ask):
+  - not again in an app version where the person tapped Rate (the next version asks again);
+  - no sooner than 60 days after the card last showed;
+  - Apple's automatic prompt waits only 14 days after the card, and skips the rest of a version
+    where Rate was tapped. Nothing is "never again".
+- Apple's automatic prompt (`AutomaticReviewCadence`, both apps): after 3 sessions with a saved
+  write spanning 3 days (was 4 over 7), then once per version OR 90 days after the last ask,
+  whichever comes first (was once per version).
 
 ## 4. Always there
 
@@ -73,7 +77,7 @@ Five points, same words on both:
 ## Decided calls (small, made here)
 
 - Version 2.0 is the release id; the marketing version bump happens at ship time, not now.
-- 182 days between asks; "never again" after Rate.
+- Asks are frequent (see § 3); nothing is "never again".
 - The card follows onboarding's fixed light look in Dark Mode (the intro has no dark version).
 - Mac write-review link uses `macappstore://`; everything else `https://apps.apple.com/app/id6800480078`.
 - The review step's artwork is the real intro, laid out at a screen's height and cropped to its

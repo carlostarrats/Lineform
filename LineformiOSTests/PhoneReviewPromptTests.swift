@@ -29,8 +29,8 @@ final class PhoneReviewPromptTests: XCTestCase {
         XCTAssertEqual(PhoneReviewPromptStore.engagedSessionCountKey, "Lineform.review.engagedSessionCount")
         XCTAssertEqual(PhoneReviewPromptStore.firstEngagedDateKey, "Lineform.review.firstEngagedDate")
         XCTAssertEqual(PhoneReviewPromptStore.lastPromptedVersionKey, "Lineform.review.lastPromptedVersion")
-        XCTAssertEqual(PhoneReviewPromptStore.requiredEngagedSessions, 4)
-        XCTAssertEqual(PhoneReviewPromptStore.minimumEngagementAge, 7 * 24 * 60 * 60)
+        XCTAssertEqual(PhoneReviewPromptStore.requiredEngagedSessions, 3)
+        XCTAssertEqual(PhoneReviewPromptStore.minimumEngagementAge, 3 * 24 * 60 * 60)
         XCTAssertEqual(PhoneReviewPromptStore.presentationDelay, .seconds(4))
     }
 

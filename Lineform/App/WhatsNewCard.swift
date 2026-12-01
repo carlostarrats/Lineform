@@ -81,7 +81,7 @@ enum MacReviewActions {
     /// when no new window has come up a second later, the Mac App Store's write-a-review page
     /// opens instead, so the click always does something.
     static func rate() {
-        ReviewAskPolicy.noteRateTapped()
+        ReviewAskPolicy.noteRateTapped(appVersion: AppReviewPromptStore.bundleShortVersion())
         let window = NSApp.keyWindow ?? NSApp.mainWindow
             ?? NSApp.windows.first { $0.isVisible && $0.windowController?.document != nil }
         guard let viewController = window?.contentViewController else {
@@ -132,7 +132,7 @@ final class WhatsNewPresenter {
     private func show(over window: NSWindow) {
         guard let content = window.contentView?.superview ?? window.contentView else { return }
         WhatsNewGate.markSeen()
-        let includesReview = ReviewAskPolicy.canShowCard()
+        let includesReview = ReviewAskPolicy.canShowCard(appVersion: AppReviewPromptStore.bundleShortVersion())
             || WhatsNewGate.isForced(allowsForcing: LineformAppDelegate.allowsDebugForcing)
         let view = WhatsNewKeyHost(rootView: WhatsNewCardView(
             includesReview: includesReview,

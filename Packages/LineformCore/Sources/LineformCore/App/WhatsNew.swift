@@ -83,35 +83,54 @@ public enum AppVersionOrder {
     }
 }
 
-/// When the review card (step 2 of What's New) may show, and whether Apple's automatic usage-based
-/// review prompt should stay quiet. Never again once the person tapped Rate; otherwise no sooner
-/// than `cooldown` after it last showed. Inside that window the automatic prompt stays quiet too,
-/// so nobody is asked twice.
+/// When the review card (step 2 of What's New) may show, and when Apple's automatic usage-based
+/// review prompt should hold back for it (owner, 2026-11-30: ask often, it's a free app; Apple
+/// itself shows its sheet at most three times a year, so asking more often costs nothing).
+/// - The card comes with each What's New, no sooner than `cardCooldown` after the last one, and
+///   not again in an app version where the person already tapped Rate.
+/// - The automatic prompt waits `quietAfterCard` after the card showed, and skips the rest of an
+///   app version where the person tapped Rate. Nothing is ever "never again".
 public enum ReviewAskPolicy {
-    public static let ratedKey = "Lineform.reviewAsk.rated"
+    public static let ratedVersionKey = "Lineform.reviewAsk.ratedVersion"
     public static let lastShownDateKey = "Lineform.reviewAsk.lastShownDate"
-    /// About six months.
-    public static let cooldown: TimeInterval = 182 * 24 * 60 * 60
+    public static let cardCooldown: TimeInterval = 60 * 24 * 60 * 60
+    public static let quietAfterCard: TimeInterval = 14 * 24 * 60 * 60
 
-    public static func canShowCard(defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
-        guard !defaults.bool(forKey: ratedKey) else { return false }
+    public static func canShowCard(appVersion: String, defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
+        guard defaults.string(forKey: ratedVersionKey) != appVersion else { return false }
         guard let last = defaults.object(forKey: lastShownDateKey) as? Date else { return true }
-        return now.timeIntervalSince(last) >= cooldown
+        return now.timeIntervalSince(last) >= cardCooldown
     }
 
     public static func noteCardShown(defaults: UserDefaults = .standard, now: Date = Date()) {
         defaults.set(now, forKey: lastShownDateKey)
     }
 
-    public static func noteRateTapped(defaults: UserDefaults = .standard) {
-        defaults.set(true, forKey: ratedKey)
+    public static func noteRateTapped(appVersion: String, defaults: UserDefaults = .standard) {
+        defaults.set(appVersion, forKey: ratedVersionKey)
     }
 
-    /// True while Apple's automatic prompt should stay quiet: the card showed less than `cooldown`
-    /// ago, or the person already tapped Rate on it.
-    public static func suppressesAutomaticPrompt(defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
-        if defaults.bool(forKey: ratedKey) { return true }
+    public static func suppressesAutomaticPrompt(appVersion: String, defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
+        if defaults.string(forKey: ratedVersionKey) == appVersion { return true }
         guard let last = defaults.object(forKey: lastShownDateKey) as? Date else { return false }
-        return now.timeIntervalSince(last) < cooldown
+        return now.timeIntervalSince(last) < quietAfterCard
+    }
+}
+
+/// How often Apple's automatic review prompt may be requested (both apps): after a little real use
+/// (`requiredEngagedSessions` sessions with a saved write, spanning `minimumEngagementAge`), then
+/// once per app version or again `reaskInterval` after the last request, whichever comes first.
+/// StoreKit still decides whether the sheet shows (at most three times a year).
+public enum AutomaticReviewCadence {
+    public static let requiredEngagedSessions = 3
+    public static let minimumEngagementAge: TimeInterval = 3 * 24 * 60 * 60
+    public static let reaskInterval: TimeInterval = 90 * 24 * 60 * 60
+
+    /// Whether a request is due, given the last one (version and date, either may be missing).
+    public static func isDue(lastPromptedVersion: String?, lastPromptedDate: Date?, appVersion: String, now: Date) -> Bool {
+        guard lastPromptedVersion == appVersion else { return true }
+        // Asked in this version before dates were kept: wait for the next version.
+        guard let lastPromptedDate else { return false }
+        return now.timeIntervalSince(lastPromptedDate) >= reaskInterval
     }
 }

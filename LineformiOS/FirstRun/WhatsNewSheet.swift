@@ -82,7 +82,7 @@ enum PhoneReviewActions {
     /// when it has not come up a second later, the App Store's write-a-review page opens instead,
     /// so the tap always does something.
     static func rate(openURL: OpenURLAction) {
-        ReviewAskPolicy.noteRateTapped()
+        ReviewAskPolicy.noteRateTapped(appVersion: PhoneUpdateCommand.bundleShortVersion())
         guard let scene = foregroundScene() else {
             openURL(writeReviewURL)
             return
