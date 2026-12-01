@@ -32,7 +32,7 @@ final class AppCommandNotificationTests: XCTestCase {
         XCTAssertTrue(AppMenuConfiguration.suppressesDefaultHelpMenu)
         XCTAssertEqual(
             AppMenuConfiguration.aboutPanelOptions()[.applicationVersion] as? String,
-            "V1.9.0"
+            "V2.0"
         )
     }
 

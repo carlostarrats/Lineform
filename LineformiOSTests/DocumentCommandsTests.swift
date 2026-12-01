@@ -170,7 +170,10 @@ final class DocumentCommandsTests: XCTestCase {
         XCTAssertEqual(ExportPrintSection.rowTitles(for: .markdown), [
             "Export PDF…", "Export HTML…", "Export Markdown…", "Export Plain Text…", "Share…", "Print…",
         ])
-        XCTAssertEqual(AboutSection.rowTitles, ["Check for Updates…", "Lineform Guide", "Privacy Policy", "Terms of Use"])
+        XCTAssertEqual(AboutSection.rowTitles, [
+            "Check for Updates…", "Lineform Guide", "Rate Lineform", "Send Feedback", "Share Lineform",
+            "Lineform for Mac", "Privacy Policy", "Terms of Use",
+        ])
         XCTAssertFalse(SettingsSection.rowTitles.contains("Check Document Now"), "Check Document Now is the format row's Check Spelling, not a Settings row")
         XCTAssertEqual(AboutSection.versionText(bundle: .main), "Version \(PhoneUpdateCommand.bundleShortVersion())")
         XCTAssertEqual(AboutSection.guideURL.absoluteString, LineformLinks.guideURL)

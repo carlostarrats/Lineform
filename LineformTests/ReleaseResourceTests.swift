@@ -89,7 +89,7 @@ final class ReleaseResourceTests: XCTestCase {
 
         XCTAssertEqual(info["CFBundleIconFile"] as? String, "AppIcon")
         XCTAssertEqual(info["CFBundleIconName"] as? String, "AppIcon")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "1.9.0")
+        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0")
         // No SU* keys: App Store apps may not ship their own updater, and Sparkle's
         // unsandboxed helpers fail upload validation outright.
         for sparkleKey in [

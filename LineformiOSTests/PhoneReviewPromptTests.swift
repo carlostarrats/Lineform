@@ -45,10 +45,10 @@ final class PhoneReviewPromptTests: XCTestCase {
         XCTAssertFalse(store.isEligible())
     }
 
-    func testFourSessionsAcrossAWeekWithAWriteNowBecomeEligibleOncePerVersion() throws {
+    func testThreeSessionsAcrossThreeDaysWithAWriteNowBecomeEligibleOncePerVersion() throws {
         let defaults = try makeDefaults()
         let start = Date(timeIntervalSince1970: 1_000_000)
-        for offset in [0.0, 60, 120] {
+        for offset in [0.0, 60] {
             let session = PhoneReviewPromptStore(defaults: defaults, appVersion: "1.9",
                                                  now: { start.addingTimeInterval(offset) }, forcePrompt: false)
             session.recordSuccessfulWrite()
@@ -58,7 +58,7 @@ final class PhoneReviewPromptTests: XCTestCase {
                                            now: { start.addingTimeInterval(60 * 60) }, forcePrompt: false)
         XCTAssertFalse(early.isEligible(), "no write in this session yet")
         early.recordSuccessfulWrite()
-        XCTAssertFalse(early.isEligible(), "four sessions, but not a week yet")
+        XCTAssertFalse(early.isEligible(), "three sessions, but not three days yet")
 
         let fourth = PhoneReviewPromptStore(defaults: defaults, appVersion: "1.9",
                                             now: { start.addingTimeInterval(PhoneReviewPromptStore.minimumEngagementAge + 1) },
@@ -70,7 +70,7 @@ final class PhoneReviewPromptTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: PhoneReviewPromptStore.lastPromptedVersionKey), "1.9")
 
         let nextVersion = PhoneReviewPromptStore(defaults: defaults, appVersion: "2.0",
-                                                 now: { start.addingTimeInterval(PhoneReviewPromptStore.minimumEngagementAge * 2) },
+                                                 now: { start.addingTimeInterval(PhoneReviewPromptStore.minimumEngagementAge + 1 + 7 * 24 * 60 * 60) },
                                                  forcePrompt: false)
         nextVersion.recordSuccessfulWrite()
         XCTAssertTrue(nextVersion.isEligible())

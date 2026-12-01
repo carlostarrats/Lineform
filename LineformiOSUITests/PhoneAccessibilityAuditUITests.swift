@@ -115,6 +115,9 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         // make the audited screens depend on what the feed says that day. The card has its own
         // hosted tests.
         app.launchArguments += ["-Lineform.settings.checksForAnnouncements", "NO"]
+        // `WhatsNewGate.seenReleaseIDsKey`: the What's New card is already seen, so it never covers
+        // a screen mid-audit (it shows to an existing user once the page is idle). It has its own tests. Keep the id in step with `WhatsNewRelease.current`.
+        app.launchArguments += ["-Lineform.whatsNew.seenReleaseIDs", "(\"2.0\")"]
         if forceFirstRun {
             // `FirstRunGate.forceEnvironmentKey`.
             app.launchEnvironment["LINEFORM_SHOW_FIRST_RUN"] = "1"
