@@ -36,11 +36,11 @@ final class AppReviewPromptStoreTests: XCTestCase {
         XCTAssertEqual(store.engagedSessionCountForTesting, AppReviewPromptStore.requiredEngagedSessions)
     }
 
-    func testFourEngagedSessionsAcrossAWeekBecomeEligible() {
+    func testThreeEngagedSessionsAcrossThreeDaysBecomeEligible() {
         let defaults = freshDefaults("AppReviewEligible")
         let start = Date(timeIntervalSince1970: 1_000_000)
 
-        for offset in [0.0, 60, 120] {
+        for offset in [0.0, 60] {
             let session = AppReviewPromptStore(
                 defaults: defaults,
                 appVersion: "1.7",
@@ -59,7 +59,7 @@ final class AppReviewPromptStoreTests: XCTestCase {
         )
         fourthSession.recordSuccessfulWrite()
 
-        XCTAssertEqual(fourthSession.engagedSessionCountForTesting, 4)
+        XCTAssertEqual(fourthSession.engagedSessionCountForTesting, AppReviewPromptStore.requiredEngagedSessions)
         XCTAssertTrue(fourthSession.isEligible())
     }
 

@@ -348,9 +348,35 @@
 		5DE600000000000000000112 /* PresentationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000102 /* PresentationView.swift */; };
 		5DE600000000000000000113 /* SlideOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000103 /* SlideOverviewView.swift */; };
 		5DE600000000000000000114 /* PresentationHostedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE600000000000000000104 /* PresentationHostedTests.swift */; };
+		1F00F2000000000000000011 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F2000000000000000001 /* ShareViewController.swift */; };
+		1F00F2000000000000000012 /* ShareNoteSaving.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F2000000000000000006 /* ShareNoteSaving.swift */; };
+		1F00F2000000000000000013 /* LineformShareiOS.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1F00F2000000000000000005 /* LineformShareiOS.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1F00F2000000000000000014 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000007 /* Localizable.xcstrings */; };
+		1F00F2000000000000000015 /* LineformCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1F00F2000000000000000045 /* LineformCore */; };
+		1F00F3000000000000000011 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F3000000000000000001 /* ShareViewController.swift */; };
+		1F00F3000000000000000012 /* ShareNoteSaving.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F2000000000000000006 /* ShareNoteSaving.swift */; };
+		1F00F3000000000000000013 /* LineformShareMac.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = 1F00F3000000000000000005 /* LineformShareMac.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		1F00F3000000000000000014 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000310000000000000001 /* Localizable.xcstrings */; };
+		1F00F3000000000000000015 /* LineformCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1F00F3000000000000000045 /* LineformCore */; };
+		1F00F4000000000000000011 /* MacSharedNotePickup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F4000000000000000001 /* MacSharedNotePickup.swift */; };
+		1F00F4000000000000000012 /* PhoneSharedNotePickup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F4000000000000000002 /* PhoneSharedNotePickup.swift */; };
 /* End PBXBuildFile section */
 
  /* Begin PBXContainerItemProxy section */
+		1F00F2000000000000000036 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1F0000040000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1F00F2000000000000000031;
+			remoteInfo = LineformShareiOS;
+		};
+		1F00F3000000000000000036 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1F0000040000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1F00F3000000000000000031;
+			remoteInfo = LineformShareMac;
+		};
 		1F00F1000000000000000036 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 1F0000040000000000000001 /* Project object */;
@@ -730,9 +756,38 @@
 		1F0000E20000000000000001 /* PhoneAccessibilityAuditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAccessibilityAuditUITests.swift; sourceTree = "<group>"; };
 		1F0000E2000000000000A001 /* PhoneTransitionCaptureUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTransitionCaptureUITests.swift; sourceTree = "<group>"; };
 		1F0000E20000000000000002 /* LineformiOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LineformiOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F00F2000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		1F00F2000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1F00F2000000000000000003 /* LineformShareiOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LineformShareiOS.entitlements; sourceTree = "<group>"; };
+		1F00F2000000000000000004 /* LineformShareiOSDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LineformShareiOSDebug.entitlements; sourceTree = "<group>"; };
+		1F00F2000000000000000005 /* LineformShareiOS.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LineformShareiOS.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F00F2000000000000000006 /* ShareNoteSaving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareNoteSaving.swift; sourceTree = "<group>"; };
+		1F00F3000000000000000001 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		1F00F3000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		1F00F3000000000000000003 /* LineformShareMac.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LineformShareMac.entitlements; sourceTree = "<group>"; };
+		1F00F3000000000000000004 /* LineformShareMacDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LineformShareMacDebug.entitlements; sourceTree = "<group>"; };
+		1F00F3000000000000000005 /* LineformShareMac.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LineformShareMac.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F00F4000000000000000001 /* MacSharedNotePickup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSharedNotePickup.swift; sourceTree = "<group>"; };
+		1F00F4000000000000000002 /* PhoneSharedNotePickup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneSharedNotePickup.swift; sourceTree = "<group>"; };
  /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		1F00F2000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F2000000000000000015 /* LineformCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1F00F3000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F3000000000000000015 /* LineformCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1F00F1000000000000000033 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -828,6 +883,36 @@
 			path = LineformWidgets;
 			sourceTree = "<group>";
 		};
+		1F00F2000000000000000021 /* LineformShareiOS */ = {
+			isa = PBXGroup;
+			children = (
+				1F00F2000000000000000001 /* ShareViewController.swift */,
+				1F00F2000000000000000002 /* Info.plist */,
+				1F00F2000000000000000003 /* LineformShareiOS.entitlements */,
+				1F00F2000000000000000004 /* LineformShareiOSDebug.entitlements */,
+			);
+			path = LineformShareiOS;
+			sourceTree = "<group>";
+		};
+		1F00F2000000000000000022 /* LineformShareShared */ = {
+			isa = PBXGroup;
+			children = (
+				1F00F2000000000000000006 /* ShareNoteSaving.swift */,
+			);
+			path = LineformShareShared;
+			sourceTree = "<group>";
+		};
+		1F00F3000000000000000021 /* LineformShareMac */ = {
+			isa = PBXGroup;
+			children = (
+				1F00F3000000000000000001 /* ShareViewController.swift */,
+				1F00F3000000000000000002 /* Info.plist */,
+				1F00F3000000000000000003 /* LineformShareMac.entitlements */,
+				1F00F3000000000000000004 /* LineformShareMacDebug.entitlements */,
+			);
+			path = LineformShareMac;
+			sourceTree = "<group>";
+		};
 		1F0001C20000000000000001 /* Integration */ = {
 			isa = PBXGroup;
 			children = (
@@ -836,6 +921,7 @@
 				1F0001C00000000000000003 /* PhoneAnnouncementCard.swift */,
 				1F0001C00000000000000004 /* PhoneReviewPrompt.swift */,
 				1F0001C00000000000000005 /* PhoneAppIntents.swift */,
+				1F00F4000000000000000002 /* PhoneSharedNotePickup.swift */,
 				1F00F1000000000000000002 /* WidgetRecents.swift */,
 			);
 			path = Integration;
@@ -852,6 +938,9 @@
 				1F0000420000000000000002 /* LineformiOSTests */,
 				1F0000E20000000000000003 /* LineformiOSUITests */,
 				1F00F1000000000000000021 /* LineformWidgets */,
+				1F00F2000000000000000021 /* LineformShareiOS */,
+				1F00F3000000000000000021 /* LineformShareMac */,
+				1F00F2000000000000000022 /* LineformShareShared */,
  				1F0000070000000000000004 /* Products */,
  			);
  			sourceTree = "<group>";
@@ -894,6 +983,7 @@
 			children = (
 				1F0000020000000000000011 /* LineformApp.swift */,
 				1F00000200000000000004AF /* LineformAppIntents.swift */,
+				1F00F4000000000000000001 /* MacSharedNotePickup.swift */,
 				B7B706000000000000000001 /* MacSpotlightIndex.swift */,
 				B7B705000000000000000001 /* MacNoteLibrary.swift */,
 				B7B704000000000000000001 /* LineformNoteIntents.swift */,
@@ -1115,6 +1205,8 @@
 				1F000040000000000000000A /* LineformiOSTests.xctest */,
 				1F0000E20000000000000002 /* LineformiOSUITests.xctest */,
 				1F00F1000000000000000005 /* LineformWidgets.appex */,
+				1F00F2000000000000000005 /* LineformShareiOS.appex */,
+				1F00F3000000000000000005 /* LineformShareMac.appex */,
  			);
  			name = Products;
  			sourceTree = "<group>";
@@ -1378,6 +1470,46 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		1F00F2000000000000000031 /* LineformShareiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F00F2000000000000000043 /* Build configuration list for PBXNativeTarget "LineformShareiOS" */;
+			buildPhases = (
+				1F00F2000000000000000032 /* Sources */,
+				1F00F2000000000000000033 /* Frameworks */,
+				1F00F2000000000000000034 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LineformShareiOS;
+			packageProductDependencies = (
+				1F00F2000000000000000045 /* LineformCore */,
+			);
+			productName = LineformShareiOS;
+			productReference = 1F00F2000000000000000005 /* LineformShareiOS.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		1F00F3000000000000000031 /* LineformShareMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1F00F3000000000000000043 /* Build configuration list for PBXNativeTarget "LineformShareMac" */;
+			buildPhases = (
+				1F00F3000000000000000032 /* Sources */,
+				1F00F3000000000000000033 /* Frameworks */,
+				1F00F3000000000000000034 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LineformShareMac;
+			packageProductDependencies = (
+				1F00F3000000000000000045 /* LineformCore */,
+			);
+			productName = LineformShareMac;
+			productReference = 1F00F3000000000000000005 /* LineformShareMac.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		1F00F1000000000000000031 /* LineformWidgets */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 1F00F1000000000000000043 /* Build configuration list for PBXNativeTarget "LineformWidgets" */;
@@ -1408,6 +1540,7 @@
  			);
  			dependencies = (
  				1F0000110000000000000002 /* PBXTargetDependency */,
+				1F00F3000000000000000037 /* PBXTargetDependency */,
  			);
 			name = Lineform;
 			packageProductDependencies = (
@@ -1465,6 +1598,7 @@
 			);
 			dependencies = (
 				1F00F1000000000000000037 /* PBXTargetDependency */,
+				1F00F2000000000000000037 /* PBXTargetDependency */,
 			);
 			name = LineformiOS;
 			packageProductDependencies = (
@@ -1521,6 +1655,12 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					1F00F1000000000000000031 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					1F00F2000000000000000031 = {
+						CreatedOnToolsVersion = 26.5;
+					};
+					1F00F3000000000000000031 = {
 						CreatedOnToolsVersion = 26.5;
 					};
 					1F0000050000000000000001 = {
@@ -1581,11 +1721,29 @@
 				1F0000430000000000000002 /* LineformiOSTests */,
 				1F0000E20000000000000008 /* LineformiOSUITests */,
 				1F00F1000000000000000031 /* LineformWidgets */,
+				1F00F2000000000000000031 /* LineformShareiOS */,
+				1F00F3000000000000000031 /* LineformShareMac */,
  			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		1F00F2000000000000000034 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F2000000000000000014 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1F00F3000000000000000034 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F3000000000000000014 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1F00F1000000000000000034 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1668,6 +1826,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				1F00F1000000000000000014 /* LineformWidgets.appex in Embed Foundation Extensions */,
+				1F00F2000000000000000013 /* LineformShareiOS.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1679,6 +1838,7 @@
  			dstSubfolderSpec = 13;
  			files = (
  				1F00000100000000000004A3 /* LineformQuickLook.appex in Embed Extensions */,
+				1F00F3000000000000000013 /* LineformShareMac.appex in Embed Extensions */,
  			);
  			name = "Embed Extensions";
  			runOnlyForDeploymentPostprocessing = 0;
@@ -1686,6 +1846,24 @@
  /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1F00F2000000000000000032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F2000000000000000011 /* ShareViewController.swift in Sources */,
+				1F00F2000000000000000012 /* ShareNoteSaving.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1F00F3000000000000000032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1F00F3000000000000000011 /* ShareViewController.swift in Sources */,
+				1F00F3000000000000000012 /* ShareNoteSaving.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1F00F1000000000000000032 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -1701,6 +1879,7 @@
 			files = (
 				1F0000010000000000000011 /* LineformApp.swift in Sources */,
 				1F00000100000000000004AF /* LineformAppIntents.swift in Sources */,
+				1F00F4000000000000000011 /* MacSharedNotePickup.swift in Sources */,
 				B7B706000000000000000002 /* MacSpotlightIndex.swift in Sources */,
 				B7B705000000000000000002 /* MacNoteLibrary.swift in Sources */,
 				B7B704000000000000000002 /* LineformNoteIntents.swift in Sources */,
@@ -1963,6 +2142,7 @@
 				1F0001C10000000000000003 /* PhoneAnnouncementCard.swift in Sources */,
 				1F0001C10000000000000004 /* PhoneReviewPrompt.swift in Sources */,
 				1F0001C10000000000000005 /* PhoneAppIntents.swift in Sources */,
+				1F00F4000000000000000012 /* PhoneSharedNotePickup.swift in Sources */,
 				1F00F1000000000000000013 /* WidgetRecents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2046,6 +2226,16 @@
  /* End PBXSourcesBuildPhase section */
 
  /* Begin PBXTargetDependency section */
+		1F00F2000000000000000037 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1F00F2000000000000000031 /* LineformShareiOS */;
+			targetProxy = 1F00F2000000000000000036 /* PBXContainerItemProxy */;
+		};
+		1F00F3000000000000000037 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1F00F3000000000000000031 /* LineformShareMac */;
+			targetProxy = 1F00F3000000000000000036 /* PBXContainerItemProxy */;
+		};
 		1F00F1000000000000000037 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 1F00F1000000000000000031 /* LineformWidgets */;
@@ -2074,12 +2264,114 @@
  /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		1F00F2000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LineformShareiOS/LineformShareiOSDebug.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 57;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LineformShareiOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		1F00F2000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LineformShareiOS/LineformShareiOS.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 57;
+				DEVELOPMENT_TEAM = TV4QZT7A7X;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LineformShareiOS/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		1F00F3000000000000000041 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LineformShareMac/LineformShareMacDebug.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 57;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LineformShareMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		1F00F3000000000000000042 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = LineformShareMac/LineformShareMac.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 57;
+				DEVELOPMENT_TEAM = TV4QZT7A7X;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = LineformShareMac/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 2.0;
+				PROVISIONING_PROFILE_SPECIFIER = "Lineform Share Mac App Store";
+				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
 		1F00F1000000000000000041 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformWidgets/LineformWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformWidgets/Info.plist;
@@ -2089,7 +2381,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2107,7 +2399,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformWidgets/LineformWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformWidgets/Info.plist;
@@ -2117,7 +2409,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2254,7 +2546,7 @@
 				CODE_SIGN_ENTITLEMENTS = Lineform/LineformDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Lineform/Info.plist;
@@ -2262,7 +2554,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
@@ -2277,7 +2569,7 @@
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Lineform/Info.plist;
@@ -2285,7 +2577,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PROVISIONING_PROFILE_SPECIFIER = "Lineform Mac App Store";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2326,7 +2618,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformQuickLook/LineformQuickLook.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = LineformQuickLook/Info.plist;
@@ -2338,7 +2630,7 @@
  					"@executable_path/../../../../Frameworks",
  				);
  				MACOSX_DEPLOYMENT_TARGET = "$(MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
  				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug.quicklook;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
@@ -2352,7 +2644,7 @@
 				CODE_SIGN_ENTITLEMENTS = LineformQuickLook/LineformQuickLook.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = LineformQuickLook/Info.plist;
@@ -2364,7 +2656,7 @@
  					"@executable_path/../../../../Frameworks",
  				);
  				MACOSX_DEPLOYMENT_TARGET = "$(MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PROVISIONING_PROFILE_SPECIFIER = "Lineform Quick Look Mac App Store";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.quicklook;
  				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2380,7 +2672,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LineformiOS/LineformiOSDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformiOS/Info.plist;
@@ -2389,7 +2681,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2409,7 +2701,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LineformiOS/LineformiOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 57;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformiOS/Info.plist;
@@ -2418,7 +2710,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2518,6 +2810,24 @@
  /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1F00F2000000000000000043 /* Build configuration list for PBXNativeTarget "LineformShareiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F00F2000000000000000041 /* Debug */,
+				1F00F2000000000000000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1F00F3000000000000000043 /* Build configuration list for PBXNativeTarget "LineformShareMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1F00F3000000000000000041 /* Debug */,
+				1F00F3000000000000000042 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		1F00F1000000000000000043 /* Build configuration list for PBXNativeTarget "LineformWidgets" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -2600,6 +2910,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		1F00F2000000000000000045 /* LineformCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LineformCore;
+		};
+		1F00F3000000000000000045 /* LineformCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LineformCore;
+		};
 		1F00001300000000000005C2 /* LineformCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LineformCore;

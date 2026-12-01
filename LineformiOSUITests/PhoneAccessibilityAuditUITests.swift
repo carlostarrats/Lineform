@@ -16,6 +16,9 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
     override func setUp() async throws {
         // Every issue on every screen is reported, not only the first.
         continueAfterFailure = true
+        // Every menu page is opened, audited and left at two text sizes: well over the plan's
+        // 60 s default (the release plan allows up to 600).
+        executionTimeAllowance = 300
     }
 
     func testScreensAtDefaultTextSize() throws {
@@ -46,7 +49,9 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         // own, then closed, so the page underneath can take the keyboard.
         let notNow = app.buttons[labels.notNow]
         if notNow.waitForExistence(timeout: 3) {
-            try audit(app, screen: "Welcome card", sheetIsUp: true)
+            // The sheet springs in: audit it once it has stopped moving, not mid-scale.
+            waitUntilStill(notNow)
+            try audit(app, screen: "Welcome card", sheetIsUp: true, sheetIsScaled: true)
             notNow.tap()
             Thread.sleep(forTimeInterval: 1)
         }
@@ -73,14 +78,25 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
             tap(app.buttons[section].firstMatch, "Word \(section)")
             XCTAssertTrue(app.buttons[labels.back].waitForExistence(timeout: 5), "\(section) never opened")
             try audit(app, screen: "Menu ▸ \(section)", sheetIsUp: true)
-            tap(app.buttons[labels.back].firstMatch, "Back")
+            // The ← fades once the page settles (owner, 2026-11-29), and an audit outlasts it; the
+            // page button is then ⋯, which brings the words back with this page in the card.
+            let corner = app.buttons["wordMenu.corner"]
+            let more = app.buttons["wordMenu.more"]
+            if corner.exists, corner.isHittable {
+                corner.tap()
+            } else {
+                tap(more, "\(section) ⋯")
+            }
+            // The words are out with the section parked in the card: the strip reads "Back to <section>".
+            let parkedStrip = app.buttons.matching(NSPredicate(format: "label != %@ AND label ENDSWITH %@", section, section)).firstMatch
+            XCTAssertTrue(parkedStrip.waitForExistence(timeout: 5), "\(section) never went back to the words")
         }
 
         // Themes leaves the menu for the Styling sheet.
         reveal(app.buttons[labels.themes].firstMatch, in: app)
         tap(app.buttons[labels.themes].firstMatch, "Word Themes")
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout: 5), "The Styling sheet never appeared")
-        try audit(app, screen: "Styling", sheetIsUp: true)
+        try audit(app, screen: "Styling", sheetIsUp: true, sheetIsScaled: true)
     }
 
     private func auditFirstRun(contentSize: String?) throws {
@@ -115,6 +131,9 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         // make the audited screens depend on what the feed says that day. The card has its own
         // hosted tests.
         app.launchArguments += ["-Lineform.settings.checksForAnnouncements", "NO"]
+        // `WhatsNewGate.seenReleaseIDsKey`: the What's New card is already seen, so it never covers
+        // a screen mid-audit (it shows to an existing user once the page is idle). It has its own tests. Keep the id in step with `WhatsNewRelease.current`.
+        app.launchArguments += ["-Lineform.whatsNew.seenReleaseIDs", "(\"2.0\")"]
         if forceFirstRun {
             // `FirstRunGate.forceEnvironmentKey`.
             app.launchEnvironment["LINEFORM_SHOW_FIRST_RUN"] = "1"
@@ -124,6 +143,17 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         }
         app.launch()
         return app
+    }
+
+    /// Waits (up to 5 s) until the element's frame is the same twice 0.3 s apart.
+    private func waitUntilStill(_ element: XCUIElement) {
+        var last = element.frame
+        for _ in 0..<16 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = element.frame
+            if now == last { return }
+            last = now
+        }
     }
 
     /// Taps the element's centre: a section button half off screen has no hit point of its own.
@@ -172,11 +202,14 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
     /// - Parameter textGrowsInScrollView: every text on the screen is `.fixedSize(horizontal: false,
     ///   vertical: true)` inside a ScrollView, so it can grow but never clip.
     private func audit(
-        _ app: XCUIApplication, screen: String, sheetIsUp: Bool = false, textGrowsInScrollView: Bool = false
+        _ app: XCUIApplication, screen: String, sheetIsUp: Bool = false, textGrowsInScrollView: Bool = false,
+        sheetIsScaled: Bool = false
     ) throws {
         // Let a sheet or a section switch finish drawing before the audit samples it.
         Thread.sleep(forTimeInterval: 1)
-        let exceptions = AuditExceptions(app: app, sheetIsUp: sheetIsUp, textGrowsInScrollView: textGrowsInScrollView)
+        let exceptions = AuditExceptions(
+            app: app, sheetIsUp: sheetIsUp, textGrowsInScrollView: textGrowsInScrollView, sheetIsScaled: sheetIsScaled
+        )
         try XCTContext.runActivity(named: "Audit \(screen)") { activity in
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = screen
@@ -199,6 +232,7 @@ private struct AuditExceptions {
     var app: XCUIApplication
     var sheetIsUp: Bool
     var textGrowsInScrollView = false
+    var sheetIsScaled = false
 
     /// AA for text. The audit's contrast check is re-measured on the screen's own pixels.
     static let minimumContrast = 4.5
@@ -231,6 +265,16 @@ private struct AuditExceptions {
             // in German and, from run to run, in English. The AX5 runs show all three scaled
             // and wrapping.
             return "plain List row flagged by position"
+        case .textClipped where element.elementType == .staticText && Self.isLiveRelativeDate(element.label):
+            // A card's "On My iPhone · 21 sec. ago" ticks while the audit measures it (the screenshot
+            // shows "vor 17 Sek.", the issue "vor 22 Sek."), so its width moves under the audit. The
+            // German screenshot shows the line in full on the card.
+            return "live relative date"
+        case .textClipped where sheetIsScaled:
+            // The guide card and the Styling sheet are drawn scaled while up (every frame on them
+            // is fractional, still after they settle), and the audit reads that scale as
+            // clipping, even for a 340 pt button labelled "Jetzt nicht".
+            return "scaled sheet"
         case .textClipped where textGrowsInScrollView:
             // First run's points: each is `.fixedSize(horizontal: false, vertical: true)` in a
             // ScrollView (`FirstRunOverlay.points`), so it grows and scrolls; it cannot clip. The
@@ -295,6 +339,11 @@ private struct AuditExceptions {
     ]
 
     /// List rows that the AX5 screenshots show wrapping in full, in English and German.
+    /// "folder · 21 sec. ago" / "Ordner · vor 21 Sek.": a document card's meta line.
+    static func isLiveRelativeDate(_ label: String) -> Bool {
+        label.contains(" · ") && (label.hasSuffix(" ago") || label.contains(" · vor "))
+    }
+
     static let wrapsAtLargestSize: Set<String> = [
         "New Document", "Neues Dokument",
         "Open from Files…", "Aus „Dateien“ öffnen…",
@@ -306,6 +355,10 @@ private struct AuditExceptions {
         "Markdown Basics", "Markdown-Grundlagen",
         // Search's empty state.
         "Search this document and your files.", "Durchsuche dieses Dokument und deine Dateien.",
+        // Settings' Workspace caption: `.fixedSize(horizontal: false, vertical: true)`, so it
+        // wraps to as many lines as it needs.
+        "Add Dropbox or any other folder, on this iPhone or shared with others. Its notes show in Files beside your own.",
+        "Füge Dropbox oder einen anderen Ordner hinzu, auf diesem iPhone oder mit anderen geteilt. Seine Notizen erscheinen in „Dateien“ neben deinen eigenen.",
     ]
 
     private func isOutlineRow(_ element: XCUIElement) -> Bool {

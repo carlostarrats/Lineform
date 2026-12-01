@@ -538,8 +538,10 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         reader.layoutIfNeeded()
         try assertMatchesWholeSet("end")
         let gridAtEnd = try XCTUnwrap(reader.subviews.compactMap { $0 as? ReadTableGridView }.first)
-        XCTAssertEqual(gridAtEnd.shapeLayer.path.map { UIBezierPath(cgPath: $0).bounds },
-                       reader.tableGridPath().bounds, "the grid at the end is the whole document's grid")
+        // The header rule is its own layer (`headerLayer`); the whole grid is both layers.
+        let drawn = [gridAtEnd.shapeLayer.path, gridAtEnd.headerLayer.path].compactMap { $0 }
+            .map { UIBezierPath(cgPath: $0).bounds }.reduce(CGRect.null) { $0.union($1) }
+        XCTAssertEqual(drawn, reader.tableGridPath().bounds, "the grid at the end is the whole document's grid")
     }
 
     /// Pills and the grid follow a height-only change (SwiftUI's first short pass, Preview's pane
@@ -558,7 +560,7 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         reader.apply(text: text, profile: .original, documentDirectory: nil)
         reader.layoutIfNeeded()
         let grid = try XCTUnwrap(reader.subviews.compactMap { $0 as? ReadTableGridView }.first)
-        XCTAssertNil(grid.shapeLayer.path, "the table is far below a 160 pt page")
+        XCTAssertNil(grid.shapeLayer.path ?? grid.headerLayer.path, "the table is far below a 160 pt page")
         let shortCount = reader.overlayButtons.count
 
         reader.frame.size.height = 852
@@ -566,7 +568,7 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         let all = reader.overlayPills()
         try Self.assertPlacedPillsCoverThePage(reader, all: all, "after growing")
         XCTAssertGreaterThan(reader.overlayButtons.count, shortCount, "the taller page shows pills placed for it")
-        XCTAssertNotNil(grid.shapeLayer.path, "the grid of a table now within a page of the view is drawn")
+        XCTAssertNotNil(grid.shapeLayer.path ?? grid.headerLayer.path, "the grid of a table now within a page of the view is drawn")
     }
 
     /// A re-render of changed text (a Read checkbox, Preview typing) with the page near the end

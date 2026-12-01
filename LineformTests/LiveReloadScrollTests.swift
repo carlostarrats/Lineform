@@ -124,6 +124,12 @@ final class LiveReloadScrollTests: XCTestCase {
 
         editorScrollView.layoutSubtreeIfNeeded()
         previewScrollView.layoutSubtreeIfNeeded()
+        // With no window, macOS 27 grows the text view's frame upward from the clip view's origin
+        // (frame y ≈ -height), so every requested offset fell outside the document and clamped.
+        // In a window the document starts at 0, as here.
+        editor.setFrameOrigin(.zero)
+        editorScrollView.contentView.setBoundsOrigin(.zero)
+        editorScrollView.reflectScrolledClipView(editorScrollView.contentView)
 
         let editorMaximumY = editor.frame.height - editorScrollView.contentView.bounds.height
         XCTAssertGreaterThan(editorMaximumY, 0, "test source must be taller than the viewport")

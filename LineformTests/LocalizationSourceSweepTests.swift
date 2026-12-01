@@ -81,6 +81,8 @@ final class LocalizationSourceSweepTests: XCTestCase {
     /// `File.swift|literal` — individual literals that are not display copy.
     private static let exemptLiterals: [String: String] = [
         // Identifiers and paths.
+        "SharedNoteWriter.swift|Shared Notes": "Folder name inside the app group; never shown to the writer.",
+        "SharedNoteWriter.swift|Documents": "The iCloud container's Documents folder name (a path component).",
         "AnnouncementFetcher.swift|Accept": "HTTP request header field name.",
         "AppUpdateCheck.swift|Accept": "HTTP request header field name.",
         "OutlineSidebarView.swift|Lineform": "The app name — never translated (plan Global Constraints).",

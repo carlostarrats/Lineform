@@ -1,0 +1,464 @@
+#!/bin/sh
+# lineform: send Markdown to Lineform, the Mac Markdown editor (https://lineform.app).
+#
+# A plain shell script you install yourself, OUTSIDE the app (the App Store app ships no
+# command-line helper). It only writes ordinary files and asks macOS to open them with
+# `open -b com.lineform.app`, which gives Lineform the same access a Finder double-click does.
+#
+# Backward compatible forever: commands and options are only ever added, never renamed or
+# removed. Source: skills/lineform in https://github.com/carlostarrats/Lineform.
+# scripts/check-lineform-skill.sh (CI) keeps this file, SKILL.md and the app in agreement.
+
+VERSION="1.2.0"
+BUNDLE_ID="com.lineform.app"
+ICLOUD_FOLDER="$HOME/Library/Mobile Documents/iCloud~com~lineform~app/Documents"
+LOCAL_FOLDER="$HOME/Documents/Lineform"
+
+me="lineform"
+
+die() {
+    printf '%s: %s\n' "$me" "$*" >&2
+    exit 1
+}
+
+usage_error() {
+    printf '%s: %s\n' "$me" "$*" >&2
+    printf "Run '%s help' for the commands.\n" "$me" >&2
+    exit 2
+}
+
+print_help() {
+    cat <<EOF
+lineform $VERSION: send Markdown to Lineform on this Mac.
+
+Commands:
+  lineform FILE...         Open each file in Lineform.
+  lineform new [TEXT]      Save TEXT (or stdin, when no TEXT is given) as a new note in the
+                           notes folder, then open it. Named from its first line the way
+                           Lineform names a new note; never overwrites a file (adds " 2",
+                           " 3"... instead).
+  lineform folder          Print the notes folder new notes go to.
+  lineform watch [DIR]     Until Ctrl-C, open in Lineform every .md, .markdown or .txt file
+                           created or changed under DIR (default: this folder), once per burst
+                           of writes. Works with any AI agent. Skips hidden folders, .git,
+                           node_modules, .build and DerivedData.
+  lineform recent [DIR] [--since-stamp FILE]
+                           Open every .md, .markdown or .txt file under DIR (default: this
+                           folder) changed since the last \`recent\` for DIR (first time: the
+                           last 10 seconds), each once. For agent hooks that don't say which
+                           file changed. Skips the same folders as watch. Prints nothing.
+  lineform help            Print this help.
+  lineform version         Print the command's version.
+
+A file named like a command opens with a path: lineform ./new
+
+Notes folder: \$LINEFORM_FOLDER when set; otherwise Lineform's iCloud folder
+($ICLOUD_FOLDER)
+when it exists; otherwise ~/Documents/Lineform (created when needed).
+
+Editing a note: change its file in place (never delete and re-create it). An open note
+with no unsaved edits reloads by itself, and while it is open the text you changed is
+highlighted in orange until the writer edits it or closes it. A file changed since it
+was last opened gets an amber dot in Lineform's Files sidebar.
+EOF
+    # The list below is checked against the app's Markdown reference (MarkdownReference.swift)
+    # by scripts/check-lineform-skill.sh: the first column of every entry is a row of it.
+    cat <<'EOF'
+
+What Lineform renders (in Read and Preview; Write shows the Markdown source):
+  # Title                headings; ## Section and more #s for smaller ones
+  **bold**               bold; also _italic_, ~~text~~ and `code`
+  - bullet               bulleted list; 1. item for numbered, indent two spaces to nest
+  - [ ] to do            task list; - [x] done is checked
+  > [!NOTE]              callout; also TIP, IMPORTANT, WARNING, CAUTION (title after it)
+  | a | b |              GFM table: header row, then |---|---|, then rows; colons align
+  ```swift               fenced code, highlighted by language, with a copy button
+  ```mermaid             Mermaid diagram: flowchart, sequence, class, ER, state, xy, pie
+  $x^2 + y^2$            inline LaTeX math $...$ (a plain $5 stays text)
+  $$…$$                  LaTeX math block, centered
+  \(x^2\)  \[…\]         the same math in the \(...\) and \[...\] forms AI tools write
+  ![alt](url)            image from a local file; web images are never fetched (placeholder)
+                         embedded pictures work too: ![][image1] then a line
+                         [image1]: data:image/png;base64,...
+  ---                    divider; with two or more sections, Present (View menu on the
+                         Mac, the ⋯ menu on iPhone) shows one --- section per slide
+EOF
+}
+
+# The folder new notes go to (worked out only; the callers create it).
+notes_folder() {
+    if [ -n "${LINEFORM_FOLDER:-}" ]; then
+        printf '%s\n' "$LINEFORM_FOLDER"
+    elif [ -d "$ICLOUD_FOLDER" ]; then
+        printf '%s\n' "$ICLOUD_FOLDER"
+    else
+        printf '%s\n' "$LOCAL_FOLDER"
+    fi
+}
+
+# Succeeds when Lineform is installed: Spotlight first, then the usual app folders.
+lineform_installed() {
+    found=$(mdfind "kMDItemCFBundleIdentifier == '$BUNDLE_ID'" 2>/dev/null | head -n 1)
+    [ -n "$found" ] && return 0
+    for app in "/Applications/Lineform.app" "$HOME/Applications/Lineform.app"; do
+        [ -d "$app" ] && return 0
+    done
+    return 1
+}
+
+require_lineform() {
+    lineform_installed || die "Lineform is not installed (no app with bundle id $BUNDLE_ID). Get it from the Mac App Store: https://lineform.app"
+}
+
+open_in_lineform() {
+    open -b "$BUNDLE_ID" "$@" || die "could not open in Lineform: $*"
+}
+
+# Naming is a faithful port of LineformCore's DocumentNaming (baseName(fromText:) and
+# uniqueFileName), so `lineform new` names a note exactly as Lineform and its Share extensions
+# do. It needs grapheme clusters and Unicode normalisation, which plain sh can't do, so it runs
+# as JavaScript for Automation (osascript ships with every macOS). Keep it in step with
+# DocumentNaming.swift; scripts/check-lineform-skill.sh compares it with the unit tests' names.
+#   naming name FILE                -> base name for FILE's text ("" when it has no words)
+#   naming unique BASE FOLDER [TAKEN...] -> "BASE.md" or "BASE N.md", free in FOLDER
+NAMING_JS='
+ObjC.import("Foundation");
+var MAX_CHARS = 32, WORD_WINDOW = 12, MAX_BYTES = 200;
+var WS = /^[\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]$/;
+var NL = /^[\n\v\f\r\u0085\u2028\u2029]$/;
+var TRIM = /^[\t\p{Zs}]$/u;
+var CC = /\p{Cc}/u;
+var IMG = /!\[[^\]]*\]\([^)\n]*\)/g;
+var LINK = /\[([^\]]*)\]\([^)\n]*\)/g;
+var EMPHASIS = "*_`~", UNSAFE = "/:\\?%*|\"<>", TRAILING = ".,;-\u2013\u2014\u2026";
+var segmenter = new Intl.Segmenter();
+function chars(s) { return Array.from(segmenter.segment(s), function (x) { return x.segment; }); }
+function firstScalar(c) { return String.fromCodePoint(c.codePointAt(0)); }
+function isWS(c) { return WS.test(firstScalar(c)); }
+function isNL(c) { return NL.test(firstScalar(c)); }
+function inSet(set, c) { return c.length === 1 && set.indexOf(c) >= 0; }
+function isDigit(c) { return c.length === 1 && c >= "0" && c <= "9"; }
+function hasWords(s) { return chars(s).some(function (c) { return !isWS(c); }); }
+function dropWhile(a, f) { var i = 0; while (i < a.length && f(a[i])) i++; return a.slice(i); }
+function markerEnd(a) { return (a.length === 0 || isWS(a[0])) ? a : null; }
+function trim(s) {
+  var a = Array.from(s);
+  while (a.length && TRIM.test(a[0])) a.shift();
+  while (a.length && TRIM.test(a[a.length - 1])) a.pop();
+  return a.join("");
+}
+function utf8Length(s) {
+  var n = 0;
+  for (var ch of s) { var cp = ch.codePointAt(0); n += cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4; }
+  return n;
+}
+function stripLeadingMarkers(line) {
+  var rest = dropWhile(chars(line), isWS);
+  for (;;) {
+    var before = rest.length, f = rest[0], m;
+    if (f === "#") {
+      m = markerEnd(dropWhile(rest, function (c) { return c === "#"; })); if (m) rest = m;
+    } else if (f === "-" || f === "*" || f === "+") {
+      m = markerEnd(rest.slice(1)); if (m) rest = m;
+    } else if (f === ">") {
+      rest = rest.slice(1);
+    } else if (f !== undefined && isDigit(f)) {
+      var d = dropWhile(rest, isDigit);
+      if (d[0] === ".") { m = markerEnd(d.slice(1)); if (m) rest = m; }
+    } else {
+      var p = rest.slice(0, 3).join("");
+      if (p === "[ ]" || p === "[x]" || p === "[X]") { m = markerEnd(rest.slice(3)); if (m) rest = m; }
+    }
+    rest = dropWhile(rest, isWS);
+    if (rest.length === before) return rest.join("");
+  }
+}
+function truncated(name) {
+  var c = chars(name), r = c;
+  if (c.length > MAX_CHARS) {
+    var head = c.slice(0, MAX_CHARS);
+    if (isWS(c[MAX_CHARS])) { r = head; }
+    else {
+      var space = -1;
+      for (var i = head.length - 1; i >= 0; i--) { if (isWS(head[i])) { space = i; break; } }
+      r = (space >= 0 && MAX_CHARS - space <= WORD_WINDOW) ? head.slice(0, space) : head;
+    }
+  }
+  while (utf8Length(r.join("")) > MAX_BYTES) r = r.slice(0, -1);
+  return trim(r.join(""));
+}
+function untitled() {
+  var t = { en: "Untitled", es: "Sin t\u00edtulo", fr: "Sans titre", de: "Ohne Titel",
+            ja: "\u540d\u79f0\u672a\u8a2d\u5b9a", zh: "\u672a\u547d\u540d" };
+  var langs = ObjC.deepUnwrap($.NSLocale.preferredLanguages) || [];
+  for (var i = 0; i < langs.length; i++) {
+    var l = langs[i], p = l.split("-")[0];
+    if (p === "zh") { if (/^zh-(Hans|CN|SG)/.test(l)) return t.zh; continue; }
+    if (t[p]) return t[p];
+  }
+  return t.en;
+}
+function baseName(text) {
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  var lines = [], cur = [];
+  chars(text).forEach(function (c) {
+    if (isNL(c)) { if (cur.length) lines.push(cur.join("")); cur = []; } else cur.push(c);
+  });
+  if (cur.length) lines.push(cur.join(""));
+  if (!lines.some(hasWords)) return "";
+  var line = null;
+  for (var i = 0; i < lines.length; i++) {
+    var r = lines[i].replace(IMG, " ");
+    if (hasWords(r)) { line = r; break; }
+  }
+  if (line === null) return untitled();
+  var name = chars(stripLeadingMarkers(line.replace(LINK, "$1")))
+    .filter(function (c) { return !inSet(EMPHASIS, c); })
+    .map(function (c) { return (inSet(UNSAFE, c) || CC.test(c)) ? " " : c; });
+  var words = [], word = [];
+  name.forEach(function (c) {
+    if (isWS(c)) { if (word.length) words.push(word.join("")); word = []; } else word.push(c);
+  });
+  if (word.length) words.push(word.join(""));
+  var s = trim(dropWhile(chars(words.join(" ")), function (c) { return c === "."; }).join(""));
+  var t = chars(truncated(s));
+  while (t.length && (inSet(TRAILING, t[t.length - 1]) || isWS(t[t.length - 1]))) t.pop();
+  s = t.join("");
+  return s === "" ? untitled() : s;
+}
+function key(s) { return s.normalize("NFC").toLowerCase(); }
+function uniqueFileName(base, folder, taken) {
+  var listed = $.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(folder, null);
+  var names = (listed && !listed.isNil()) ? (ObjC.deepUnwrap(listed) || []) : [];
+  var seen = {};
+  names.concat(taken).forEach(function (n) { seen[key(n)] = true; });
+  var candidate = base + ".md", n = 2;
+  while (seen[key(candidate)]) { candidate = base + " " + n + ".md"; n++; }
+  return candidate;
+}
+function run(argv) {
+  if (argv[0] === "unique") return uniqueFileName(argv[1], argv[2], argv.slice(3));
+  var data = $.NSData.dataWithContentsOfFile(argv[1]);
+  if (!data || data.isNil()) throw new Error("cannot read " + argv[1]);
+  var text = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding);
+  if (!text || text.isNil()) return untitled();
+  return baseName(text.js);
+}
+'
+
+naming() {
+    osascript -l JavaScript -e "$NAMING_JS" "$@"
+}
+
+cmd_new() {
+    require_lineform
+    folder=$(notes_folder)
+    mkdir -p "$folder" 2>/dev/null || die "could not create the notes folder: $folder"
+    if [ ! -d "$folder" ] || [ ! -w "$folder" ]; then
+        die "the notes folder is not writable: $folder"
+    fi
+
+    tmp=$(mktemp "${TMPDIR:-/tmp}/lineform.XXXXXX") || die "could not create a temporary file"
+    trap 'rm -f "$tmp"' EXIT HUP INT TERM
+    if [ "$#" -gt 0 ]; then
+        printf '%s' "$*" > "$tmp" || die "could not stage the text"
+    elif [ -t 0 ]; then
+        usage_error "nothing to save: give TEXT or pipe it in (echo '# Hi' | lineform new)"
+    else
+        cat > "$tmp" || die "could not read stdin"
+    fi
+    [ -s "$tmp" ] || usage_error "nothing to save: the text is empty"
+
+    base=$(naming name "$tmp") || die "could not work out the note's name"
+    [ -n "$base" ] || usage_error "nothing to save: the text has no words"
+    # Atomic create: with noclobber, `>` fails if the file exists (O_EXCL), so two writers can
+    # never claim the same name and nothing is ever overwritten. A name lost to a race is
+    # passed back as taken, and the next free one is tried.
+    set --
+    while :; do
+        file=$(naming unique "$base" "$folder" "$@") || die "could not pick a free name in $folder"
+        dest="$folder/$file"
+        if (set -C; : > "$dest") 2>/dev/null; then
+            break
+        fi
+        [ -e "$dest" ] || die "could not write a note in $folder"
+        set -- "$@" "$file"
+        [ "$#" -le 100 ] || die "could not find a free name for \"$base\" in $folder"
+    done
+    if ! cat "$tmp" > "$dest"; then
+        rm -f "$dest"
+        die "could not write the note: $dest"
+    fi
+    printf '%s\n' "$dest"
+    open_in_lineform "$dest"
+}
+
+cmd_folder() {
+    folder=$(notes_folder)
+    if [ "$folder" != "$ICLOUD_FOLDER" ]; then
+        mkdir -p "$folder" 2>/dev/null || die "could not create the notes folder: $folder"
+    fi
+    printf '%s\n' "$folder"
+}
+
+# `lineform watch [DIR]`: agent-agnostic "open what the AI writes". Every second it collects
+# the Markdown and text files changed under DIR (from fswatch when installed, otherwise a `find
+# -newer` scan against a stamp file), and opens a file once it has been quiet for one tick, so a
+# burst of writes opens it once. Opening a file Lineform already has open just brings it
+# forward; Lineform live-reloads the text itself.
+watch_is_candidate() { # relative path
+    case "/$1" in
+        */.*|*/node_modules/*|*/DerivedData/*) return 1 ;;
+    esac
+    case "$1" in
+        *.[mM][dD]|*.[mM][aA][rR][kK][dD][oO][wW][nN]|*.[tT][xX][tT]) return 0 ;;
+    esac
+    return 1
+}
+
+# Relative paths of the Markdown and text files under $1 changed after file $2.
+scan_changed() {
+    (cd "$1" && find . \( -name .git -o -name node_modules -o -name .build \
+        -o -name DerivedData -o \( -name '.*' ! -name . \) \) -prune \
+        -o -type f \( -iname '*.md' -o -iname '*.markdown' -o -iname '*.txt' \) \
+        -newer "$2" -print 2>/dev/null) | sed 's#^\./##'
+}
+
+watch_cleanup() {
+    [ -n "${fswatch_pid:-}" ] && kill "$fswatch_pid" 2>/dev/null
+    [ -n "${work:-}" ] && rm -rf "$work"
+}
+
+cmd_watch() {
+    [ "$#" -le 1 ] || usage_error "watch takes one folder"
+    dir=${1:-.}
+    [ -d "$dir" ] || die "no such folder: $dir"
+    dir=$(cd "$dir" 2>/dev/null && pwd -P) || die "cannot read the folder: ${1:-.}"
+    require_lineform
+    work=$(mktemp -d "${TMPDIR:-/tmp}/lineform-watch.XXXXXX") || die "could not create a temporary folder"
+    fswatch_pid=""
+    trap watch_cleanup EXIT
+    trap 'exit 0' INT TERM HUP
+    : > "$work/pending"
+    : > "$work/stamp"
+    if command -v fswatch >/dev/null 2>&1; then
+        : > "$work/events"
+        fswatch -r "$dir" >> "$work/events" 2>/dev/null &
+        fswatch_pid=$!
+        seen=0
+        how="fswatch"
+    else
+        how="checking every second"
+    fi
+    printf '%s: watching %s (%s). Ctrl-C stops.\n' "$me" "$dir" "$how" >&2
+    while :; do
+        sleep 1
+        if [ -n "$fswatch_pid" ]; then
+            total=$(wc -l < "$work/events" | tr -d ' ')
+            if [ "$total" -gt "$seen" ]; then
+                sed -n "$((seen + 1)),${total}p" "$work/events"
+            fi | while IFS= read -r path; do
+                case "$path" in "$dir"/*) printf '%s\n' "${path#"$dir"/}" ;; esac
+            done > "$work/raw"
+            seen=$total
+        else
+            : > "$work/next"
+            scan_changed "$dir" "$work/stamp" > "$work/raw"
+            mv "$work/next" "$work/stamp"
+        fi
+        while IFS= read -r rel; do
+            watch_is_candidate "$rel" && printf '%s\n' "$rel"
+        done < "$work/raw" | sort -u > "$work/changed"
+        # Changed last tick and quiet this tick: the burst is over, open it once.
+        comm -23 "$work/pending" "$work/changed" | while IFS= read -r rel; do
+            f="$dir/$rel"
+            if [ -f "$f" ] && [ -r "$f" ]; then
+                open -b "$BUNDLE_ID" "$f" || printf '%s: could not open %s\n' "$me" "$f" >&2
+            fi
+        done
+        mv "$work/changed" "$work/pending"
+    done
+}
+
+# `lineform recent`: for agent hooks that fire after a tool runs but don't name the file
+# (Codex, GitHub Copilot, Devin). It opens what changed since its last run for DIR. The stamp
+# lives in DIR/.git when DIR is a repository's root, otherwise in $TMPDIR, keyed by DIR.
+cmd_recent() {
+    dir="" stamp=""
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --since-stamp)
+                [ "$#" -ge 2 ] || usage_error "--since-stamp needs a file"
+                stamp=$2; shift 2 ;;
+            --since-stamp=*) stamp=${1#--since-stamp=}; shift ;;
+            -*) usage_error "unknown option for recent: $1" ;;
+            *)
+                [ -z "$dir" ] || usage_error "recent takes one folder"
+                dir=$1; shift ;;
+        esac
+    done
+    dir=${dir:-.}
+    [ -d "$dir" ] || die "no such folder: $dir"
+    dir=$(cd "$dir" 2>/dev/null && pwd -P) || die "cannot read the folder: $dir"
+    if [ -z "$stamp" ]; then
+        if [ -d "$dir/.git" ] && [ -w "$dir/.git" ]; then
+            stamp="$dir/.git/lineform-recent.stamp"
+        else
+            key=$(printf '%s' "$dir" | cksum | cut -d ' ' -f 1)
+            stamp="${TMPDIR:-/tmp}/lineform-recent-$key.stamp"
+        fi
+    fi
+    require_lineform
+    # The next stamp is taken BEFORE the scan, so a write during the scan is seen next time.
+    next="$stamp.next.$$"
+    : > "$next" 2>/dev/null || die "could not write the stamp file: $stamp"
+    if [ ! -e "$stamp" ]; then
+        touch -t "$(date -v-10S +%Y%m%d%H%M.%S)" "$stamp" 2>/dev/null \
+            || { rm -f "$next"; die "could not write the stamp file: $stamp"; }
+    fi
+    scan_changed "$dir" "$stamp" | while IFS= read -r rel; do
+        f="$dir/$rel"
+        if [ -f "$f" ] && [ -r "$f" ]; then
+            open -b "$BUNDLE_ID" "$f" >/dev/null 2>&1 || printf '%s: could not open %s\n' "$me" "$f" >&2
+        fi
+    done
+    mv -f "$next" "$stamp" || die "could not update the stamp file: $stamp"
+}
+
+cmd_open() {
+    require_lineform
+    for f in "$@"; do
+        [ -e "$f" ] || die "no such file: $f"
+    done
+    # `open` reads a leading - as an option; ./ keeps such names paths.
+    for f in "$@"; do
+        case "$f" in
+            -*) set -- "$@" "./$f" ;;
+            *) set -- "$@" "$f" ;;
+        esac
+        shift
+    done
+    open_in_lineform "$@"
+}
+
+case "${1:-}" in
+    "") print_help; exit 0 ;;
+    help|-h|--help) print_help ;;
+    version|--version) printf 'lineform %s\n' "$VERSION" ;;
+    folder) cmd_folder ;;
+    watch) shift; cmd_watch "$@" ;;
+    recent) shift; cmd_recent "$@" ;;
+    new) shift; cmd_new "$@" ;;
+    --) shift; [ "$#" -gt 0 ] || usage_error "no file given"; cmd_open "$@" ;;
+    -*) usage_error "unknown option: $1" ;;
+    *)
+        if [ -e "$1" ]; then
+            cmd_open "$@"
+        else
+            case "$1" in
+                */*|*.*) die "no such file: $1" ;;
+                *) usage_error "unknown command or missing file: $1" ;;
+            esac
+        fi
+        ;;
+esac

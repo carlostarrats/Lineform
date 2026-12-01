@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+<!-- Debug carries no iCloud entitlement (the apps' rule): Debug builds always save into the
+     app group's Shared Notes/ folder, which the app picks up when it becomes active. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.lineform.app</string>
+	</array>
+</dict>
+</plist>

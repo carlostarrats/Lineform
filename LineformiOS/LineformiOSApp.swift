@@ -89,6 +89,9 @@ struct LineformiOSApp: App {
             // Spotlight's note titles catch up with files changed while the app was away (titles
             // and locations only, on the device). Never in the test host, at this call site.
             if phase == .active, !Self.isRunningUnderTests { PhoneSpotlightIndex.shared.scheduleRefresh() }
+            // Notes the Share extension left in the app group move into On My iPhone (new files
+            // only, off main: the open document is never touched). Never in the test host.
+            if phase == .active, !Self.isRunningUnderTests { PhoneSharedNotePickup.run() }
         }
     }
 }

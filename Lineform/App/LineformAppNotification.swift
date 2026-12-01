@@ -26,6 +26,9 @@ enum LineformAppNotification {
     case selectNextTab
     case selectPreviousTab
     case openDocument
+    /// Object: `OpenFilesPayload`. Opens files as tabs in one window, the way File ▸ Open places
+    /// them (notes the Share extension left for the app: `MacSharedNotePickup`).
+    case openFiles
     case startSpeaking
     case pauseResumeSpeech
     case stopSpeech
@@ -84,6 +87,8 @@ enum LineformAppNotification {
             return Notification.Name("Lineform.selectPreviousTab")
         case .openDocument:
             return Notification.Name("Lineform.openDocument")
+        case .openFiles:
+            return Notification.Name("Lineform.openFiles")
         case .startSpeaking:
             return Notification.Name("Lineform.startSpeaking")
         case .pauseResumeSpeech:
@@ -122,6 +127,20 @@ enum LineformAppNotification {
                 return false
             }
             return mine == candidate
+        }
+    }
+
+    /// Object of `openFiles`: the window that takes the files, and the files. The window that
+    /// opens them sets `isHandled`, so the sender can tell a window that was not listening yet
+    /// (its number is published a runloop after it appears) from one that took them.
+    final class OpenFilesPayload {
+        let windowNumber: Int
+        let urls: [URL]
+        var isHandled = false
+
+        init(windowNumber: Int, urls: [URL]) {
+            self.windowNumber = windowNumber
+            self.urls = urls
         }
     }
 

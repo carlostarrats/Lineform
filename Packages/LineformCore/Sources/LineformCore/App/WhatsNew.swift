@@ -15,7 +15,7 @@ public struct WhatsNewRelease: Equatable, Sendable {
     }
 
     /// The release the apps ship with. Flip `isEnabled` to show it.
-    public static let current = WhatsNewRelease(id: "2.0", isEnabled: false)
+    public static let current = WhatsNewRelease(id: "2.0", isEnabled: true)
 }
 
 /// When the What's New card shows. Pure: defaults, version and environment are injected.

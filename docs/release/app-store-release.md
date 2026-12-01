@@ -45,7 +45,9 @@ upload it to the same app record. The iOS Release target uses Automatic signing 
 - [ ] Localization catalogs parse and all six `.lproj` folders (`en`, `es`, `fr`, `de`, `ja`,
       `zh-Hans`) exist in the built app.
 - [ ] The app contains no Mach-O executable other than the main app and its sandboxed Quick Look
-      extension.
+      and Share extensions.
+- [ ] Is the Lineform skill still accurate? (run `sh scripts/check-lineform-skill.sh`; bump its
+      version, in `skills/lineform/bin/lineform` and `SKILL.md`, on any change)
 
 ## 1. App Store metadata
 
@@ -100,6 +102,8 @@ Production submission uses Xcode Archive and Organizer. There is no custom packa
       the app target or Shortcuts, Spotlight, and Siri registration silently disappears.
 - [ ] Confirm the Quick Look extension is embedded, version-matched, and signed with its own
       sandbox entitlements.
+- [ ] Re-validate in Organizer after adding the Share extensions (new nested bundles), for the Mac
+      and the iPhone archive.
 - [ ] Upload the validated archive to App Store Connect.
 
 Do not call an upload complete merely because processing started. Wait for App Store Connect to
@@ -226,7 +230,8 @@ service changes.
       current.
 - [ ] Claims match `README.md`, `POSITIONING_AND_MARKETING.md`, bundled Help, and the actual build.
 - [ ] Use **free** and **source-available**, never “open source” (PolyForm Shield 1.0.0).
-- [ ] Do not describe a CLI or app-managed updates; neither exists.
+- [ ] Do not describe a CLI in the app or app-managed updates; neither exists. (The optional
+      `lineform` script in `skills/lineform` is installed separately, never by the app.)
 - [ ] Explain the announcements request and the user-initiated Check for Updates lookup if App
       Review asks why `network.client` is present.
 - [ ] Claims say "No AI built in. Connect your own if you want it." — never "no AI" or "No AI
