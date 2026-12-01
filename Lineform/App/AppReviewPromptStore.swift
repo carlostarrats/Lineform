@@ -123,7 +123,7 @@ final class AppReviewPromptStore: ObservableObject {
         ) else { return false }
         if forcePrompt { return true }
         // The What's New review card asked recently, or the writer already tapped Rate on it.
-        guard !ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: appVersion, defaults: defaults, now: now()) else { return false }
+        guard !ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now()) else { return false }
         guard recordedEngagementThisSession else { return false }
         guard defaults.integer(forKey: Self.engagedSessionCountKey) >= Self.requiredEngagedSessions else {
             return false

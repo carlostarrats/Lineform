@@ -58,15 +58,17 @@ Five points, same words on both:
   too." with **Write a review** (App Store write-review page) and **Share Lineform** (share sheet
   with the App Store link).
 - Not now closes.
-- Shown only after What's New. `ReviewAskPolicy` (LineformCore), owner 2026-11-30 ("ask often,
-  it's a free app"; Apple shows its sheet at most three times a year whatever we ask):
-  - not again in an app version where the person tapped Rate (the next version asks again);
-  - no sooner than 60 days after the card last showed;
-  - Apple's automatic prompt waits only 14 days after the card, and skips the rest of a version
-    where Rate was tapped. Nothing is "never again".
-- Apple's automatic prompt (`AutomaticReviewCadence`, both apps): after 3 sessions with a saved
-  write spanning 3 days (was 4 over 7), then once per version OR 90 days after the last ask,
-  whichever comes first (was once per version).
+- Shown only after What's New. Owner, 2026-11-30: ask often (it's free), within Apple's rules,
+  never more than once a week, and never again once someone tapped Rate.
+  - `ReviewAskPolicy`: after Rate (card, About or Help), nothing asks again. The card comes with
+    each What's New, no sooner than 60 days after the last one. Apple's automatic prompt waits 7
+    days after the card.
+  - `AutomaticReviewCadence` (both apps): after 3 sessions with a saved write spanning 3 days, then
+    with each new version or every 30 days, whichever comes first, never within 7 days of the last
+    ask. Apple shows its sheet at most three times a year, so weekly asks would spend all three
+    in the first weeks; 30 days spreads them out.
+- Lineform can't know whether someone actually left a rating (Apple doesn't say); tapping Rate is
+  treated as having rated.
 
 ## 4. Always there
 

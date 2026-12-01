@@ -60,42 +60,43 @@ final class WhatsNewTests: XCTestCase {
         XCTAssertFalse(AppVersionOrder.isAtLeast("abc", "2.0"))
     }
 
-    func testRateQuietsOnlyTheRestOfThatVersion() {
+    func testNothingAsksAgainAfterRate() {
         let now = Date()
-        XCTAssertTrue(ReviewAskPolicy.canShowCard(appVersion: "2.0", defaults: defaults, now: now))
-        ReviewAskPolicy.noteRateTapped(appVersion: "2.0", defaults: defaults)
-        let later = now.addingTimeInterval(400 * 86_400)
-        XCTAssertFalse(ReviewAskPolicy.canShowCard(appVersion: "2.0", defaults: defaults, now: later))
-        XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: "2.0", defaults: defaults, now: later))
-        XCTAssertTrue(ReviewAskPolicy.canShowCard(appVersion: "2.1", defaults: defaults, now: later))
-        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: "2.1", defaults: defaults, now: later))
+        XCTAssertTrue(ReviewAskPolicy.canShowCard(defaults: defaults, now: now))
+        ReviewAskPolicy.noteRateTapped(defaults: defaults)
+        let later = now.addingTimeInterval(1000 * 86_400)
+        XCTAssertFalse(ReviewAskPolicy.canShowCard(defaults: defaults, now: later))
+        XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: later))
     }
 
-    func testCardCooldownAndShortQuietAfterIt() {
+    func testCardCooldownAndAWeekQuietAfterIt() {
         let now = Date()
         ReviewAskPolicy.noteCardShown(defaults: defaults, now: now)
-        let soon = now.addingTimeInterval(7 * 86_400)
-        XCTAssertFalse(ReviewAskPolicy.canShowCard(appVersion: "2.0", defaults: defaults, now: soon))
-        XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: "2.0", defaults: defaults, now: soon))
+        let soon = now.addingTimeInterval(3 * 86_400)
+        XCTAssertFalse(ReviewAskPolicy.canShowCard(defaults: defaults, now: soon))
+        XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: soon))
         let afterQuiet = now.addingTimeInterval(ReviewAskPolicy.quietAfterCard + 1)
-        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: "2.0", defaults: defaults, now: afterQuiet))
-        let afterCooldown = now.addingTimeInterval(ReviewAskPolicy.cardCooldown + 1)
-        XCTAssertTrue(ReviewAskPolicy.canShowCard(appVersion: "2.0", defaults: defaults, now: afterCooldown))
+        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: afterQuiet))
+        XCTAssertTrue(ReviewAskPolicy.canShowCard(defaults: defaults, now: now.addingTimeInterval(ReviewAskPolicy.cardCooldown + 1)))
     }
 
     func testAutomaticPromptUntouchedWhenCardNeverShown() {
-        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(appVersion: "2.0", defaults: defaults))
+        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults))
     }
 
-    func testAutomaticCadenceAsksEachVersionAndAgainAfterTheInterval() {
+    func testAutomaticCadenceNeverMoreThanOnceAWeek() {
         let now = Date()
         XCTAssertTrue(AutomaticReviewCadence.isDue(lastPromptedVersion: nil, lastPromptedDate: nil, appVersion: "2.0", now: now))
-        XCTAssertTrue(AutomaticReviewCadence.isDue(lastPromptedVersion: "1.9", lastPromptedDate: now, appVersion: "2.0", now: now))
+        // A new version asks again, but not within a week of the last ask.
+        XCTAssertFalse(AutomaticReviewCadence.isDue(lastPromptedVersion: "1.9", lastPromptedDate: now, appVersion: "2.0",
+                                                    now: now.addingTimeInterval(2 * 86_400)))
+        XCTAssertTrue(AutomaticReviewCadence.isDue(lastPromptedVersion: "1.9", lastPromptedDate: now, appVersion: "2.0",
+                                                   now: now.addingTimeInterval(AutomaticReviewCadence.minimumGap + 1)))
+        // The same version asks again after the re-ask interval.
         XCTAssertFalse(AutomaticReviewCadence.isDue(lastPromptedVersion: "2.0", lastPromptedDate: now, appVersion: "2.0",
-                                                    now: now.addingTimeInterval(30 * 86_400)))
+                                                    now: now.addingTimeInterval(20 * 86_400)))
         XCTAssertTrue(AutomaticReviewCadence.isDue(lastPromptedVersion: "2.0", lastPromptedDate: now, appVersion: "2.0",
                                                    now: now.addingTimeInterval(AutomaticReviewCadence.reaskInterval + 1)))
-        // Asked in this version before dates were kept: the next version asks.
         XCTAssertFalse(AutomaticReviewCadence.isDue(lastPromptedVersion: "2.0", lastPromptedDate: nil, appVersion: "2.0", now: now))
     }
 

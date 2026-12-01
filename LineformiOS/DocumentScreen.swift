@@ -457,7 +457,7 @@ struct DocumentScreen: View {
             guard can else { return }
             whatsNewPending = false
             WhatsNewGate.markSeen()
-            whatsNewIncludesReview = ReviewAskPolicy.canShowCard(appVersion: PhoneUpdateCommand.bundleShortVersion())
+            whatsNewIncludesReview = ReviewAskPolicy.canShowCard()
                 || WhatsNewGate.isForced(allowsForcing: LineformiOSApp.allowsDebugForcing)
             isShowingWhatsNew = true
         }
