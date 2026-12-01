@@ -30,26 +30,3 @@ public enum LineformLinks {
         return components.url
     }
 }
-
-/// The script that turns the first-launch intro page (`FirstLaunchIntro/index.html`) into artwork
-/// for a card: no tagline, no Start button, no tuning panel, a transparent page, the wordmark at
-/// `wordmarkWidth` of the page's width and the colour field at `colorBoost` (the iPhone welcome's
-/// 1.8). Both apps inject it at document end; the Mac's own intro never gets it.
-public enum IntroArtworkScript {
-    public static func source(wordmarkWidthPercent: Int, colorBoost: Double) -> String {
-        """
-        (function () {
-          var style = document.createElement('style');
-          style.textContent = [
-            'html, body { background: transparent !important; }',
-            '.intro-shell { min-height: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }',
-            '.wordmark-stage { padding: 0 !important; }',
-            '.wordmark-wrap { width: \(wordmarkWidthPercent)vw !important; }',
-            '.intro-tagline, .start-button, .tuning-panel { display: none !important; }'
-          ].join('\\n');
-          document.head.appendChild(style);
-          window.lineformIntroColorBoost = \(colorBoost);
-        })();
-        """
-    }
-}

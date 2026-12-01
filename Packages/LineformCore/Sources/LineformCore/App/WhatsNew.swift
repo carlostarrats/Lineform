@@ -1,7 +1,7 @@
 import Foundation
 
 /// A release that has a What's New card. Shown once to people who already used Lineform, never to
-/// new users (onboarding covers the same ground). Spec:
+/// new users (onboarding covers the same ground). It says what is new and nothing else. Spec:
 /// `docs/superpowers/specs/2026-11-30-whats-new-and-reviews-design.md`.
 public struct WhatsNewRelease: Equatable, Sendable {
     /// The release's id, also the lowest app version that shows it ("2.0" shows on 2.0, 2.0.1, …).
@@ -36,15 +36,18 @@ public enum WhatsNewGate {
         finishedOnboardingBefore: Bool,
         defaults: UserDefaults = .standard,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        allowsForcing: Bool
+        allowsForcing: Bool,
+        now: Date = Date()
     ) -> Bool {
         if isForced(environment: environment, allowsForcing: allowsForcing) { return true }
         guard release.isEnabled, finishedOnboardingBefore else { return false }
         guard AppVersionOrder.isAtLeast(appVersion, release.id) else { return false }
-        return !seenIDs(defaults).contains(release.id)
+        guard !seenIDs(defaults).contains(release.id) else { return false }
+        // Something else showed lately: the card waits for a later launch.
+        return PromptSpacing.allowsShowing(defaults: defaults, now: now)
     }
 
-    /// The Debug override is on: the card, review step included, shows whatever the flags say.
+    /// The Debug override is on: the card shows whatever the flags say.
     public static func isForced(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         allowsForcing: Bool
@@ -83,30 +86,62 @@ public enum AppVersionOrder {
     }
 }
 
-/// When the review card (step 2 of What's New) may show, and when Apple's automatic usage-based
-/// review prompt should hold back for it (owner, 2026-11-30: ask often, it's a free app, but never
-/// more than once a week, and never again once someone tapped Rate).
-/// - Once the person tapped Rate (on the card, About or Help), nothing asks again.
-/// - The card comes with each What's New, no sooner than `cardCooldown` after the last one.
-/// - The automatic prompt waits `quietAfterCard` after the card showed.
+/// Room between Lineform's own asks (owner, 2026-12-01: "you should never show one thing then one
+/// thing right afterwards ... it should always be some time spaced out"). What's New, an
+/// announcement and Apple's review sheet each note when they showed; the next one waits
+/// `minimumGap` (a day), and the review sheet waits `quietBeforeReview` (a week). Shared by both apps.
+public enum PromptSpacing {
+    /// Persisted identity: the key the What's New review card used, so a card shown before this
+    /// change still counts.
+    public static let lastShownDateKey = "Lineform.reviewAsk.lastShownDate"
+    /// The announcement that last showed: it stays on screen until dismissed, so seeing it again
+    /// is not a new ask.
+    public static let lastShownAnnouncementKey = "Lineform.prompts.lastShownAnnouncementID"
+    public static let minimumGap: TimeInterval = 24 * 60 * 60
+    public static let quietBeforeReview: TimeInterval = AutomaticReviewCadence.minimumGap
+
+    /// Whether a new ask may show now: nothing showed within `gap`.
+    public static func allowsShowing(
+        gap: TimeInterval = minimumGap, defaults: UserDefaults = .standard, now: Date = Date()
+    ) -> Bool {
+        guard let last = defaults.object(forKey: lastShownDateKey) as? Date else { return true }
+        return now.timeIntervalSince(last) >= gap
+    }
+
+    /// Something showed now (What's New, an announcement, or the review sheet was requested).
+    /// Anything but an announcement clears the announcement id: one still waiting to be dismissed
+    /// then waits its turn like a new one.
+    public static func noteShown(announcementID: String? = nil, defaults: UserDefaults = .standard, now: Date = Date()) {
+        defaults.set(now, forKey: lastShownDateKey)
+        if let announcementID {
+            defaults.set(announcementID, forKey: lastShownAnnouncementKey)
+        } else {
+            defaults.removeObject(forKey: lastShownAnnouncementKey)
+        }
+    }
+
+    /// An announcement came on screen: noted once per announcement, so one left up across launches
+    /// does not keep pushing everything else back.
+    public static func noteAnnouncementShown(id: String, defaults: UserDefaults = .standard, now: Date = Date()) {
+        guard defaults.string(forKey: lastShownAnnouncementKey) != id else { return }
+        noteShown(announcementID: id, defaults: defaults, now: now)
+    }
+
+    /// An announcement may show: it was the last thing shown (still up, not dismissed), or nothing
+    /// showed lately.
+    public static func allowsAnnouncement(id: String, defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
+        defaults.string(forKey: lastShownAnnouncementKey) == id || allowsShowing(defaults: defaults, now: now)
+    }
+}
+
+/// Apple's automatic review prompt holds back once the person tapped Rate (About, Help), and for
+/// `PromptSpacing.quietBeforeReview` after anything else Lineform showed. What's New never asks for
+/// a rating (owner, 2026-12-01: "it should be two separate things").
 public enum ReviewAskPolicy {
     public static let ratedKey = "Lineform.reviewAsk.rated"
-    public static let lastShownDateKey = "Lineform.reviewAsk.lastShownDate"
-    public static let cardCooldown: TimeInterval = 60 * 24 * 60 * 60
-    public static let quietAfterCard: TimeInterval = AutomaticReviewCadence.minimumGap
 
     public static func hasRated(defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: ratedKey)
-    }
-
-    public static func canShowCard(defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
-        guard !hasRated(defaults: defaults) else { return false }
-        guard let last = defaults.object(forKey: lastShownDateKey) as? Date else { return true }
-        return now.timeIntervalSince(last) >= cardCooldown
-    }
-
-    public static func noteCardShown(defaults: UserDefaults = .standard, now: Date = Date()) {
-        defaults.set(now, forKey: lastShownDateKey)
     }
 
     public static func noteRateTapped(defaults: UserDefaults = .standard) {
@@ -114,9 +149,8 @@ public enum ReviewAskPolicy {
     }
 
     public static func suppressesAutomaticPrompt(defaults: UserDefaults = .standard, now: Date = Date()) -> Bool {
-        if hasRated(defaults: defaults) { return true }
-        guard let last = defaults.object(forKey: lastShownDateKey) as? Date else { return false }
-        return now.timeIntervalSince(last) < quietAfterCard
+        hasRated(defaults: defaults)
+            || !PromptSpacing.allowsShowing(gap: PromptSpacing.quietBeforeReview, defaults: defaults, now: now)
     }
 }
 

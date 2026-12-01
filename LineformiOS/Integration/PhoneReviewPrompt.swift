@@ -103,7 +103,7 @@ final class PhoneReviewPromptStore: ObservableObject {
             now: now()
         ) else { return false }
         if forcePrompt { return true }
-        // The What's New review card asked recently, or the writer already tapped Rate on it.
+        // Something else of Lineform's showed this week, or the writer already tapped Rate.
         guard !ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now()) else { return false }
         guard recordedEngagementThisSession else { return false }
         guard defaults.integer(forKey: Self.engagedSessionCountKey) >= Self.requiredEngagedSessions else { return false }
@@ -116,6 +116,8 @@ final class PhoneReviewPromptStore: ObservableObject {
         guard isEligible() else { return false }
         defaults.set(appVersion, forKey: Self.lastPromptedVersionKey)
         defaults.set(now(), forKey: Self.lastPromptedDateKey)
+        // What's New and announcements wait a day after it (`PromptSpacing`).
+        PromptSpacing.noteShown(defaults: defaults, now: now())
         return true
     }
 

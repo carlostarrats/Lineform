@@ -108,7 +108,6 @@ struct DocumentScreen: View {
     /// What's New is on screen.
     @State private var isShowingWhatsNew = false
     /// Its review step may follow (decided when it comes up).
-    @State private var whatsNewIncludesReview = false
     /// The keyboard is up: no announcement sheet comes up over typing.
     @State private var isKeyboardUp = false
     /// The page's find bar is up: the ⋯ button steps aside until it closes (owner, 2026-11-28).
@@ -445,7 +444,10 @@ struct DocumentScreen: View {
         // An announcement is a small one-time sheet, shown only when the page is idle (never over
         // first run, the menu, History, an AI review or the keyboard); it waits until then.
         .onChange(of: canPresentAnnouncement, initial: true) { _, can in
-            if can, presentedAnnouncement == nil { presentedAnnouncement = shownAnnouncement }
+            if can, presentedAnnouncement == nil, let shown = shownAnnouncement {
+                PromptSpacing.noteAnnouncementShown(id: shown.id)
+                presentedAnnouncement = shown
+            }
         }
         .onChange(of: shownAnnouncement?.id) {
             // Switched off (or dismissed elsewhere): the sheet goes too.
@@ -457,12 +459,12 @@ struct DocumentScreen: View {
             guard can else { return }
             whatsNewPending = false
             WhatsNewGate.markSeen()
-            whatsNewIncludesReview = ReviewAskPolicy.canShowCard()
-                || WhatsNewGate.isForced(allowsForcing: LineformiOSApp.allowsDebugForcing)
+            // Announcements and the review sheet wait their turn after it (`PromptSpacing`).
+            PromptSpacing.noteShown()
             isShowingWhatsNew = true
         }
         .sheet(isPresented: $isShowingWhatsNew) {
-            WhatsNewSheet(includesReview: whatsNewIncludesReview) { isShowingWhatsNew = false }
+            WhatsNewSheet { isShowingWhatsNew = false }
         }
         .sheet(item: $presentedAnnouncement) { announcement in
             PhoneAnnouncementSheet(
@@ -684,7 +686,8 @@ struct DocumentScreen: View {
     /// the Styling sheet, History mode, the selection row or comment field, an AI request or
     /// review, a notice, a download, or the keyboard; it waits for the next idle moment instead.
     private var canPresentAnnouncement: Bool {
-        shownAnnouncement != nil && !whatsNewPending && !isShowingWhatsNew
+        shownAnnouncement.map { PromptSpacing.allowsAnnouncement(id: $0.id) } == true
+            && !whatsNewPending && !isShowingWhatsNew
             && !presentsFirstRun && !isShowingMenu && !isShowingStyling && !isHistoryModeActive
             && !isKeyboardUp && !isPickingReconnectImage && reconnectRange == nil
             && selection.phase == .hidden && selection.aiState == .idle && !selection.isShowingAISheet

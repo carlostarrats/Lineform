@@ -2,13 +2,13 @@ import AppKit
 import LineformCore
 import StoreKit
 import SwiftUI
-import WebKit
 
 /// What's New on the Mac (spec `docs/superpowers/specs/2026-11-30-whats-new-and-reviews-design.md`,
 /// mockup `Lineform-mobile/docs/mockups/whats-new-and-reviews.html`): the welcome card's look, over
-/// the first editor window, once per release, for people who already use Lineform. Step 1 is
-/// what's new; step 2 is the review ask, only when `ReviewAskPolicy` allows it. The iPhone's
-/// `WhatsNewSheet` has the same steps and words (only the other app's name differs).
+/// the first editor window, once per release, for people who already use Lineform. It says what is
+/// new and nothing else: the review ask is Apple's automatic sheet, spaced well apart from it
+/// (owner, 2026-12-01; `PromptSpacing`). The iPhone's `WhatsNewSheet` has the same words (only the
+/// other app's name differs).
 enum WhatsNewCopy {
     struct Point: Equatable {
         var symbol: String
@@ -39,20 +39,6 @@ enum WhatsNewCopy {
     static var getItOnTheAppStore: String { String(localized: "Get it on the App Store") }
     static var continueTitle: String { String(localized: "Continue") }
 
-    static var reviewTitle: String { String(localized: "Help Lineform grow") }
-    static var reviewText: String { String(localized: "It's free, with no ads or account. Reviews help people find it.") }
-    static var facts: [String] {
-        [String(localized: "Free"), String(localized: "No ads"), String(localized: "Mac and iPhone")]
-    }
-    static var notHappy: String { String(localized: "Not happy?") }
-    static var sendFeedback: String { String(localized: "Send feedback") }
-    static var rate: String { String(localized: "Rate Lineform") }
-    static var notNow: String { String(localized: "Not now") }
-
-    static var sayMoreTitle: String { String(localized: "Want to say more?") }
-    static var sayMoreText: String { String(localized: "A few words in a review help people decide. Sharing helps too.") }
-    static var writeReview: String { String(localized: "Write a review") }
-    static var share: String { String(localized: "Share Lineform") }
     static var shareMessage: String { String(localized: "Lineform is a free Markdown editor for Mac and iPhone.") }
 }
 
@@ -131,13 +117,11 @@ final class WhatsNewPresenter {
 
     private func show(over window: NSWindow) {
         guard let content = window.contentView?.superview ?? window.contentView else { return }
+        // An announcement came up since launch: the card waits for a later launch.
+        guard PromptSpacing.allowsShowing() else { return }
         WhatsNewGate.markSeen()
-        let includesReview = ReviewAskPolicy.canShowCard()
-            || WhatsNewGate.isForced(allowsForcing: LineformAppDelegate.allowsDebugForcing)
-        let view = WhatsNewKeyHost(rootView: WhatsNewCardView(
-            includesReview: includesReview,
-            close: { [weak self] in self?.close() }
-        ))
+        PromptSpacing.noteShown()
+        let view = WhatsNewKeyHost(rootView: WhatsNewCardView(close: { [weak self] in self?.close() }))
         view.frame = content.bounds
         view.autoresizingMask = [.width, .height]
         view.wantsLayer = true
@@ -170,12 +154,7 @@ final class WhatsNewKeyHost: NSHostingView<WhatsNewCardView> {
 }
 
 struct WhatsNewCardView: View {
-    enum Step { case whatsNew, review, sayMore }
-
-    var includesReview: Bool
     var close: () -> Void
-
-    @State private var step: Step = .whatsNew
 
     private typealias Style = FirstLaunchWelcomeView
 
@@ -191,12 +170,7 @@ struct WhatsNewCardView: View {
     }
 
     private var card: some View {
-        VStack(spacing: 0) {
-            switch step {
-            case .whatsNew: whatsNewStep
-            case .review, .sayMore: reviewStep
-            }
-        }
+        whatsNewStep
         .padding(.top, 26)
         .padding(.horizontal, 28)
         .padding(.bottom, 20)
@@ -213,11 +187,9 @@ struct WhatsNewCardView: View {
         .foregroundStyle(Style.ink)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        // Esc closes the card at any step.
+        // Esc closes the card.
         .background(Button("", action: close).keyboardShortcut(.cancelAction).hidden())
     }
-
-    // MARK: Step 1
 
     private var whatsNewStep: some View {
         VStack(spacing: 0) {
@@ -238,16 +210,8 @@ struct WhatsNewCardView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 8) {
-                pill(WhatsNewCopy.continueTitle, primary: true) {
-                    if includesReview {
-                        ReviewAskPolicy.noteCardShown()
-                        step = .review
-                    } else {
-                        close()
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                if includesReview { pager(current: 1).padding(.top, 6) }
+                pill(WhatsNewCopy.continueTitle, primary: true, action: close)
+                    .keyboardShortcut(.defaultAction)
             }
             .padding(.top, 24)
         }
@@ -281,87 +245,6 @@ struct WhatsNewCardView: View {
         }
     }
 
-    // MARK: Step 2
-
-    private var reviewStep: some View {
-        VStack(spacing: 0) {
-            // Laid out at a window's height and cropped to the band: the shader's swirls scale with
-            // the page, so a 190 pt page drew them small and pale (the iPhone card does the same).
-            // The wordmark sits low in the band, near the title (owner, 2026-11-30).
-            MacIntroArtworkView()
-                .frame(height: 560)
-                .offset(y: 34)
-                .frame(height: 180)
-                .clipped()
-                .padding(.horizontal, -28)
-                .padding(.top, -26)
-                .mask(
-                    LinearGradient(
-                        stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.72),
-                                .init(color: .clear, location: 1)],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                    .padding(.horizontal, -28)
-                    .padding(.top, -26)
-                )
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 16, topTrailingRadius: 16, style: .continuous))
-                .accessibilityHidden(true)
-            VStack(spacing: 6) {
-                Text(step == .sayMore ? WhatsNewCopy.sayMoreTitle : WhatsNewCopy.reviewTitle)
-                    .font(.system(size: 17, weight: .semibold))
-                    .accessibilityAddTraits(.isHeader)
-                Text(step == .sayMore ? WhatsNewCopy.sayMoreText : WhatsNewCopy.reviewText)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Style.secondaryInk)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .multilineTextAlignment(.center)
-            HStack(spacing: 6) {
-                ForEach(WhatsNewCopy.facts, id: \.self) { fact in
-                    Text(fact)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Capsule().fill(Color.white.opacity(0.75)))
-                        .overlay(Capsule().strokeBorder(Color.gray.opacity(0.25), lineWidth: 0.5))
-                }
-            }
-            .padding(.top, 12)
-            .accessibilityElement(children: .combine)
-            VStack(spacing: 8) {
-                Button(action: MacReviewActions.sendFeedback) {
-                    HStack(spacing: 3) {
-                        Text(WhatsNewCopy.notHappy).foregroundStyle(Style.secondaryInk)
-                        Text(WhatsNewCopy.sendFeedback).foregroundStyle(Style.blue).fontWeight(.medium)
-                    }
-                    .font(.system(size: 12))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .padding(.top, 4)
-                if step == .sayMore {
-                    pill(WhatsNewCopy.writeReview, primary: true) {
-                        MacReviewActions.writeReview()
-                        close()
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    pill(WhatsNewCopy.share, primary: false, action: MacReviewActions.share)
-                } else {
-                    pill(WhatsNewCopy.rate, primary: true) {
-                        MacReviewActions.rate()
-                        step = .sayMore
-                    }
-                    .keyboardShortcut(.defaultAction)
-                    pill(WhatsNewCopy.notNow, primary: false, action: close)
-                }
-                if step == .review { pager(current: 2).padding(.top, 6) }
-            }
-            .padding(.top, 24)
-        }
-    }
-
     // MARK: Pieces
 
     private func pill(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
@@ -374,65 +257,5 @@ struct WhatsNewCardView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private func pager(current: Int) -> some View {
-        HStack(spacing: 6) {
-            ForEach(1...2, id: \.self) { index in
-                Circle()
-                    .fill(index == current ? Color(red: 0x7A / 255, green: 0x77 / 255, blue: 0x6F / 255)
-                                           : Color(red: 0xD2 / 255, green: 0xCF / 255, blue: 0xC7 / 255))
-                    .frame(width: 6, height: 6)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(String(localized: "Step \(current) of 2")))
-    }
-}
-
-/// The first-launch intro as artwork for the review step: the wordmark writes itself over the
-/// glass shader at the iPhone welcome's colour (`IntroArtworkScript`). Shows only: no clicks, no
-/// VoiceOver, file URLs only.
-struct MacIntroArtworkView: NSViewRepresentable {
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController.addUserScript(WKUserScript(
-            source: IntroArtworkScript.source(wordmarkWidthPercent: 46, colorBoost: 2.4),
-            injectionTime: .atDocumentEnd,
-            forMainFrameOnly: true
-        ))
-        let webView = ArtworkWebView(frame: .zero, configuration: configuration)
-        webView.setValue(false, forKey: "drawsBackground")
-        webView.setAccessibilityElement(false)
-        webView.navigationDelegate = context.coordinator
-        if let page = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "FirstLaunchIntro") {
-            webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
-        }
-        return webView
-    }
-
-    func updateNSView(_ webView: WKWebView, context: Context) {}
-
-    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        webView.stopLoading()
-        webView.navigationDelegate = nil
-    }
-
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        func webView(
-            _ webView: WKWebView,
-            decidePolicyFor navigationAction: WKNavigationAction,
-            decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
-        ) {
-            decisionHandler(navigationAction.request.url?.isFileURL == true ? .allow : .cancel)
-        }
-    }
-
-    /// Never takes a click from the card's buttons.
-    private final class ArtworkWebView: WKWebView {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }

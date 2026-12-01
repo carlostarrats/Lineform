@@ -994,8 +994,10 @@ struct EditorContainerView: View {
 
             // An announcement: the same Muse modal, only while nothing else holds the window
             // (owner review B, 2026-11-27; the iPhone's announcement sheet is the model).
+            // It also waits a day after What's New or the review sheet (`PromptSpacing`).
             if let announcement = announcementStore.visible,
-               presentedAppModal == nil, !isShowingQuickOpen, !defaultMarkdownApp.isPromptVisible {
+               presentedAppModal == nil, !isShowingQuickOpen, !defaultMarkdownApp.isPromptVisible,
+               PromptSpacing.allowsAnnouncement(id: announcement.id) {
                 museModalLayer(scrimZIndex: 3, modalZIndex: 4, onDismiss: { announcementStore.dismiss(announcement) }) { geometry in
                     AnnouncementModal(
                         announcement: announcement,
@@ -1004,6 +1006,7 @@ struct EditorContainerView: View {
                         onAction: { announcementStore.performAction(for: announcement) },
                         onDismiss: { announcementStore.dismiss(announcement) }
                     )
+                    .onAppear { PromptSpacing.noteAnnouncementShown(id: announcement.id) }
                 }
             }
 
