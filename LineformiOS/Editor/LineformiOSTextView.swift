@@ -1,7 +1,7 @@
 import LineformCore
 import UIKit
 
-/// The iPhone Markdown editor: a TextKit 1 `UITextView` (`init(usingTextLayoutManager: false)`)
+/// The iPhone Markdown editor: a TextKit 1 `UITextView` (the `init(usingTextLayoutManager: false)` stack, see `makeTextKit1`)
 /// styled from the reading profile, with the Mac editor's highlighting rules.
 ///
 /// - **Base attributes are whole-document.** Every full pass (load, text replacement, profile
@@ -141,6 +141,27 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var imagePickerCoordinator: ImagePickerCoordinator?
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
         var nameTag: DocumentNameTag?
+        // Pictures in Write (LineformiOSTextView+EmbeddedImages.swift): the fold's layout
+        // delegate and index, the chips, the pill, and Embed / Save as File.
+        var embeddedFoldLayout: EmbeddedImageFoldLayout?
+        var embeddedTextGeneration = 0
+        var embeddedChipsView: EmbeddedImageChipsView?
+        var needsEmbeddedChipsRedraw = false
+        var embeddedChipsDrawnOrigin: CGPoint = .zero
+        var lastEmbeddedFoldSelection: NSRange?
+        var isSnappingEmbeddedFoldSelection = false
+        var embeddedPictureCache: (key: EmbeddedPictureCacheKey, picture: ImageEmbedding.Picture?)?
+        var embeddedPill: EmbeddedImagePillButton?
+        var needsEmbeddedPillUpdate = false
+        var embedSizeCache: [String: Int] = [:]
+        var embedSizeInFlight: Set<String> = []
+        var embeddedImageTask: Task<Void, Never>?
+        /// The page name `setDocumentName` was last given (the large-images "Not Now" key).
+        var documentName: String?
+        /// "Loading images…" while a note with large embedded images opens.
+        var largeImagesLoader: LargeImagesLoaderPill?
+        /// `isEditable` from before that load (the page is read-only while it is empty).
+        var editableBeforeLargeLoad: Bool?
         #if DEBUG
         var pasteboardForTesting: UIPasteboard?
         #endif
@@ -238,16 +259,35 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     }
 
     /// A configured editor. Separate from `MarkdownEditor.makeUIView` so tests build one directly.
+    /// The TextKit 1 stack `init(usingTextLayoutManager: false)` builds (container as wide as the
+    /// view and endless, padding 5, non-contiguous layout, no suspicious-contents limit), except
+    /// that its layout manager is `EmbeddedFoldLayoutManager`, which never draws a big embedded
+    /// picture's hidden glyphs. The text view keeps the storage.
+    static func makeTextKit1() -> LineformTextView {
+        let storage = NSTextStorage()
+        let manager = EmbeddedFoldLayoutManager()
+        manager.allowsNonContiguousLayout = true
+        manager.limitsLayoutForSuspiciousContents = false
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.addTextContainer(container)
+        return LineformTextView(frame: .zero, textContainer: container)
+    }
+
     static func make(profile: ReadingProfile = .original) -> LineformTextView {
-        let textView = LineformTextView(usingTextLayoutManager: false)
+        let textView = makeTextKit1()
         textView.configureForMarkdownEditing()
         textView.observeKeyboardForTypewriterMode()
         textView.observeTextStorageForSpellCheck()
         textView.observeTextStorageForHistory()
         textView.observeTextStorageForChangeMarks()
         textView.configureImagePasteAndDrop()
+        textView.configureEmbeddedImageFolds()
         textView.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (textView: LineformTextView, _) in
             textView.redrawSpellingUnderlines()
+            textView.setNeedsEmbeddedChipsRedraw()
+            textView.setNeedsEmbeddedPillUpdate()
             textView.setNeedsHistoryWashRedraw()
             textView.setNeedsHighlighterSelectionRedraw()
             textView.setNeedsChangeMarksRedraw()
@@ -294,6 +334,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         // keyboard under the light format bar (and the mirror).
         keyboardAppearance = theme.usesDarkChrome ? .dark : .light
         typingAttributes = MarkdownTextStyle.baseAttributes(for: profile)
+        updateEmbeddedFoldMetrics()
         updateTextContainerInset()
         refreshHighlighting()
         refreshReadingAssists()
@@ -331,6 +372,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// The document's name at the top of the page; nil hides it (its room stays). `canRename`
     /// offers Rename…, which calls `onRename`.
     func setDocumentName(_ name: String?, canRename: Bool, onRename: (() -> Void)?) {
+        state.documentName = name
         guard let name else {
             state.nameTag?.removeFromSuperview()
             state.nameTag = nil
@@ -379,6 +421,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             state.needsHistoryWashRedraw = true
             state.needsHighlighterSelectionRedraw = true
             state.needsChangeMarksRedraw = true
+            state.needsEmbeddedChipsRedraw = true
+            state.needsEmbeddedPillUpdate = true
             if state.keepsCaretVisibleOnResize, isFirstResponder {
                 // Deferred: never scroll from inside layout.
                 DispatchQueue.main.async { [weak self] in
@@ -396,6 +440,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         refreshSpokenWordIfScrolled()
         redrawQuoteBarsIfNeeded()
         redrawFindHighlightsIfNeeded()
+        redrawEmbeddedChipsIfNeeded()
+        updateEmbeddedPillIfNeeded()
     }
 
     // MARK: Find highlights
@@ -426,12 +472,14 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     override func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         setNeedsHighlighterSelectionRedraw()
+        setNeedsEmbeddedPillUpdate()
         return became
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         setNeedsHighlighterSelectionRedraw()
+        setNeedsEmbeddedPillUpdate()
         return resigned
     }
 
@@ -479,8 +527,23 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     func setDocumentText(_ text: String, isNewDocument: Bool = false) {
         let selection = isNewDocument ? NSRange(location: 0, length: 0) : selectedRange
         let attributes = MarkdownTextStyle.baseAttributes(for: profile)
+        // Styled BEFORE it reaches the view: a full pass on the view's own storage made UITextView
+        // re-measure the whole text a SECOND time (`_updateContentSize` lays out to the end), which
+        // doubled the open of a note with embedded pictures (2 MB of base64: ~1.1 s per layout,
+        // measured 2026-11-30). A standalone storage has no layout manager, so styling it is cheap.
+        let ns = text as NSString
+        let around: NSRange
+        if !isNewDocument, let visible = visibleCharacterRange() {
+            let location = min(visible.location, ns.length)
+            around = NSRange(location: location, length: min(visible.length, ns.length - location))
+        } else {
+            around = NSRange(location: 0, length: 0)
+        }
+        let preScope = MarkdownTokenScope.scopedTokenRange(in: ns, around: around, margin: Self.highlightMargin)
+        let styled = NSTextStorage(string: text, attributes: attributes)
+        MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope)
         state.isReplacingWholeText = true
-        attributedText = NSAttributedString(string: text, attributes: attributes)
+        attributedText = styled
         state.isReplacingWholeText = false
         typingAttributes = attributes
         let length = (text as NSString).length
@@ -492,7 +555,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             state.persistentScrollTarget = nil
             scrollToDocumentTop()
         }
-        refreshHighlighting()
+        finishPrestyledHighlighting()
         refreshReadingAssists()
         scheduleSpellCheck()
     }
@@ -528,6 +591,23 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         let scope = currentTokenScope()
         MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
         // After the token colours, in the same scope: the lighter AI ink.
+        applyAIInk(in: scope)
+        setNeedsQuoteBarsRedraw()
+        lastHighlightedTokenRange = scope
+        typingAttributes = MarkdownTextStyle.baseAttributes(for: profile)
+    }
+
+    /// The rest of a full pass for text `setDocumentText` already styled: the real visible window
+    /// (a folded picture can put far-away text on screen) goes through the diffing typing pass,
+    /// which writes nothing when the pre-styled window already covers it.
+    private func finishPrestyledHighlighting() {
+        guard markedTextRange == nil else {
+            needsFullHighlight = true
+            return
+        }
+        needsFullHighlight = false
+        let scope = currentTokenScope()
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -756,7 +836,7 @@ extension LineformTextView {
     override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
         get {
             let base = super.accessibilityCustomActions ?? []
-            return base + historyAccessibilityActions()
+            return base + historyAccessibilityActions() + embeddedImageAccessibilityActions()
         }
         set {}
     }

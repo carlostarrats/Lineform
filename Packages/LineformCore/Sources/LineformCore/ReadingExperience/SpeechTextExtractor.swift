@@ -98,7 +98,7 @@ public enum SpeechTextExtractor {
                 if let header = frontMatter.headerLine() {
                     units.append(header, source: span)
                 }
-            case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode:
+            case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .imageDefinition:
                 break // skipped: not readable long-form prose (or, for fencedCode, source code)
             }
         }
@@ -225,7 +225,8 @@ public enum SpeechTextExtractor {
         if !trimmedAlt.isEmpty {
             return stripInlineMarkers(trimmedAlt)
         }
-        let filename = imageFilename(from: path)
+        // A base64 picture has no file name to speak.
+        let filename = EmbeddedImageData.isDataImage(path) ? "" : imageFilename(from: path)
         return filename.isEmpty ? String(localized: "Image", bundle: .module) : filename
     }
 

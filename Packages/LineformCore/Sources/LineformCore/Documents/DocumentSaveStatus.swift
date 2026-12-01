@@ -21,6 +21,7 @@ public final class DocumentSaveStatus: ObservableObject {
     /// were pruned, an open document would silently stop showing "Unsaved changes".
     /// This map is tiny (one Int per doc) and shares `savedAt`'s never-pruned lifetime.
     private var savedTextHashByDocumentID: [UUID: Int] = [:]
+    private var savedTextUTF8CountByDocumentID: [UUID: Int] = [:]
 
     /// A transient signal published for each real write so the status bar can flash
     /// a green "Saved"/"Autosaved" confirmation. Distinct `sequence` per event so
@@ -44,6 +45,11 @@ public final class DocumentSaveStatus: ObservableObject {
     public func isDirty(documentID: UUID, currentText: String) -> Bool {
         guard savedAtByDocumentID[documentID] != nil else { return false }
         guard let savedHash = savedTextHashByDocumentID[documentID] else { return false }
+        // UTF-8 length first (O(1) on native strings): this runs on every status-bar render, and
+        // hashing a multi-megabyte note (embedded pictures) per keystroke cost seconds.
+        if let savedLength = savedTextUTF8CountByDocumentID[documentID], savedLength != currentText.utf8.count {
+            return true
+        }
         return savedHash != currentText.hashValue
     }
 
@@ -87,6 +93,7 @@ public final class DocumentSaveStatus: ObservableObject {
         if let text {
             savedTextByDocumentID[documentID] = text
             savedTextHashByDocumentID[documentID] = text.hashValue
+            savedTextUTF8CountByDocumentID[documentID] = text.utf8.count
         }
         savedAtByDocumentID[documentID] = date
         pruneSavedTexts(keeping: documentID)

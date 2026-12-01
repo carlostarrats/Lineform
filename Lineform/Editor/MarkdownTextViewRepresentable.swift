@@ -13,6 +13,9 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
     /// The open document's containing folder, so a dragged/pasted image can be written next to the
     /// document (portable relative link). nil for an untitled document.
     var documentDirectory: URL?
+    /// The open document's file (nil while untitled): the large-images notice remembers its
+    /// "Not Now" per file.
+    var documentURL: URL? = nil
     var smoothsHorizontalInsetChanges = false
     var searchRanges: [NSRange] = []
     var activeSearchRange: NSRange?
@@ -63,6 +66,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         context.coordinator.noteSyncedText(text)
         textView.correctsEmptyInsertionPointToFinalColumn = text.isEmpty
         textView.imageInsertionDocumentDirectory = documentDirectory
+        textView.largeImagesNoteURL = documentURL
         textView.delegate = context.coordinator
         textView.smoothsHorizontalInsetChanges = smoothsHorizontalInsetChanges
         textView.onVisibleTopRangeChanged = onVisibleTopRangeChanged
@@ -82,6 +86,8 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         scrollView.documentView = textView
         textView.updateScrollBoundsObservation()
         splitScrollSynchronizer?.connect(editor: textView)
+        // A note with large embedded images: once it is open, offer Convert to Linked Images.
+        if LargeEmbeddedImages.isLarge(text as NSString) { textView.offerConvertingLargeImagesSoon() }
         return scrollView
     }
 
@@ -93,6 +99,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         textView.smoothsHorizontalInsetChanges = smoothsHorizontalInsetChanges
         textView.correctsEmptyInsertionPointToFinalColumn = text.isEmpty
         textView.imageInsertionDocumentDirectory = documentDirectory
+        textView.largeImagesNoteURL = documentURL
         textView.applyTypography(profile)
         textView.onVisibleTopRangeChanged = onVisibleTopRangeChanged
         if let previousSynchronizer = textView.splitScrollSynchronizer,
@@ -113,6 +120,9 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         // it first) must not leave the read-only backstop up, or the replacement is refused.
         // `configureAI` below sets the full AI state as usual.
         textView.isAIReviewActive = Self.keepsReviewBackstop(aiController?.state)
+
+        // Another note going in takes down a large-images alert that is still waiting.
+        if context.coordinator.lastSyncedText != text { textView.withdrawLargeImagesAlert() }
 
         if let replacement = requestedReplacement {
             // A Find & Replace edit. Route through the same undoable whole-text path the
@@ -143,6 +153,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
                 textView.cancelPendingDeferredScrollRestores()
                 textView.restoreProportionalScrollOffsetAfterDeferredLayout(scrollRatio)
             }
+            if !preservesScroll, LargeEmbeddedImages.isLarge(text as NSString) { textView.offerConvertingLargeImagesSoon() }
         }
 
         // After the text sync above, so the passages' ranges describe the text on screen.

@@ -105,6 +105,29 @@ struct MarkdownEditor: UIViewRepresentable {
         let identity = readEditDocument?.imageInsertionDocumentIdentity
         let isNewDocument = coordinator.map { $0.documentIdentity != nil && $0.documentIdentity != identity } ?? false
         coordinator?.documentIdentity = identity
+        // A note with large embedded images: "Loading images…" first, the text on a later turn
+        // (its layout blocks the main thread for seconds, and the pill must be on screen first).
+        if isNewDocument, let coordinator, LargeEmbeddedImages.isLarge(text as NSString) {
+            selectionController?.editorTextWillBeReplaced()
+            coordinator.pendingLargeText = text
+            textView.beginLargeDocumentLoad()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.largeLoadDelay) { [weak textView, weak coordinator] in
+                guard let textView, let coordinator, coordinator.pendingLargeText == text else { return }
+                coordinator.pendingLargeText = nil
+                textView.setDocumentText(text, isNewDocument: true)
+                textView.undoManager?.removeAllActions()
+                coordinator.knownText = text
+                textView.endLargeDocumentLoad()
+            }
+            return
+        }
+        if let pending = coordinator?.pendingLargeText {
+            // Still loading this text: nothing to do until it is in.
+            if !isNewDocument, pending == text { return }
+            // Another text replaced it before it went in.
+            coordinator?.pendingLargeText = nil
+            textView.cancelLargeDocumentLoad()
+        }
         if !isNewDocument, let known = coordinator?.knownText, known == text,
            textView.textStorage.length == text.utf16.count {
             return
@@ -122,6 +145,9 @@ struct MarkdownEditor: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
+    /// Long enough for "Loading images…" to be committed to the screen before the layout starts.
+    static let largeLoadDelay: TimeInterval = 0.05
+
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: MarkdownEditor
@@ -130,6 +156,8 @@ struct MarkdownEditor: UIViewRepresentable {
         /// The open document's identity when the editor last took its text
         /// (`OpenDocument.imageInsertionDocumentIdentity`): a change means another document.
         var documentIdentity: Int?
+        /// A large-images note waiting to go in (`configure`), nil otherwise.
+        var pendingLargeText: String?
 
         init(parent: MarkdownEditor) { self.parent = parent }
 
@@ -139,6 +167,9 @@ struct MarkdownEditor: UIViewRepresentable {
             guard let textView = textView as? LineformTextView else { return true }
             // Typing, Delete, dictation and autocorrection are refused while an AI review is up.
             if textView.refusesEditForAI() { return false }
+            // A picture's chip is one unit: Delete beside it removes the picture, typing never
+            // lands inside it.
+            if textView.handlesEmbeddedFoldEdit(in: range, replacementText: text) { return false }
             textView.exitHistoryModeBeforeUserEdit()
             return !textView.handlesChange(in: range, replacementText: text)
         }
@@ -164,6 +195,9 @@ struct MarkdownEditor: UIViewRepresentable {
         /// rises once a non-empty selection settles; when it collapses the row becomes the caret's
         /// (software keyboard up) or goes.
         func textViewDidChangeSelection(_ textView: UITextView) {
+            // A picture's chip is one unit: the caret never stops inside it.
+            (textView as? LineformTextView)?.snapSelectionOutOfEmbeddedFolds()
+            (textView as? LineformTextView)?.setNeedsEmbeddedPillUpdate()
             (textView as? LineformTextView)?.refreshReadingAssists()
             (textView as? LineformTextView)?.highlighterSelectionDidChange()
             parent.selectionController?.editorSelectionDidChange()
@@ -184,8 +218,9 @@ struct MarkdownEditor: UIViewRepresentable {
             parent.linkedScroll?.editorDidScroll(scrollView)
         }
 
-        /// On a misspelling, the spelling group (guesses, Learn, Ignore) leads the system's menu.
-        /// Nothing else is added: Replace With… is on the selection row.
+        /// On a misspelling, the spelling group (guesses, Learn, Ignore) leads the system's menu;
+        /// on a picture line, its one choice (Embed in Note / Save as File and Link). Nothing else
+        /// is added: Replace With… is on the selection row.
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard let textView = textView as? LineformTextView else { return nil }
             let leading = Self.leadingMenuElements(for: textView, range: range)
@@ -193,11 +228,12 @@ struct MarkdownEditor: UIViewRepresentable {
             return UIMenu(children: leading + suggestedActions)
         }
 
-        /// The app's own items ahead of the system's: the spelling group only. Internal so tests
-        /// read the menu.
+        /// The app's own items ahead of the system's: the spelling group and the picture's
+        /// choice. Internal so tests read the menu.
         static func leadingMenuElements(for textView: LineformTextView, range: NSRange) -> [UIMenuElement] {
             var elements: [UIMenuElement] = []
             if let spelling = textView.spellingMenu(for: range) { elements.append(spelling) }
+            if let picture = textView.embeddedImageMenuElement(for: range) { elements.append(picture) }
             return elements
         }
 

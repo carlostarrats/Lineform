@@ -957,6 +957,9 @@ final class OpenDocument: ImageInsertionHost {
     /// takes this one's place, and stays the same while this one is first saved or renamed.
     var imageInsertionDocumentIdentity: Int { documentGeneration }
 
+    /// Write's picture pill finds a linked file beside the document (`ImageInsertionHost`).
+    var imageDocumentDirectory: URL? { documentDirectory }
+
     /// An image could not be written beside the document: show the short notice, which goes
     /// away by itself. Nothing is written anywhere else (an absolute path to the app's own
     /// container would not travel with the document).

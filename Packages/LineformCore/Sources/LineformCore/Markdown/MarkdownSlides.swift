@@ -109,7 +109,53 @@ public enum MarkdownSlides {
 
     /// Present is offered: the note splits into at least two non-empty slides.
     public static func isPresentable(_ text: String) -> Bool {
-        split(text).count >= 2
+        mayHaveBreak(text as NSString) && split(text).count >= 2
+    }
+
+    /// A quick, loose test that runs before `split`: true when some line could be a `-` break (its
+    /// first non-blank character is `-`, and it holds only `-` and blanks, at least three `-`).
+    /// Every real break passes it; a note with none cannot have two slides. It jumps from `-` to
+    /// `-` with a literal search, so a multi-megabyte embedded picture (base64 has no `-`) costs
+    /// almost nothing, where `split` copies every line (0.19 s for 7.8 MB, on each text change).
+    static func mayHaveBreak(_ text: NSString) -> Bool {
+        let length = text.length
+        var from = 0
+        while from < length {
+            let dash = text.range(of: "-", options: .literal, range: NSRange(location: from, length: length - from)).location
+            guard dash != NSNotFound else { return false }
+            let newline = text.range(of: "\n", options: .literal, range: NSRange(location: dash, length: length - dash)).location
+            let lineEnd = newline == NSNotFound ? length : newline
+            var index = dash - 1
+            var startsTheLine = true
+            while index >= 0 {
+                let unit = text.character(at: index)
+                if unit == 0x0A { break }
+                if !isBlank(unit) { startsTheLine = false; break }
+                index -= 1
+            }
+            if startsTheLine {
+                var dashes = 0
+                var onlyDashes = true
+                for position in dash..<lineEnd {
+                    let unit = text.character(at: position)
+                    if unit == 0x2D { dashes += 1 } else if !isBlank(unit) { onlyDashes = false; break }
+                }
+                if onlyDashes && dashes >= 3 { return true }
+            }
+            from = lineEnd + 1
+        }
+        return false
+    }
+
+    /// White space as `MarkdownHorizontalRule.candidate` and the line trimming see it (wider is
+    /// safe: it only makes `mayHaveBreak` say yes more often), plus a BOM.
+    private static func isBlank(_ unit: unichar) -> Bool {
+        switch unit {
+        case 0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
+            return true
+        default:
+            return false
+        }
     }
 
     /// The slide holding source `location` (the top visible line, or the caret's): the last slide

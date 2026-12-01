@@ -121,4 +121,23 @@ final class QuickLookMarkdownRendererTests: XCTestCase {
         XCTAssertEqual(s.string, "a *b* c")
         XCTAssertFalse(hasTrait(s, .italic))
     }
+
+    // MARK: Embedded pictures (spec 2026-11-30-embedded-images-design.md)
+
+    /// Finder never shows a base64 wall: the `data:image` definition line is hidden (as in the
+    /// app) and its use reads as the 🖼 placeholder (the appex draws no pictures).
+    func testEmbeddedPictureDefinitionIsHiddenAndItsUseIsAPlaceholder() {
+        let text = "Intro\n\n![shot][image1]\n\n![][image1]\n\n![][missing]\n\n[image1]: <data:image/png;base64,iVBORw0KGgoAAAANSUhEUg>\r\n"
+        let s = QuickLookMarkdownRenderer.render(text).string
+        XCTAssertFalse(s.contains("iVBORw0KGgo"))
+        XCTAssertFalse(s.contains("[image1]:"))
+        XCTAssertTrue(s.contains("🖼 shot"))
+        XCTAssertTrue(s.contains("🖼 Image"))
+        XCTAssertTrue(s.contains("![][missing]"), "a missing definition stays text, as in the app")
+    }
+
+    func testInlineDataPictureLabelIsNotBase64Noise() {
+        let s = QuickLookMarkdownRenderer.applyInlineFormatting(to: "See ![](data:image/png;base64,ab/cd/ef) here", baseAttributes: base())
+        XCTAssertEqual(s.string, "See 🖼 Image here")
+    }
 }

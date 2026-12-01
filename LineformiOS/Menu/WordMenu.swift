@@ -40,6 +40,8 @@ struct WordMenu: View {
     var onReadAloud: () -> Void
     /// Present: the screen closes the menu and shows the slides.
     var onPresent: () -> Void = {}
+    /// Convert to Linked Images: the menu closes and the editor converts.
+    var onConvertImages: () -> Void = {}
     /// History: the screen closes the menu and enters History mode on the passage.
     var onShowHistoryPassage: (UUID) -> Void
     /// Connect Your AI ▸ Ask AI… for the whole document (after the menu closes).
@@ -552,7 +554,10 @@ struct WordMenu: View {
             ?? SlidesAvailability.lastAnswer
             ?? false
         if session.showsPresent == nil { session.showsPresent = showsSlides }
-        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: showsSlides)
+        // A plain search (fast even on a multi-MB note): any embedded picture offers Convert.
+        let hasEmbeddedImages = (text as NSString).range(of: "data:image/", options: [.caseInsensitive, .literal]).location != NSNotFound
+        let items = WordMenuItem.visible(hasHistory: document.history?.hasHistory == true, hasSlides: showsSlides,
+                                         hasEmbeddedImages: hasEmbeddedImages)
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(items.filter { $0.style != .small }) { item in
                 WordMenuWordButton(item: item) { choose(item) }
@@ -576,6 +581,7 @@ struct WordMenu: View {
         case .themesSheet: onThemes()
         case .readAloud: onReadAloud()
         case .present: onPresent()
+        case .convertImages: onConvertImages()
         }
     }
 

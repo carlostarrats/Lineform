@@ -124,7 +124,15 @@ enum DocumentExportRenderer {
         } else {
             // "Normal": print the RAW markdown SOURCE (visible #, **, etc.) as a plain monospaced
             // document — never run through the renderer, so the reader sees the actual markdown text.
-            attributed = ExportContent.rawSource(text: text, preset: preset)
+            // An embedded (base64) picture prints as its chip text plus the picture under its
+            // line, fitted to the page's content box (spec 2026-11-30-embedded-images-design.md).
+            attributed = ExportContent.rawSource(
+                text: text,
+                preset: preset,
+                contentWidth: content.width,
+                maxPictureHeight: content.height,
+                scale: 2
+            )
         }
 
         // Classic TextKit 1 stack, matching the on-screen preview view — the renderer's

@@ -167,6 +167,11 @@ final class LineformTextView: NSTextView {
             selectionToolbarStorage?.model.isAskEnabled = !isAIChatOpen
         }
     }
+    /// The open note's file (nil while untitled): the large-images notice's "Not Now" key.
+    var largeImagesNoteURL: URL?
+    /// The "Load this note faster?" sheet while it is up.
+    var largeImagesAlert: NSAlert?
+
     var isAIReviewActive = false {
         didSet {
             if isAIReviewActive { hideSelectionToolbar() }
@@ -183,6 +188,8 @@ final class LineformTextView: NSTextView {
     var isApplyingAIEdit = false
     /// The selection toolbar (`LineformTextView+SelectionToolbar.swift`). Not for use elsewhere.
     var selectionToolbarStorage: SelectionToolbarController?
+    /// The embedded-picture state pill (`LineformTextView+EmbeddedImages.swift`). Not for use elsewhere.
+    var embeddedImagePillStorage: EmbeddedImagePillState?
     private var activeSearchHighlightRange: NSRange?
     private var scrollOriginBeforeTypewriterMode: NSPoint?
     private var pendingDeferredVisualLayoutAnchor: VisualLayoutAnchor?
@@ -239,7 +246,8 @@ final class LineformTextView: NSTextView {
 
     convenience init() {
         let textStorage = NSTextStorage()
-        let layoutManager = NSLayoutManager()
+        // Folds embedded pictures' base64 into a chip (`LineformTextView+EmbeddedImages.swift`).
+        let layoutManager = LineformEditorLayoutManager()
         let textContainer = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         textStorage.addLayoutManager(layoutManager)
         layoutManager.addTextContainer(textContainer)
@@ -289,6 +297,7 @@ final class LineformTextView: NSTextView {
         if window == nil {
             finishHorizontalInsetAnimationImmediately()
         }
+        installEmbeddedImageTrackingAreaIfNeeded()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -312,6 +321,7 @@ final class LineformTextView: NSTextView {
 
         super.mouseMoved(with: event)
         handleHistoryMouseMoved(event)
+        embeddedImageMouseMoved(event)
         // After super, which sets the I-beam: History mode's pointing hand over passages wins.
         _ = updateHistoryCursor(for: event)
     }
@@ -319,6 +329,7 @@ final class LineformTextView: NSTextView {
     override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         setHistoryHoveredID(nil)
+        embeddedImageMouseExited()
     }
 
     /// History mode's arrow keys and Esc. Hooked HERE, never in `keyDown` — `keyDown` runs before
@@ -346,6 +357,10 @@ final class LineformTextView: NSTextView {
         if refusesHistoryModeReplacement(affectedCharRange, replacement: replacementString) {
             return false
         }
+        // An embedded picture's base64 is one unit: nothing may land inside it or cut it in half.
+        if replacementString != nil, editCutsEmbeddedImageFold(affectedCharRange) {
+            return false
+        }
         if replacementString != nil {
             noteHistoryTypingIfNeeded()
         }
@@ -363,6 +378,7 @@ final class LineformTextView: NSTextView {
         applyPendingChangeMarkEdits()
         if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
         editorSpokenWordTextDidChange()
+        refreshEmbeddedImagePill()
     }
 
     /// VoiceOver's Headings, Links, Lists and Changed text rotors (`TextNavigationRotors`), over
@@ -382,7 +398,10 @@ final class LineformTextView: NSTextView {
     /// text view's own AX value and label are never touched.
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         let inherited = super.accessibilityCustomActions()
-        guard historyDisplay != nil else { return inherited }
+        let pictureActions = embeddedImageAccessibilityActions()
+        guard historyDisplay != nil else {
+            return pictureActions.isEmpty ? inherited : (inherited ?? []) + pictureActions
+        }
         return (inherited ?? []) + historyAccessibilityCustomActions()
     }
 
@@ -434,6 +453,7 @@ final class LineformTextView: NSTextView {
         updateTextContainerLayout(for: profile)
         typingAttributes = MarkdownSyntaxHighlighter.baseAttributes(for: profile)
         refreshMarkdownHighlighting()
+        embeddedImageTypographyDidChange(fontSize: CGFloat(profile.fontSize))
         if historyDisplay != nil {
             // The receded ink is baked into temporary attributes; a theme change re-derives it.
             refreshHistoryRecededInk()
@@ -981,6 +1001,11 @@ final class LineformTextView: NSTextView {
         menu.addItem(NSMenuItem(title: LineformTextContextMenuPresentation.cutTitle, action: #selector(cut(_:)), keyEquivalent: "x"))
         menu.addItem(NSMenuItem(title: LineformTextContextMenuPresentation.copyTitle, action: #selector(copy(_:)), keyEquivalent: "c"))
         menu.addItem(NSMenuItem(title: LineformTextContextMenuPresentation.pasteTitle, action: #selector(paste(_:)), keyEquivalent: "v"))
+        // The picture line's one choice (the pill's): Embed in Note / Save as File and Link.
+        if let pictureItem = embeddedImageContextMenuItem(for: event) {
+            menu.addItem(.separator())
+            menu.addItem(pictureItem)
+        }
         addHistoryItemIfAllowed(to: menu)
         addAIItemsIfAvailable(to: menu)
         if LineformTextContextMenuPresentation.showsFormattingCommands(
@@ -1189,6 +1214,8 @@ final class LineformTextView: NSTextView {
     }
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
+        // An embedded picture's chip is one unit for the caret.
+        let ranges = foldSnappedSelection(ranges)
         super.setSelectedRanges(historyClampedSelection(ranges) ?? ranges, affinity: affinity,
                                 stillSelecting: stillSelectingFlag)
         // Typing with no selection (the common case) costs nothing here: both lists are empty.
@@ -1196,6 +1223,7 @@ final class LineformTextView: NSTextView {
             refreshHighlighterSelection()
         }
         selectionToolbarSelectionDidChange(stillSelecting: stillSelectingFlag)
+        refreshEmbeddedImagePill()
     }
 
     /// History mode hides the caret (`hidesInsertionPointForHistory`).
@@ -1243,6 +1271,8 @@ final class LineformTextView: NSTextView {
         drawChangeMarks(in: rect)
         // Quote bars and the accepted-AI bar, in the left margin.
         drawMarginBars(in: rect)
+        // Embedded pictures' chips, over their hidden base64 (under the selection).
+        drawEmbeddedImageChips(in: rect)
         // Read Aloud's word, under the selection.
         drawEditorSpokenWord(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).
@@ -1407,6 +1437,8 @@ final class LineformTextView: NSTextView {
             updateTextContainerLayout(for: activeReadingProfile, preservingVerticalScrollOrigin: previousVerticalScrollOrigin)
             restoreVerticalScrollOrigin(previousVerticalScrollOrigin)
         }
+        // The pill sits at a line's end, which moved with the column.
+        if embeddedImagePillStorage?.pill.isHidden == false { refreshEmbeddedImagePill() }
     }
 
     /// `anchoringCharacterAt` anchors on that character instead of the first visible one (History

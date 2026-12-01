@@ -131,6 +131,11 @@ enum QuickLookMarkdownRenderer {
             }
         }
 
+        // Labels of every reference definition outside code fences, mirroring
+        // `MarkdownReferenceDefinition.collect` (the appex cannot import it): an own-line
+        // `![alt][label]` is a picture only when its label is defined, exactly as in the app.
+        let definedLabels = referenceDefinitionLabels(in: lines)
+
         for (index, line) in lines.enumerated() {
             if index < firstBodyLine { continue }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -221,6 +226,24 @@ enum QuickLookMarkdownRenderer {
                     tableRows = []
                     inTable = false
                 }
+                continue
+            }
+
+            // A picture embedded as base64 (`[image1]: data:image/png;base64,…`, Codex / Google
+            // Docs exports): its definition line is never shown — the app hides it too — and the
+            // appex draws no pictures, so its use below reads as the 🖼 placeholder.
+            if let definition = referenceDefinition(line),
+               definition.destination.lowercased().hasPrefix("data:image/"),
+               index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty || referenceDefinition(lines[index - 1]) != nil {
+                continue
+            }
+            if let reference = ownLineReferenceImage(trimmed), definedLabels.contains(reference.label) {
+                flushParagraph()
+                closeAllLists()
+                let label = reference.alt.isEmpty ? "Image" : reference.alt
+                var attrs = bodyAttributes()
+                attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: paragraphSpacing)
+                output.append(NSAttributedString(string: "🖼 \(label)\n", attributes: attrs))
                 continue
             }
 
@@ -635,6 +658,8 @@ enum QuickLookMarkdownRenderer {
     /// The destination's filename, query and fragment removed. Mirrors
     /// `MarkdownPreviewRenderer.imageFilename` so the placeholder label matches the app's.
     private static func imageFilename(from url: String) -> String {
+        // A base64 picture has no file name (mirrors the app).
+        if url.lowercased().hasPrefix("data:image/") { return "" }
         let path = url.split(separator: "?", maxSplits: 1).first.map(String.init) ?? url
         let withoutFragment = path.split(separator: "#", maxSplits: 1).first.map(String.init) ?? path
         let last = withoutFragment.split(separator: "/").last.map(String.init) ?? withoutFragment
@@ -698,6 +723,63 @@ enum QuickLookMarkdownRenderer {
         var childBase = baseAttributes
         childBase[.font] = fontAdding(trait, to: baseAttributes[.font] as? NSFont)
         return applyInlineFormatting(to: inner, baseAttributes: childBase)
+    }
+
+    // MARK: Reference definitions (mirror of `MarkdownReferenceDefinition`)
+
+    private static let definitionPattern = try! NSRegularExpression(
+        pattern: #"^ {0,3}\[((?:[^\]\\\n]|\\.){1,999})\]:[ \t]*(?:<([^<>\n]*)>|([^\s<][^\s]*))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$"#
+    )
+    private static let referenceImagePattern = try! NSRegularExpression(pattern: #"^!\[([^\]\n]*)\](?:\[([^\]\n]*)\])?$"#)
+
+    static func normalizedLabel(_ label: String) -> String {
+        label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
+    }
+
+    static func referenceDefinition(_ line: String) -> (label: String, destination: String)? {
+        guard line.trimmingCharacters(in: .whitespaces).hasPrefix("[") else { return nil }
+        let ns = line as NSString
+        guard let match = definitionPattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let label = ns.substring(with: match.range(at: 1))
+        guard !label.hasPrefix("^"), !normalizedLabel(label).isEmpty else { return nil }
+        let bracketed = match.range(at: 2)
+        let destination = bracketed.location != NSNotFound ? ns.substring(with: bracketed) : ns.substring(with: match.range(at: 3))
+        return (label, destination)
+    }
+
+    static func ownLineReferenceImage(_ trimmed: String) -> (alt: String, label: String)? {
+        guard trimmed.hasPrefix("![") else { return nil }
+        let ns = trimmed as NSString
+        guard let match = referenceImagePattern.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        let alt = ns.substring(with: match.range(at: 1))
+        let labelRange = match.range(at: 2)
+        let raw = (labelRange.location == NSNotFound || labelRange.length == 0) ? alt : ns.substring(with: labelRange)
+        let label = normalizedLabel(raw)
+        return label.isEmpty ? nil : (alt, label)
+    }
+
+    static func referenceDefinitionLabels(in lines: [String]) -> Set<String> {
+        var labels: Set<String> = []
+        var open: (character: Character, length: Int)?
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let first = trimmed.first, first == "`" || first == "~" {
+                let run = trimmed.prefix { $0 == first }.count
+                if run >= 3 {
+                    if let fence = open {
+                        if fence.character == first, run >= fence.length, trimmed.dropFirst(run).allSatisfy({ $0 == " " || $0 == "\t" }) { open = nil }
+                    } else {
+                        open = (first, run)
+                    }
+                    continue
+                }
+            }
+            if open != nil { continue }
+            guard let definition = referenceDefinition(line) else { continue }
+            let previousOK = index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty || referenceDefinition(lines[index - 1]) != nil
+            if previousOK { labels.insert(normalizedLabel(definition.label)) }
+        }
+        return labels
     }
 
     private static func fontAdding(_ trait: NSFontDescriptor.SymbolicTraits, to font: NSFont?) -> NSFont {

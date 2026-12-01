@@ -160,4 +160,29 @@ final class MarkdownSlidesTests: XCTestCase {
         let deck = SlideDeck(text: text, startingAt: (text as NSString).range(of: "C").location)
         XCTAssertEqual(deck.index, 2)
     }
+
+    /// The quick check never hides a real break: wherever `split` finds two slides, it says yes.
+    func testQuickCheckAgreesWithTheSplit() {
+        let notes = [
+            "A\n\n---\n\nB", "A\n\n- - -\nB", "A\n\n   ----  \nB", "A\r\n\r\n---\r\n\r\nB",
+            "\u{FEFF}A\n\n---\n\nB", "A\n\n\t---\t\nB", "A\n\n---", "---\ntitle: x\n---\n\nA\n\n---\n\nB",
+            "- item\n- item", "A - b - c", "one---two", "A\n\n***\n\nB", "", "-", "---",
+            "A\u{2028}---\u{2028}B", "A\n\n-\u{00A0}-\u{00A0}-\n\nB",
+        ]
+        for note in notes where MarkdownSlides.split(note).count >= 2 {
+            XCTAssertTrue(MarkdownSlides.mayHaveBreak(note as NSString), note)
+        }
+        XCTAssertFalse(MarkdownSlides.mayHaveBreak("- item\n- item\nA - b" as NSString))
+        XCTAssertFalse(MarkdownSlides.mayHaveBreak("one---two" as NSString))
+    }
+
+    /// A note with a multi-megabyte embedded picture and no break is answered without the split.
+    func testQuickCheckSkipsAnEmbeddedPicture() {
+        let payload = String(repeating: "iVBORw0KGgoAAAANSUhEUgAA+/==", count: 300_000)
+        let text = "# Note\n\n![][a]\n\n[a]: data:image/png;base64," + payload + "\n"
+        let start = CFAbsoluteTimeGetCurrent()
+        XCTAssertFalse(MarkdownSlides.isPresentable(text))
+        XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 0.1)
+        XCTAssertTrue(MarkdownSlides.isPresentable(text + "\n---\n\nTwo"))
+    }
 }

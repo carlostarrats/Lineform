@@ -877,6 +877,7 @@ struct DocumentScreen: View {
             },
             onReadAloud: { readAloudFromMenu() },
             onPresent: { presentFromMenu() },
+            onConvertImages: { convertImagesFromMenu() },
             onShowHistoryPassage: { id in showHistoryFromMenu(passage: id) },
             onAskAI: {
                 closeWordMenu()
@@ -923,6 +924,14 @@ struct DocumentScreen: View {
         closeWordMenu(overlapping: true) {
             guard let exportCommands, exportCommands.speechState == .idle else { return }
             ExportRows.perform(.start, commands: exportCommands, selection: positionKeeper.editor?.selectedRange, mode: displayMode)
+        }
+    }
+
+    /// Convert to Linked Images: the menu closes, then the editor writes the note's embedded
+    /// images into `images/` beside it and links them (one undo step).
+    private func convertImagesFromMenu() {
+        closeWordMenu {
+            positionKeeper.editor?.convertAllEmbeddedImagesToLinked()
         }
     }
 

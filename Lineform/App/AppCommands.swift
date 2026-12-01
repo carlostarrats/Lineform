@@ -228,6 +228,10 @@ enum AppMenuConfiguration {
         "Link",
         "Insert Table",
         "Reformat Table",
+        "Image",
+        "Embed in Note",
+        "Save as File and Link",
+        "Convert to Linked Images",
         "Convert to Plain Text",
         "Convert to Markdown",
         // View menu
@@ -245,7 +249,11 @@ enum AppMenuConfiguration {
         // Window menu
         "New Window",
         // Help menu
-        "Lineform Guide"
+        "Lineform Guide",
+        "Rate Lineform…",
+        "Send Feedback…",
+        "Share Lineform…",
+        "Get Lineform for iPhone…"
     ]
 
     static func formatCommandTitles(for textFormat: LineformTextFormat) -> [String] {
@@ -299,6 +307,25 @@ final class LineformTextFormatMenuState: ObservableObject {
     func setCanConvertNotes(_ canConvert: Bool) {
         guard canConvertNotes != canConvert else { return }
         canConvertNotes = canConvert
+        NSApp.mainMenu?.update()
+    }
+
+    /// Format ▸ Image: the one choice the caret's picture offers (nil: no picture at the caret).
+    @Published private(set) var imageEmbedChoice: ImageEmbedMenuChoice?
+
+    func setImageEmbedChoice(_ choice: ImageEmbedMenuChoice?) {
+        guard imageEmbedChoice != choice else { return }
+        imageEmbedChoice = choice
+        NSApp.mainMenu?.update()
+    }
+
+    /// Format ▸ Image ▸ Convert to Linked Images is offered: the key window's note has embedded
+    /// pictures it can write as files.
+    @Published private(set) var canConvertImagesToLinked = false
+
+    func setCanConvertImagesToLinked(_ canConvert: Bool) {
+        guard canConvertImagesToLinked != canConvert else { return }
+        canConvertImagesToLinked = canConvert
         NSApp.mainMenu?.update()
     }
 
@@ -720,6 +747,25 @@ struct AppCommands: Commands {
                     NSApp.sendAction(#selector(LineformTextView.reformatMarkdownTable(_:)), to: nil, from: nil)
                 }
                 .keyboardShortcut("r", modifiers: [.command, .control])
+
+                Menu(String(localized: "Image")) {
+                    Button(String(localized: "Embed in Note")) {
+                        NSApp.sendAction(#selector(LineformTextView.embedImageInNote(_:)), to: nil, from: nil)
+                    }
+                    .disabled(textFormatMenuState.imageEmbedChoice != .embedInNote)
+
+                    Button(String(localized: "Save as File and Link")) {
+                        NSApp.sendAction(#selector(LineformTextView.saveImageAsFileAndLink(_:)), to: nil, from: nil)
+                    }
+                    .disabled(textFormatMenuState.imageEmbedChoice != .saveAsFileAndLink)
+
+                    if textFormatMenuState.canConvertImagesToLinked {
+                        Divider()
+                        Button(String(localized: "Convert to Linked Images")) {
+                            NSApp.sendAction(#selector(LineformTextView.convertImagesToLinked(_:)), to: nil, from: nil)
+                        }
+                    }
+                }
 
                 Divider()
             }

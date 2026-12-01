@@ -172,6 +172,8 @@ extension LineformTextView {
 
     override func deleteBackward() {
         guard !refusesEditForAI() else { return }
+        // Backspace just after a picture's chip removes the whole picture, one undo step.
+        if deletesEmbeddedImageFoldBackward() { return }
         super.deleteBackward()
     }
 

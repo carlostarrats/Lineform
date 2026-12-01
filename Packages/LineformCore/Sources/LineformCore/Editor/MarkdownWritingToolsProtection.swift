@@ -213,6 +213,17 @@ public enum MarkdownWritingToolsProtection {
             CFStringGetCharacterFromInlineBuffer(&buffer, index)
         }
 
+        @inline(__always)
+        func lineHasMathDelimiter(from start: Int, to end: Int) -> Bool {
+            var index = start
+            while index < end {
+                let u = unit(index)
+                if u == dollar || u == backslash { return true }
+                index += 1
+            }
+            return false
+        }
+
         while offset <= length {
             var scan = offset
             while scan < length, unit(scan) != newlineUnit {
@@ -291,8 +302,10 @@ public enum MarkdownWritingToolsProtection {
             } else if let opensBlock {
                 mathBlockStart = offset
                 mathBlockDelimiter = opensBlock
-            } else if contentsEnd > scopeStart {
-                // The ONLY allocating branch, and only for lines that can produce output.
+            } else if contentsEnd > scopeStart, lineHasMathDelimiter(from: lower, to: contentsEnd) {
+                // The ONLY allocating branch, and only for lines that can produce output. Lines
+                // with no `$` or `\` can hold no math, so they never allocate: a multi-megabyte
+                // embedded-picture line (base64) used to be copied and trimmed on every keystroke.
                 let line = text.substring(with: NSRange(location: offset, length: contentLength))
                 let trimmed = line.trimmingCharacters(in: lineTrimCharacters)
                 if MathBlockFence.singleLineBlock(trimmed) != nil {

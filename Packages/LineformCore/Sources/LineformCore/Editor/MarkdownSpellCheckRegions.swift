@@ -33,6 +33,9 @@ public enum MarkdownSpellCheckRegions {
             .tokens(in: text, scope: scope)
             .filter { suppressedInlineKinds.contains($0.kind) }
             .map(\.range)
+        // Embedded picture data (`data:image/…;base64,…`) is never prose: checking a picture's
+        // megabytes of base64 took seconds after every pause on the iPhone.
+        suppressed += MarkdownTokenStyler.embeddedPayloads(in: text, scope: scope, longerThan: 0)
 
         return subtracting(suppressed, from: clamped)
     }

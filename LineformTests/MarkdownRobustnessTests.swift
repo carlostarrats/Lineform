@@ -59,6 +59,7 @@ final class MarkdownRobustnessTests: XCTestCase {
             case .table: return "table"
             case .fencedCode: return "fencedCode"
             case .image: return "image"
+            case .imageDefinition: return "imageDefinition"
             case .frontMatter: return "frontMatter"
             }
         }

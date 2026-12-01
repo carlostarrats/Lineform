@@ -50,6 +50,8 @@ final class MarkdownStructureInventoryTests: XCTestCase {
         ```
 
         ![alt](image.png)
+
+        [pic]: data:image/png;base64,AAAA
         """
         let source = markdownSourceLines(in: fixture)
         // The structure map asks for front matter, as Read does.
@@ -73,13 +75,14 @@ final class MarkdownStructureInventoryTests: XCTestCase {
             case .fencedCode: name = "fencedCode"; expected = .whole
             case .image: name = "image"; expected = .whole
             case .frontMatter: name = "frontMatter"; expected = .whole
+            case .imageDefinition: name = "imageDefinition"; expected = .whole
             }
             seen.insert(name)
             XCTAssertEqual(MarkdownStructureMap.protection(of: block), expected, name)
         }
         XCTAssertEqual(seen, [
             "lines", "singleLineMath", "fencedMath", "mermaid", "horizontalRule", "blockquote",
-            "callout", "list", "table", "fencedCode", "image", "frontMatter",
+            "callout", "list", "table", "fencedCode", "image", "frontMatter", "imageDefinition",
         ])
 
         // And every whole block contributes no prose at all.

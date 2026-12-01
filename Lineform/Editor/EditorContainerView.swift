@@ -1515,6 +1515,7 @@ struct EditorContainerView: View {
             requestedScrollToTopRange: requestedScrollRange,
             profile: displayProfile,
             documentDirectory: currentFileURL?.deletingLastPathComponent(),
+            documentURL: currentFileURL,
             smoothsHorizontalInsetChanges: false,
             searchRanges: searchMatches,
             activeSearchRange: activeSearchRange,

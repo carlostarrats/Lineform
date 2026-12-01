@@ -139,6 +139,11 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
     private let mermaidProvider = MermaidImageProvider()
     private let mathProvider = MathImageProvider()
     private let imageProvider = ImageAttachmentProvider()
+    /// ONE background provider per view: a big embedded (base64) picture decodes off the main
+    /// thread and the view re-renders once when it lands (`rerenderAfterEmbeddedImageDecode`).
+    private lazy var embeddedImageProvider = EmbeddedImageProvider(mode: .background(onDecoded: { [weak self] in
+        self?.rerenderAfterEmbeddedImageDecode()
+    }))
     private let diagramLog = DiagramLogStore()
     private let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
     private static let visibleTopRangeReportDebounce: TimeInterval = 0.08
@@ -439,7 +444,8 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
                 diagramLog: diagramLog,
                 appVersion: appVersion,
                 documentDirectory: documentDirectory,
-                imageProvider: imageProvider
+                imageProvider: imageProvider,
+                embeddedImageProvider: embeddedImageProvider
             )
         )
         renderedText = text
@@ -454,6 +460,20 @@ final class MarkdownPreviewTextView: NSTextView, NSTextViewDelegate {
         updateSpokenWord()
         // Pills moved with the new content; recompute their pointing-hand cursor rects.
         window?.invalidateCursorRects(for: self)
+    }
+
+    /// An embedded picture finished decoding in the background: render the SAME text once more
+    /// (bypassing the unchanged-text guard) so it replaces its placeholder, keeping the reader's
+    /// scroll position.
+    private func rerenderAfterEmbeddedImageDecode() {
+        guard let text = renderedText, let profile = renderedProfile else { return }
+        let origin = enclosingScrollView?.contentView.bounds.origin
+        renderedText = nil
+        apply(text: text, profile: profile, documentDirectory: renderedDocumentDirectory)
+        if let origin, let scrollView = enclosingScrollView {
+            scrollView.contentView.setBoundsOrigin(origin)
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
     }
 
     /// Scale block diagram/equation attachments to the current window's available width, in place,

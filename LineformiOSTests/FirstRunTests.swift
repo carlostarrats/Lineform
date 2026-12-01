@@ -166,7 +166,7 @@ final class FirstRunTests: XCTestCase {
     }
 
     func testEveryPointHasItsOwnSymbol() {
-        XCTAssertEqual(FirstRunCopy.pointItems.count, 4)
+        XCTAssertEqual(FirstRunCopy.pointItems.count, 5)
         for point in FirstRunCopy.pointItems {
             XCTAssertNotNil(UIImage(systemName: point.symbol), "'\(point.symbol)' is not an SF Symbol")
             XCTAssertFalse(point.title.isEmpty)

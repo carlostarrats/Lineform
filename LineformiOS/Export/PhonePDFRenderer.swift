@@ -48,7 +48,16 @@ enum PhonePDFRenderer {
         documentDirectory: URL?
     ) -> NSAttributedString {
         guard preset.rendersMarkdown else {
-            return ExportContent.rawSource(text: text, preset: preset)
+            // Embedded (base64) pictures are drawn under their source line, fitted to the paper's
+            // content box (spec 2026-11-30); linked pictures stay as today.
+            let content = paper.contentSize(preset: preset)
+            return ExportContent.rawSource(
+                text: text,
+                preset: preset,
+                contentWidth: content.width,
+                maxPictureHeight: content.height,
+                scale: attachmentScale
+            )
         }
         return ExportContent.styled(
             text: text,

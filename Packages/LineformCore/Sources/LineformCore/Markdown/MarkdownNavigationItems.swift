@@ -52,7 +52,7 @@ public struct MarkdownNavigationItems: Equatable, Sendable {
                 for index in firstLine...lastLine {
                     links.append(contentsOf: Self.linkLabels(in: source.lines[index], at: source.ranges[index].location))
                 }
-            case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image, .frontMatter:
+            case .singleLineMath, .fencedMath, .mermaid, .horizontalRule, .fencedCode, .image, .frontMatter, .imageDefinition:
                 continue
             }
         }
