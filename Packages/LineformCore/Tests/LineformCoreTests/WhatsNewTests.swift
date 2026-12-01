@@ -62,26 +62,51 @@ final class WhatsNewTests: XCTestCase {
 
     func testNothingAsksAgainAfterRate() {
         let now = Date()
-        XCTAssertTrue(ReviewAskPolicy.canShowCard(defaults: defaults, now: now))
+        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: now))
         ReviewAskPolicy.noteRateTapped(defaults: defaults)
         let later = now.addingTimeInterval(1000 * 86_400)
-        XCTAssertFalse(ReviewAskPolicy.canShowCard(defaults: defaults, now: later))
         XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: later))
     }
 
-    func testCardCooldownAndAWeekQuietAfterIt() {
+    /// Owner, 2026-12-01: never one thing right after another.
+    func testAskDaysApartAndTheReviewSheetAWeekAfterAnything() {
         let now = Date()
-        ReviewAskPolicy.noteCardShown(defaults: defaults, now: now)
+        XCTAssertTrue(PromptSpacing.allowsShowing(defaults: defaults, now: now))
+        PromptSpacing.noteShown(defaults: defaults, now: now)
+        XCTAssertFalse(PromptSpacing.allowsShowing(defaults: defaults, now: now.addingTimeInterval(60)))
+        XCTAssertTrue(PromptSpacing.allowsShowing(defaults: defaults, now: now.addingTimeInterval(PromptSpacing.minimumGap + 1)))
+        // The review sheet waits a week after What's New or an announcement.
         let soon = now.addingTimeInterval(3 * 86_400)
-        XCTAssertFalse(ReviewAskPolicy.canShowCard(defaults: defaults, now: soon))
         XCTAssertTrue(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: soon))
-        let afterQuiet = now.addingTimeInterval(ReviewAskPolicy.quietAfterCard + 1)
+        let afterQuiet = now.addingTimeInterval(PromptSpacing.quietBeforeReview + 1)
         XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults, now: afterQuiet))
-        XCTAssertTrue(ReviewAskPolicy.canShowCard(defaults: defaults, now: now.addingTimeInterval(ReviewAskPolicy.cardCooldown + 1)))
     }
 
-    func testAutomaticPromptUntouchedWhenCardNeverShown() {
-        XCTAssertFalse(ReviewAskPolicy.suppressesAutomaticPrompt(defaults: defaults))
+    func testWhatsNewWaitsForALaterLaunchAfterAnotherAsk() {
+        let now = Date()
+        PromptSpacing.noteShown(defaults: defaults, now: now)
+        XCTAssertFalse(WhatsNewGate.shouldShow(
+            release: on, appVersion: "2.0", finishedOnboardingBefore: true, defaults: defaults,
+            environment: [:], allowsForcing: false, now: now.addingTimeInterval(3600)
+        ))
+        XCTAssertTrue(WhatsNewGate.shouldShow(
+            release: on, appVersion: "2.0", finishedOnboardingBefore: true, defaults: defaults,
+            environment: [:], allowsForcing: false, now: now.addingTimeInterval(PromptSpacing.minimumGap + 1)
+        ))
+    }
+
+    func testAnAnnouncementStillUpKeepsShowingButANewOneWaits() {
+        let now = Date()
+        PromptSpacing.noteAnnouncementShown(id: "a", defaults: defaults, now: now)
+        let soon = now.addingTimeInterval(3600)
+        XCTAssertTrue(PromptSpacing.allowsAnnouncement(id: "a", defaults: defaults, now: soon))
+        XCTAssertFalse(PromptSpacing.allowsAnnouncement(id: "b", defaults: defaults, now: soon))
+        // Seeing it again on a later launch does not push other asks back.
+        PromptSpacing.noteAnnouncementShown(id: "a", defaults: defaults, now: now.addingTimeInterval(2 * 86_400))
+        XCTAssertTrue(PromptSpacing.allowsShowing(defaults: defaults, now: now.addingTimeInterval(2 * 86_400)))
+        // What's New (or the review sheet) after it: the waiting announcement takes its turn later.
+        PromptSpacing.noteShown(defaults: defaults, now: now.addingTimeInterval(2 * 86_400))
+        XCTAssertFalse(PromptSpacing.allowsAnnouncement(id: "a", defaults: defaults, now: now.addingTimeInterval(2 * 86_400 + 60)))
     }
 
     func testAutomaticCadenceNeverMoreThanOnceAWeek() {

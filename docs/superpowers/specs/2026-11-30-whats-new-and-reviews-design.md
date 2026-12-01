@@ -42,33 +42,26 @@ Five points, same words on both:
   - More than one workspace: "Add folders from the cloud services you use, in Settings."
   - Continue.
 
-## 3. The review ask (step 2 of the same card)
+## 3. The review ask (apart from What's New)
 
-- Top: Lineform's real first-launch intro (`FirstLaunchIntro/index.html`): the wordmark writes
-  itself over the glass shader, colour field at the iPhone welcome's strength (1.8). No tagline,
-  no Start button. System font (SF Pro), like onboarding. The card is always light, like onboarding.
-- "Help Lineform grow" / "It's free, with no ads or account. Reviews help people find it."
-- Tags: Free · No ads · Mac and iPhone.
-- "Not happy? Send feedback" (everyone, always) → email to support@lineform.app with the app
-  version and OS filled in.
-- **Rate Lineform** → Apple's own star sheet (`AppStore.requestReview(in:)`). If Apple's sheet
-  doesn't appear within a second (Apple allows it three times a year; TestFlight never shows it),
-  Lineform opens the App Store's write-a-review page instead.
-- After Rate: "Want to say more?" / "A few words in a review help people decide. Sharing helps
-  too." with **Write a review** (App Store write-review page) and **Share Lineform** (share sheet
-  with the App Store link).
-- Not now closes.
-- Shown only after What's New. Owner, 2026-11-30: ask often (it's free), within Apple's rules,
-  never more than once a week, and never again once someone tapped Rate.
-  - `ReviewAskPolicy`: after Rate (card, About or Help), nothing asks again. The card comes with
-    each What's New, no sooner than 60 days after the last one. Apple's automatic prompt waits 7
-    days after the card.
-  - `AutomaticReviewCadence` (both apps): after 3 sessions with a saved write spanning 3 days, then
-    with each new version or every 30 days, whichever comes first, never within 7 days of the last
-    ask. Apple shows its sheet at most three times a year, so weekly asks would spend all three
-    in the first weeks; 30 days spreads them out.
-- Lineform can't know whether someone actually left a rating (Apple doesn't say); tapping Rate is
-  treated as having rated.
+Owner, 2026-12-01, after opening TestFlight build 57: the card asked for a rating right after
+What's New. "It should be two separate things and some distance between the two ... you should
+never show one thing then one thing right afterwards. It should always be some time spaced out."
+So the card's review step (the intro artwork, "Help Lineform grow", Rate / Not now, "Want to say
+more?") was removed from both apps, and every ask is spaced apart:
+
+- What's New says what is new and nothing else; Continue closes it.
+- The stars are only ever Apple's own sheet, asked by `AutomaticReviewCadence` (both apps): after 3
+  sessions with a saved write spanning 3 days, then with each new version or every 30 days,
+  whichever comes first, never within 7 days of the last ask. Apple shows its sheet at most three
+  times a year, so weekly asks would spend all three in the first weeks; 30 days spreads them out.
+- `PromptSpacing` (both apps): What's New, an announcement and the review sheet each note when they
+  showed. The next What's New or announcement waits a day (What's New then shows at a later
+  launch); the review sheet waits a week (`quietBeforeReview`). An announcement still up and not
+  dismissed is not a new ask; once something else showed, it waits its turn too.
+- `ReviewAskPolicy`: once Rate is tapped (About on iPhone, the Help menu on the Mac), nothing asks
+  again. Lineform can't know whether someone actually left a rating (Apple doesn't say); tapping
+  Rate is treated as having rated.
 
 ## 4. Always there
 
@@ -82,23 +75,18 @@ Five points, same words on both:
 - Asks are frequent (see § 3); nothing is "never again".
 - The card follows onboarding's fixed light look in Dark Mode (the intro has no dark version).
 - Mac write-review link uses `macappstore://`; everything else `https://apps.apple.com/app/id6800480078`.
-- The review step's artwork is the real intro, laid out at a screen's height and cropped to its
-  middle band (the shader's swirls scale with the page; a short page drew them small and pale).
-  That band is the welcome's calmest part, so its colour field is 2.4 rather than 1.8.
-- "Want to say more?": Write a review opens the review page and closes the card; Share stays.
-  The iPhone sheet closes with a swipe down; the Mac card with Esc.
+- The iPhone sheet closes with a swipe down; the Mac card with Esc.
 - A "New task" that turns the flag on is the only step left before this ships: flip
   `WhatsNewRelease.current.isEnabled` and bump the marketing version to 2.0 at release.
 
 ## Built (2026-11-30)
 
 - LineformCore: `WhatsNew.swift` (`WhatsNewRelease`, `WhatsNewGate`, `AppVersionOrder`,
-  `ReviewAskPolicy`), `LineformLinks` (App Store, write-review, feedback mail, `IntroArtworkScript`).
+  `PromptSpacing`, `ReviewAskPolicy`), `LineformLinks` (App Store, write-review, feedback mail).
 - iPhone: `LineformiOS/FirstRun/WhatsNewSheet.swift`, presented from `DocumentScreen`
   (`canPresentWhatsNew`; announcements and the automatic review prompt wait), About rows.
 - Mac: `Lineform/App/WhatsNewCard.swift` (`WhatsNewPresenter`, launched from
   `LineformAppDelegate`; never with the first-launch intro), Help menu items in `AppCommands`.
 - Finishing onboarding on either app marks the release seen.
 - No "Also new" line (owner, 2026-11-30): the three headlines only.
-- The review step's wordmark sits low in the artwork band, close to the title (owner, 2026-11-30).
 - Send feedback opens a new email to support@lineform.app (the contact the privacy and terms pages publish); there is no feedback page.
