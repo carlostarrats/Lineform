@@ -28,7 +28,17 @@ Skipped: showing Lineform inside Claude or Codex (an MCP view, decisions record 
 - The box is built from system parts (SF Symbol `checkmark`, the system material, the system font,
   Dynamic Type), so it looks native. Apple has no public API for its own "Copied" box, so this
   is a custom piece and is listed in `custom-ui-register.md`.
-- Mac: the same box, as the extension's small window (mockup approved 2026-12-01).
+- Mac: the same box (mockup approved 2026-12-01). macOS dims the sharing window and shows the
+  box centred over it; measured by hand from TextEdit on 2026-12-01: "Saved" visible for 0.9 s, then
+  about 0.2 s of fade, and the sharing window is active again. The failure box grows to fit its text,
+  and Return presses OK. Found by hand: a Mac text selection arrives as the item's content text
+  with no attachments (handled), and the view needs a real starting frame or it stays 0×0 and
+  draws nothing.
+- iPhone (owner ruling, 2026-12-01: option A): iOS always presents a share extension in the
+  sharing app's own full-height sheet, and the extension can't resize or hide it with public API.
+  A see-through workaround made the box float, but the host app drew a white card sliding away
+  on exit, and it depended on undocumented view layout. So the box sits in Apple's own sheet,
+  which then slides away. That sheet is native and updates with iOS.
 
 ### What it accepts
 
@@ -49,7 +59,7 @@ extra step:
 |---|---|
 | iCloud available (Release) | Lineform's iCloud folder: `iCloud.com.lineform.app` `/Documents` (iCloud Drive › Lineform), on both devices. Same folder as `DocumentFolderResolver`. |
 | iPhone, iCloud off | The app group `group.com.lineform.app`, folder `Shared Notes/`. The app moves it into On My iPhone › Lineform the next time it becomes active (coordinated move, never overwriting). |
-| Mac, iCloud off (and every Debug build) | The app group `TV4QZT7A7X.com.lineform.app` (Mac form), folder `Shared Notes/`. The next time Lineform becomes active, the note opens as a new note, the way New Lineform Note does today (staged, so it can be Saved As anywhere). |
+| Mac, iCloud off (and every Debug build) | The app group `TV4QZT7A7X.com.lineform.app` (Mac form), folder `Shared Notes/`. The next time Lineform becomes active, the note is moved into New Lineform Note's staging folder and opens as a TAB in the frontmost window, placed the way File ▸ Open places files (a blank Untitled tab is replaced). Several waiting notes open as several tabs, never several windows. |
 
 Small calls I made (per the "make small calls myself" rule):
 
@@ -57,6 +67,12 @@ Small calls I made (per the "make small calls myself" rule):
   `AutosavePlanner` in LineformCore, the same as a new iPhone note. A name is never reused or
   overwritten (`coordinatedWrite(..., replaceExisting: false)`, with a retry on a name clash).
 - The text is written exactly as received, apart from the line endings the codec keeps.
+- A note moved out of `Shared Notes/` is named from its text again where it lands, never from the
+  name it waited under ("Notes 2" stays "Notes …", never "Notes 2 2").
+- Testing a Debug build on the Mac: the team-prefixed app group opens only for a binary signed by
+  that team, and Debug signs ad hoc, so an ad hoc Debug extension fails with "Couldn't save". Re-sign
+  the built app and extension with the Apple Development identity (keeping their entitlements) to
+  test by hand. Release is signed by the team, so this only affects local testing.
 - "Saved" means saved on disk in Lineform's storage. In the iCloud-off cases, the file sits in
   the app group until Lineform next opens. It's on disk either way, so nothing is lost, and
   "Saved" is true.

@@ -33,6 +33,9 @@
         $item.attachments, $attachment,
         ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
         OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "net.daringfireball.markdown"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.rtf"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.rtfd"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.flat-rtfd"
         OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
             AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
     ).@count == $item.attachments.@count

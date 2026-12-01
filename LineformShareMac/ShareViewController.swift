@@ -20,7 +20,9 @@ final class ShareViewController: NSViewController {
     private var hasStarted = false
 
     override func loadView() {
-        let material = NSVisualEffectView()
+        // A definite starting frame: the share session lays the view out at its own frame, and a
+        // view with no frame stays 0×0 and draws nothing (found by hand, 2026-12-01).
+        let material = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 220, height: 120))
         material.material = .popover
         material.blendingMode = .behindWindow
         material.state = .followsWindowActiveState
@@ -30,8 +32,10 @@ final class ShareViewController: NSViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         material.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: material.topAnchor, constant: 24),
-            stack.bottomAnchor.constraint(equalTo: material.bottomAnchor, constant: -20),
+            // Centred, not pinned: the share session may keep the box at its first size.
+            stack.centerYAnchor.constraint(equalTo: material.centerYAnchor),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: material.topAnchor, constant: 20),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: material.bottomAnchor, constant: -20),
             stack.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 28),
             stack.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -28),
             material.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
@@ -41,8 +45,12 @@ final class ShareViewController: NSViewController {
         preferredContentSize = NSSize(width: 220, height: 120)
     }
 
-    override func viewDidAppear() {
-        super.viewDidAppear()
+    // The save starts when the view loads, not when it appears: on the Mac the share session can
+    // hold the view without ever calling `viewDidAppear` until it has a size, and the text must not
+    // wait on presentation (found by hand, 2026-12-01: nothing was written and the sharing window
+    // stayed dimmed).
+    override func viewDidLoad() {
+        super.viewDidLoad()
         guard !hasStarted else { return }
         hasStarted = true
         let items = (extensionContext?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }
@@ -106,7 +114,9 @@ final class ShareViewController: NSViewController {
 
     private func fitToContent() {
         view.layoutSubtreeIfNeeded()
-        preferredContentSize = view.fittingSize
+        let size = view.fittingSize
+        view.setFrameSize(size)
+        preferredContentSize = size
     }
 
     private func announce(_ text: String) {

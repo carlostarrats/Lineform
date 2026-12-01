@@ -140,6 +140,20 @@ final class SharedNoteWriterTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: first.url.path))
     }
 
+    /// A note that waited as "Notes 2" (its name was taken in the app group) is named from its
+    /// text again where it lands, never "Notes 2 2" (found by hand, 2026-12-01).
+    func testPickupNamesTheNoteFromItsTextNotItsWaitingName() throws {
+        let device = root.appendingPathComponent("On My iPhone", isDirectory: true)
+        try FileManager.default.createDirectory(at: device, withIntermediateDirectories: true)
+        try Data("kept".utf8).write(to: device.appendingPathComponent("Notes 2.md"))
+        _ = try writer().save("Notes\none")
+        _ = try writer().save("Notes\ntwo")
+
+        let moved = SharedNotePickup.moveAll(from: shared, into: device)
+        XCTAssertEqual(Set(moved.map(\.url.lastPathComponent)), ["Notes.md", "Notes 3.md"])
+        XCTAssertEqual(try String(contentsOf: device.appendingPathComponent("Notes 2.md"), encoding: .utf8), "kept")
+    }
+
     func testPickupKeepsTheSourceWhenTheWriteFails() throws {
         let device = root.appendingPathComponent("On My iPhone", isDirectory: true)
         let note = try writer().save("Important")

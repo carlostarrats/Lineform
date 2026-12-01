@@ -254,8 +254,10 @@ public enum SharedNotePickup {
             }
     }
 
-    /// Moves every waiting note from `source` into `destination` under its own name (or the next
-    /// free one: "Notes 2.md"). Each note is read and written coordinated, never over an existing
+    /// Moves every waiting note from `source` into `destination`, named from its text again by the
+    /// rules every new note follows (`DocumentNaming`, the next free name: "Notes 2.md"), not from
+    /// the name it waited under, which may already carry a number ("Notes 2" → "Notes 2 2"). A
+    /// note whose bytes are not text keeps its waiting name. Each note is read and written coordinated, never over an existing
     /// file, and its source is deleted only after the write succeeded; a note that could not be
     /// read or written stays where it is for the next try. Blocking I/O: call it off main.
     public static func moveAll(
@@ -268,17 +270,18 @@ public enum SharedNotePickup {
         var moved: [Moved] = []
         for note in notes {
             guard let data = CoordinatedFileAccess.read(note) else { continue }
-            guard let url = writeNew(data, named: note.lastPathComponent, in: destination, using: write) else { continue }
+            let base = (try? SharedNoteWriter.text(ofFileData: data)).flatMap(DocumentNaming.baseName(fromText:))
+                ?? (note.lastPathComponent as NSString).deletingPathExtension
+            guard let url = writeNew(data, base: base, in: destination, using: write) else { continue }
             moved.append(Moved(url: url, data: data))
             CoordinatedFileAccess.remove(note)
         }
         return moved
     }
 
-    /// Writes `data` as a new file in `folder`, named `fileName` or its next free variant.
-    static func writeNew(_ data: Data, named fileName: String, in folder: URL,
+    /// Writes `data` as a new file in `folder`, named `<base>.md` or its next free variant.
+    static func writeNew(_ data: Data, base: String, in folder: URL,
                          using write: SharedNoteWriter.ExclusiveWrite) -> URL? {
-        let base = (fileName as NSString).deletingPathExtension
         var taken: Set<String> = []
         for _ in 0..<SharedNoteWriter.maximumAttempts {
             let name = DocumentNaming.uniqueFileName(

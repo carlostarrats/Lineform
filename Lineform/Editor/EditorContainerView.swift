@@ -513,6 +513,12 @@ struct EditorContainerView: View {
             guard notificationMatchesActiveWindow(notification) else { return }
             presentOpenDocumentsPanel()
         }
+        .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.openFiles.name)) { notification in
+            guard let payload = notification.object as? LineformAppNotification.OpenFilesPayload,
+                  !payload.isHandled, payload.windowNumber == windowNumber else { return }
+            payload.isHandled = true
+            openFilesAsTabs(payload.urls)
+        }
         .onReceive(NotificationCenter.default.publisher(for: LineformAppNotification.closeTab.name)) { notification in
             guard notificationMatchesActiveWindow(notification) else { return }
             requestCloseTab()
@@ -2145,6 +2151,18 @@ struct EditorContainerView: View {
     }
 
     private func presentOpenDocumentsPanel() {
+        // Ask the document controller for its native, type-filtered Open panel and take only the
+        // authorized URLs. Calling `openDocument` would hand them back to DocumentGroup, which is
+        // exactly what creates a second window before Lineform can place the file in a tab.
+        NSDocumentController.shared.beginOpenPanel { urls in
+            guard let urls else { return }
+            openFilesAsTabs(urls)
+        }
+    }
+
+    /// Places files the way File ▸ Open does: the first replaces a disposable blank tab, the rest
+    /// (and every file when there is no blank) open as new tabs in this window.
+    private func openFilesAsTabs(_ urls: [URL]) {
         let shouldReplaceActiveTab: Bool
         if let activeTab = tabStore.selectedTab {
             shouldReplaceActiveTab = OpenDocumentTabPlacement.shouldReplaceActiveTab(
@@ -2158,23 +2176,17 @@ struct EditorContainerView: View {
             shouldReplaceActiveTab = false
         }
 
-        // Ask the document controller for its native, type-filtered Open panel and take only the
-        // authorized URLs. Calling `openDocument` would hand them back to DocumentGroup, which is
-        // exactly what creates a second window before Lineform can place the file in a tab.
-        NSDocumentController.shared.beginOpenPanel { urls in
-            guard let urls else { return }
-            for (index, url) in urls.enumerated() {
-                let intent: SidebarOpenIntent = shouldReplaceActiveTab && index == 0
-                    ? .replaceCurrent
-                    : .newTab
-                openSidebarFile(
-                    url,
-                    intent: intent,
-                    whenOpenedHere: {
-                        NSDocumentController.shared.noteNewRecentDocumentURL(url)
-                    }
-                )
-            }
+        for (index, url) in urls.enumerated() {
+            let intent: SidebarOpenIntent = shouldReplaceActiveTab && index == 0
+                ? .replaceCurrent
+                : .newTab
+            openSidebarFile(
+                url,
+                intent: intent,
+                whenOpenedHere: {
+                    NSDocumentController.shared.noteNewRecentDocumentURL(url)
+                }
+            )
         }
     }
 

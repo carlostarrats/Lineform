@@ -9,8 +9,10 @@ import LineformCore
 ///    wrote is recorded as Lineform's own write, so it never gets an amber dot.
 /// 2. Notes in the app group's `Shared Notes/` (iCloud off, and every Debug build) are MOVED into
 ///    the ShortcutNotes staging folder first (so they are never opened twice), recorded, then
-///    opened as new notes the way New Lineform Note does: a real autosaving document the writer
-///    can Save As anywhere. A source is deleted only after its copy is written.
+///    opened as real autosaving documents the writer can Save As anywhere. They open as TABS in
+///    the frontmost document window, placed the way File ▸ Open places files (several shares
+///    opened as several windows when this went through Launch Services, found by hand
+///    2026-12-01). A source is deleted only after its copy is written.
 @MainActor
 enum MacSharedNotePickup {
     private static var observer: NSObjectProtocol?
@@ -32,9 +34,29 @@ enum MacSharedNotePickup {
         isRunning = true
         Task {
             let notes = await Task.detached(priority: .utility) { pickUp() }.value
-            for url in notes { LineformShortcutSupport.openInLineform(url) }
+            await open(notes)
             isRunning = false
         }
+    }
+
+    /// Opens `notes` as tabs in the frontmost document window. At a cold launch that window may
+    /// not exist yet, or not be listening yet, so delivery is retried for up to 3 s until a window
+    /// confirms it took them; failing that, each note goes through Launch Services (a window per
+    /// note, but never a note left unopened).
+    private static func open(_ notes: [URL]) async {
+        guard !notes.isEmpty else { return }
+        for _ in 0..<30 {
+            if let window = NSApp.orderedWindows.first(where: { $0.windowController?.document != nil && $0.isVisible }) {
+                let payload = LineformAppNotification.OpenFilesPayload(windowNumber: window.windowNumber, urls: notes)
+                LineformAppNotification.openFiles.post(object: payload)
+                if payload.isHandled {
+                    window.makeKeyAndOrderFront(nil)
+                    return
+                }
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        for url in notes { LineformShortcutSupport.openInLineform(url) }
     }
 
     nonisolated private static func pickUp() -> [URL] {

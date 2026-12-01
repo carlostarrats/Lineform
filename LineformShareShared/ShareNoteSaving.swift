@@ -1,6 +1,11 @@
 import Foundation
 import LineformCore
 import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 /// The half of the Share extensions both platforms share (compiled into `LineformShareiOS` and
 /// `LineformShareMac` by file reference): turns what the sharing app handed over into note texts,
@@ -64,8 +69,12 @@ enum ShareNoteSaving {
             var links: [URL] = []
             for provider in item.attachments ?? [] {
                 let types = provider.registeredTypeIdentifiers.compactMap(UTType.init)
-                if let textType = types.first(where: { $0.conforms(to: .plainText) || $0.conforms(to: markdown) }) {
-                    switch await load(provider, textType.identifier) {
+                // Plain text or Markdown first; rich text (TextEdit, Notes, many chat apps hand over
+                // RTF) only when that is all there is, read as its plain characters.
+                let textType = types.first(where: { $0.conforms(to: .plainText) || $0.conforms(to: markdown) })
+                    ?? types.first(where: { richTextTypes.contains($0) })
+                if let textType {
+                    switch await load(provider, textType.identifier, richText: richTextTypes.contains(textType)) {
                     case .file(let data):
                         do { notes.append(try SharedNoteWriter.text(ofFileData: data)) } catch let error as SharedNoteError {
                             firstFailure = firstFailure ?? error
@@ -80,6 +89,13 @@ enum ShareNoteSaving {
                 } else if types.contains(where: { $0.conforms(to: .url) && !$0.conforms(to: .fileURL) }) {
                     if case .link(let link) = await load(provider, UTType.url.identifier) { links.append(link) }
                 }
+            }
+            // A text selection shared on the Mac (TextEdit, Notes, many apps) arrives as the item's
+            // content text with no attachments at all (found by hand, 2026-12-01).
+            if pieces.isEmpty, links.isEmpty, (item.attachments ?? []).isEmpty,
+               let content = item.attributedContentText?.string,
+               content.contains(where: { !$0.isWhitespace }) {
+                if let link = webLink(alone: content) { links.append(link) } else { pieces.append(content) }
             }
             if pieces.isEmpty, let link = links.first {
                 notes.append(SharedNoteWriter.noteText(forLink: link, title: title(of: item)))
@@ -106,8 +122,12 @@ enum ShareNoteSaving {
     /// the provider is done with it.
     private struct Box: @unchecked Sendable { let value: NSSecureCoding? }
 
+    /// Rich text the extension accepts and reads as plain characters (never HTML: decoding it
+    /// needs WebKit).
+    private static let richTextTypes: [UTType] = [.rtf, .rtfd, .flatRTFD]
+
     @MainActor
-    private static func load(_ provider: NSItemProvider, _ type: String) async -> Loaded {
+    private static func load(_ provider: NSItemProvider, _ type: String, richText: Bool = false) async -> Loaded {
         let box = await withCheckedContinuation { (continuation: CheckedContinuation<Box, Never>) in
             provider.loadItem(forTypeIdentifier: type, options: nil) { item, _ in
                 continuation.resume(returning: Box(value: item))
@@ -124,6 +144,12 @@ enum ShareNoteSaving {
             return .text(text)
         case let attributed as NSAttributedString:
             return .text(attributed.string)
+        case let data as Data where richText:
+            let documentType: NSAttributedString.DocumentType = type == UTType.rtf.identifier ? .rtf : .rtfd
+            let attributed = try? NSAttributedString(
+                data: data, options: [.documentType: documentType], documentAttributes: nil
+            )
+            return attributed.map { Loaded.text($0.string) } ?? .none
         case let data as Data:
             // A file's bytes or a text's: either way the codec keeps them exactly.
             return (try? SharedNoteWriter.text(ofFileData: data)).map(Loaded.text) ?? .none

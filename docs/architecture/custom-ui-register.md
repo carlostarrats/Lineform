@@ -42,7 +42,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 | Reading Experience panel | The native inspector's surface | `Lineform/ReadingExperience/ReadingExperiencePopover.swift` (`ReadingExperienceInspector`); AI drawer shares the slot (`Lineform/AI/AIDrawer.swift`) | Takes the page colour, own close button | Background, close ✕, header vs. a native inspector |
 | First-launch intro | A welcome window / `NSButton` | `Lineform/App/FirstLaunchIntroOverlay.swift` (`FirstLaunchIntroWindow`, `FirstLaunchIntroStartButtonView`) | The intro art sets the button's shape; hand-drawn button | Button focus ring, hover, keyboard and VoiceOver still work |
 | First-launch welcome and What's New cards | A sheet | `FirstLaunchWelcomeView` in `Lineform/App/FirstLaunchIntroOverlay.swift`, `Lineform/App/WhatsNewCard.swift` | Same card as the iPhone's steps (owner §32) | Card, dim layer, button styles |
-| "Saved to Lineform" box (**being built**) | The system "Copied" HUD | `LineformShareMac` extension (planned); spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font | Size, corner, material and timing vs. the system HUD |
+| "Saved to Lineform" box | The system "Copied" HUD | `LineformShareMac/ShareViewController.swift`; spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font | Size, corner, material and timing vs. the system HUD |
 
 ## iPhone
 
@@ -63,7 +63,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 | Preview link button | A toolbar toggle button | `PreviewLinkButton` in `LineformiOS/Read/PreviewSplit.swift` | Mac's link button in the floating chrome | Glass, blue wash |
 | Quiet notice | A system banner / toast (no public API) | `QuietNotice` in `LineformiOS/DocumentScreen.swift` | A calm notice that never blocks typing | Capsule, material, text style |
 | First run | An onboarding sheet | `LineformiOS/FirstRun/FirstRunOverlay.swift`, `FirstRunLineView.swift` | The Mac's wordmark writing itself | Buttons, status bar style |
-| "Saved to Lineform" box (**being built**) | The system "Copied" HUD | `LineformShareiOS` extension (planned); spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font, Dynamic Type | Size, corner, material and timing vs. the system HUD |
+| "Saved to Lineform" box (sits inside Apple's own share-extension sheet; owner chose that, 2026-12-01) | The system "Copied" HUD | `LineformShareiOS/ShareViewController.swift`; spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font, Dynamic Type | Size, corner, material and timing vs. the system HUD |
 
 ## Both
 
