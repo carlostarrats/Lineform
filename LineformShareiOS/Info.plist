@@ -29,7 +29,9 @@
     extensionItems, $item,
     SUBQUERY (
         $item.attachments, $attachment,
-        ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+        ANY $attachment.registeredTypeIdentifiers UTI-EQUALS "public.plain-text"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-EQUALS "public.utf8-plain-text"
+        OR ANY $attachment.registeredTypeIdentifiers UTI-EQUALS "public.utf16-plain-text"
         OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "net.daringfireball.markdown"
         OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.rtf"
         OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.rtfd"

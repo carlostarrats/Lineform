@@ -42,7 +42,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 | Reading Experience panel | The native inspector's surface | `Lineform/ReadingExperience/ReadingExperiencePopover.swift` (`ReadingExperienceInspector`); AI drawer shares the slot (`Lineform/AI/AIDrawer.swift`) | Takes the page colour, own close button | Background, close ✕, header vs. a native inspector |
 | First-launch intro | A welcome window / `NSButton` | `Lineform/App/FirstLaunchIntroOverlay.swift` (`FirstLaunchIntroWindow`, `FirstLaunchIntroStartButtonView`) | The intro art sets the button's shape; hand-drawn button | Button focus ring, hover, keyboard and VoiceOver still work |
 | First-launch welcome and What's New cards | A sheet | `FirstLaunchWelcomeView` in `Lineform/App/FirstLaunchIntroOverlay.swift`, `Lineform/App/WhatsNewCard.swift` | Same card as the iPhone's steps (owner §32) | Card, dim layer, button styles |
-| "Saved to Lineform" box | The system "Copied" HUD | `LineformShareMac/ShareViewController.swift`; spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font | Size, corner, material and timing vs. the system HUD |
+| "Saved to Lineform" box | The system "Copied" HUD | `LineformShareMac/ShareViewController.swift`; spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font | Size (one fixed 260 × 140 pt: the share session never resizes it, so the longest failure reason must still fit), corner, material and timing vs. the system HUD |
 
 ## iPhone
 

@@ -53,7 +53,8 @@ which ships with macOS), so a note it makes is named exactly like one made in Li
   [lineform.app/hooks.html](https://lineform.app/hooks.html). For OpenAI Codex, GitHub Copilot
   CLI and Devin, whose hooks don't say which file changed, install `lineform-hook` too (it
   runs `lineform recent` on the session's folder, or does the same with `open` when the
-  command isn't installed):
+  command isn't installed). Codex runs a hook only after you trust it once: type `/hooks` in
+  Codex and trust the Lineform hook.
 
 ```sh
 mkdir -p ~/.local/bin && curl -fsSL https://raw.githubusercontent.com/carlostarrats/Lineform/main/skills/lineform/bin/lineform-hook -o ~/.local/bin/lineform-hook && chmod +x ~/.local/bin/lineform-hook

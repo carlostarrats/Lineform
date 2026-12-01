@@ -30,8 +30,11 @@ Skipped: showing Lineform inside Claude or Codex (an MCP view, decisions record 
   is a custom piece and is listed in `custom-ui-register.md`.
 - Mac: the same box (mockup approved 2026-12-01). macOS dims the sharing window and shows the
   box centred over it; measured by hand from TextEdit on 2026-12-01: "Saved" visible for 0.9 s, then
-  about 0.2 s of fade, and the sharing window is active again. The failure box grows to fit its text,
-  and Return presses OK. Found by hand: a Mac text selection arrives as the item's content text
+  about 0.2 s of fade, and the sharing window is active again. Return presses OK on the failure
+  box. The box is one fixed size, 260 × 140 pt: the share session shows the view at the size it has
+  when first presented and ignores every later change (the view's frame, `preferredContentSize`
+  and the window's size were all tried), so it starts big enough for the longest failure reason
+  (checked by hand with "Lineform's notes folder isn't available.", which fits on one line). Found by hand: a Mac text selection arrives as the item's content text
   with no attachments (handled), and the view needs a real starting frame or it stays 0×0 and
   draws nothing.
 - iPhone (owner ruling, 2026-12-01: option A): iOS always presents a share extension in the
@@ -49,6 +52,12 @@ Skipped: showing Lineform inside Claude or Codex (an MCP view, decisions record 
   one) and the link. Saving the article itself is item 53 and isn't part of this work.
 - Anything else (images, PDFs): the extension doesn't offer itself
   (`NSExtensionActivationRule`).
+- Plain text is matched with `UTI-EQUALS` (`public.plain-text`, `public.utf8-plain-text`,
+  `public.utf16-plain-text`), never `UTI-CONFORMS-TO`: source code (`public.swift-source` and
+  the rest) conforms to plain text, and with conforms the extension was offered for a `.swift`
+  file (found by hand, 2026-12-01). Markdown and rich text still use conforms. On iPhone the
+  Lineform icon can still appear for a code file: that is the app's own "open in" (its document
+  types claim plain text, as before), not the extension.
 
 ### Where the note goes
 
@@ -154,6 +163,14 @@ whose docs confirm an after-edit hook (Claude Code, Codex, Cursor, Gemini CLI, C
 each verified against that agent's current docs, with `open -b` as the fallback. Agents without
 hooks use `lineform watch` or the skill/AGENTS.md instruction ("after writing a note, run
 `lineform <file>`").
+
+Tested by hand on 2026-12-01: every command (`new` by argument and stdin, name clashes, CRLF kept,
+empty text and missing files refused, `watch` with a burst and the skipped folders, `recent`,
+`lineform-hook` with and without the command installed); Claude Code 2.1.326 running the page's
+recipe (the note opened after Write and after Edit, a `.py` file didn't); Codex CLI 0.153.0, which
+skips a hook silently until it is trusted once with `/hooks`, so the page and README say so. Gemini
+CLI, Cursor, Copilot, Cline, Aider and Devin aren't installed here: their recipes are checked
+against their docs only.
 
 `web/hooks.html` currently points to an "Install Command Line Tool…" menu item that was removed. It is
 corrected to the new command.

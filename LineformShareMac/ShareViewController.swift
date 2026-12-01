@@ -15,14 +15,20 @@ final class ShareViewController: NSViewController {
     private static let savedDuration: TimeInterval = 1.0
     /// With VoiceOver on, the time the announcement is given before the view closes.
     private static let voiceOverDuration: TimeInterval = 3.0
+    /// The box's one size. The share session shows the view at the size it has when it is first
+    /// presented and ignores every later change (the view's frame, `preferredContentSize` and the
+    /// window's own size were all tried by hand, 2026-12-01: a failure reason was cut off). So the
+    /// box starts big enough for the longest failure: title, a two-line reason and OK.
+    private static let boxSize = NSSize(width: 260, height: 140)
+    private static let sideInset: CGFloat = 28
 
     private let stack = NSStackView()
     private var hasStarted = false
 
     override func loadView() {
-        // A definite starting frame: the share session lays the view out at its own frame, and a
-        // view with no frame stays 0×0 and draws nothing (found by hand, 2026-12-01).
-        let material = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 220, height: 120))
+        // A definite frame: the share session lays the view out at its own frame, and a view with
+        // no frame stays 0×0 and draws nothing (found by hand, 2026-12-01).
+        let material = NSVisualEffectView(frame: NSRect(origin: .zero, size: Self.boxSize))
         material.material = .popover
         material.blendingMode = .behindWindow
         material.state = .followsWindowActiveState
@@ -32,17 +38,15 @@ final class ShareViewController: NSViewController {
         stack.translatesAutoresizingMaskIntoConstraints = false
         material.addSubview(stack)
         NSLayoutConstraint.activate([
-            // Centred, not pinned: the share session may keep the box at its first size.
+            // Centred in the fixed box (see `boxSize`).
             stack.centerYAnchor.constraint(equalTo: material.centerYAnchor),
-            stack.topAnchor.constraint(greaterThanOrEqualTo: material.topAnchor, constant: 20),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: material.bottomAnchor, constant: -20),
-            stack.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: 28),
-            stack.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -28),
-            material.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
-            material.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: material.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: material.bottomAnchor, constant: -16),
+            stack.leadingAnchor.constraint(equalTo: material.leadingAnchor, constant: Self.sideInset),
+            stack.trailingAnchor.constraint(equalTo: material.trailingAnchor, constant: -Self.sideInset),
         ])
         view = material
-        preferredContentSize = NSSize(width: 220, height: 120)
+        preferredContentSize = Self.boxSize
     }
 
     // The save starts when the view loads, not when it appears: on the Mac the share session can
@@ -70,7 +74,6 @@ final class ShareViewController: NSViewController {
         symbol.contentTintColor = .labelColor
         stack.addArrangedSubview(symbol)
         stack.addArrangedSubview(label(message, style: .headline, color: .labelColor))
-        fitToContent()
         announce(message)
 
         let duration = NSWorkspace.shared.isVoiceOverEnabled ? Self.voiceOverDuration : Self.savedDuration
@@ -91,7 +94,6 @@ final class ShareViewController: NSViewController {
         ok.keyEquivalent = "\r"
         stack.setCustomSpacing(14, after: stack.arrangedSubviews[stack.arrangedSubviews.count - 1])
         stack.addArrangedSubview(ok)
-        fitToContent()
         view.window?.makeFirstResponder(ok)
         // Never goes away by itself.
         announce("\(title). \(failure.reason)")
@@ -108,15 +110,8 @@ final class ShareViewController: NSViewController {
         label.font = NSFont.preferredFont(forTextStyle: style)
         label.textColor = color
         label.alignment = .center
-        label.preferredMaxLayoutWidth = 264
+        label.preferredMaxLayoutWidth = Self.boxSize.width - 2 * Self.sideInset
         return label
-    }
-
-    private func fitToContent() {
-        view.layoutSubtreeIfNeeded()
-        let size = view.fittingSize
-        view.setFrameSize(size)
-        preferredContentSize = size
     }
 
     private func announce(_ text: String) {

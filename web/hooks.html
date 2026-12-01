@@ -210,7 +210,9 @@ exit 0</pre>
        {"type": "command", "command"}; omitting "matcher" matches every tool; PostToolUse runs after
        Bash, apply_patch, MCP and other local tools; stdin has "cwd" ("Working directory for the
        session"); "Plain text on stdout is ignored"; project .codex/hooks.json loads only in
-       trusted projects. -->
+       trusted projects; "Non-managed hooks must be reviewed and trusted before they run" (trust via
+       /hooks in the CLI). Tested by hand 2026-12-01 with codex-cli 0.153.0: an untrusted hook is
+       skipped silently by `codex exec`. -->
   <h4>OpenAI Codex CLI</h4>
   <p>In <code>~/.codex/hooks.json</code> (all projects) or <code>.codex/hooks.json</code> (a
     trusted project):</p>
@@ -227,6 +229,8 @@ exit 0</pre>
 }</pre>
   <p class="doc">Docs: <a href="https://learn.chatgpt.com/docs/hooks">Codex hooks</a>. No
     <code>matcher</code>, so it also catches notes written by shell commands.</p>
+  <p>Then trust it once: start <code>codex</code>, type <code>/hooks</code> and trust the
+    Lineform hook. Codex skips a hook you haven't trusted, without a message.</p>
 
   <!-- GitHub Copilot: https://docs.github.com/en/copilot/reference/hooks-configuration, checked
        2026-12-01. {"version": 1, "hooks": {"postToolUse": [{"type": "command", "bash": ...,
