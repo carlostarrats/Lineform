@@ -1532,14 +1532,17 @@ format row of 2026-11-24.
   (2026-12-02). Aa swaps the editor's keyboard for an empty input view and drops the bar (the
   caret stays in the page) and presents `FormatSheetController`, Apple's standard page sheet: the
   title "Format" at the leading edge (title-3 bold, no glass) and the system close button
-  (`UIBarButtonItem(systemItem: .close)`). The page behind is never dimmed
+  (`UIBarButtonItem(systemItem: .close)`), with the system undo arrow
+  (`arrow.uturn.backward`) beside it: dimmed until something changes in the sheet, then one tap
+  undoes one change, dimming again once the sheet's changes are undone. The page behind is never dimmed
   (`largestUndimmedDetentIdentifier`): the writer sees and taps the text; the sheet's current
   style follows the caret. One custom detent, as tall as its contents. ✕ or a swipe down closes
   it and the keyboard and bar come back (`formatSheetDidClose`); the page losing focus (Read)
   closes it. Inside: the heading styles in one sideways capsule, each at its size (26/21/18/16/
   14/13 bold, Body 16), the current one a solid Lineform-blue pill with white text; then pill
   groups of icon buttons with thin separators, every button the same width (`WeightedRow`):
-  B I S | Code, then Quote Link | Spelling. A level applies as one undo step and the sheet stays.
+  B I S | Code, then Quote Link | Spelling, all SF Symbols (`bold`, `italic`, `strikethrough`,
+  …; never hand-drawn letters — the bar's B and I use the same symbols). A level applies as one undo step and the sheet stays.
 - **The paperclip** (`LineformiOSTextView+ImagePicker.swift`): Add Photo (`PHPickerViewController`,
   several at once, in order, no library permission), Take Photo (`UIImagePickerController`'s
   camera; hidden without one), Add File (`UIDocumentPickerViewController`, several at once), all
