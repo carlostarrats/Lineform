@@ -57,7 +57,11 @@ final class OpenDocument: ImageInsertionHost {
     /// The open file, or nil for a new document that has not been saved yet.
     private(set) var url: URL?
     /// The text the editor shows.
-    private(set) var text = ""
+    private(set) var text = "" { didSet { textRevision &+= 1 } }
+    /// Counts every change of `text`. Views that only need to know THAT it changed watch this:
+    /// `.onChange(of: text)` compares the old and new text whole on every keystroke
+    /// (`TextIdentity`).
+    private(set) var textRevision = 0
     /// The text as of the last moment memory equalled disk: open, our own save, or a reload.
     private(set) var lastSyncedText = ""
     /// Markdown, or plain text: a `.txt` file opens as plain text, and Convert to Plain Text turns
@@ -281,7 +285,7 @@ final class OpenDocument: ImageInsertionHost {
             try? await open(stored, onlyIntoUntouchedDocument: true)
         }
         // Text typed before the folder was known has been waiting for it.
-        if text != lastSyncedText { scheduleAutosave() }
+        if !TextIdentity.same(text, lastSyncedText) { scheduleAutosave() }
     }
 
     /// The folder new documents save into. The first caller starts resolving it off the main
@@ -624,7 +628,8 @@ final class OpenDocument: ImageInsertionHost {
 
     /// The writer changed the text.
     func edit(_ newText: String) {
-        guard newText != text else { return }
+        // Unit for unit (`TextIdentity`): this runs on every keystroke.
+        guard !TextIdentity.same(newText, text) else { return }
         text = newText
         // The editor's storage hook shifted the marks already; an edit it did not report (Read's
         // fallback with no editor) drops them rather than leave them on the wrong text.
@@ -711,7 +716,7 @@ final class OpenDocument: ImageInsertionHost {
     /// `edit` through its binding), or straight through `edit` when no editor is mounted. False
     /// when nothing changed, or the editor refused it (an input method is composing).
     private func applyReadEdit(_ newText: String) -> Bool {
-        guard newText != text else { return false }
+        guard !TextIdentity.same(newText, text) else { return false }
         if let readEditor {
             return readEditor.applyReadEdit(newText)
         }
@@ -739,7 +744,7 @@ final class OpenDocument: ImageInsertionHost {
     func flush() async -> Bool {
         autosaveTask?.cancel()
         autosaveTask = nil
-        guard text != lastSyncedText else { return true }
+        guard !TextIdentity.same(text, lastSyncedText) else { return true }
         if url == nil, newDocumentFolder == nil, saveFolder == nil {
             await resolveSaveFolder()
         }
@@ -761,7 +766,7 @@ final class OpenDocument: ImageInsertionHost {
     private func saveNow() -> Bool {
         autosaveTask?.cancel()
         autosaveTask = nil
-        guard text != lastSyncedText else { return true }
+        guard !TextIdentity.same(text, lastSyncedText) else { return true }
         guard let folder = url?.deletingLastPathComponent() ?? newDocumentFolder ?? saveFolder else { return false }
         let saved = save(text, in: folder)
         saveFailed = !saved
@@ -775,8 +780,9 @@ final class OpenDocument: ImageInsertionHost {
         // A name can be taken between planning and writing (another device, Files); then plan
         // again with that name counted as taken. A few tries is plenty.
         for _ in 0..<5 {
-            let existingNames = Self.existingNames(in: folder).union(takenNames)
-            switch planner.textChanged(textToSave, existingNames: existingNames) {
+            // The folder is listed only if the planner has to choose a name (every autosave of a
+            // large iCloud or provider folder listed it otherwise).
+            switch planner.textChanged(textToSave, existingNames: { Self.existingNames(in: folder).union(takenNames) }) {
             case .none:
                 return true
             case .create(let fileName):
@@ -927,7 +933,7 @@ final class OpenDocument: ImageInsertionHost {
         changeMarkRecords?.records.noteWrite(MarkdownFileCodec.encode(copy.text), to: destination)
         planner = AutosavePlanner(existingFileName: destination.lastPathComponent, isNamedFromFirstLine: false)
         setLastSyncedText(copy.text)
-        if text != lastSyncedText { saveNow() }
+        if !TextIdentity.same(text, lastSyncedText) { saveNow() }
         return true
     }
 
@@ -988,7 +994,7 @@ final class OpenDocument: ImageInsertionHost {
         }
         // The latest fingerprints go to the synced store now (only if anything made the records).
         defer { changeMarkRecords?.existing?.flushNow() }
-        if text == lastSyncedText || url != nil || newDocumentFolder != nil || saveFolder != nil {
+        if TextIdentity.same(text, lastSyncedText) || url != nil || newDocumentFolder != nil || saveFolder != nil {
             saveNow()
             history?.persist(text: text)
             // Shared History is written on a queue: on disk before the assertion ends.

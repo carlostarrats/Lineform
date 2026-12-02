@@ -39,9 +39,15 @@ public struct AutosavePlanner: Equatable, Sendable {
     /// The action for saving `text`. `existingNames` are the file names in the folder (the
     /// document's own file may be among them).
     public mutating func textChanged(_ text: String, existingNames: Set<String>) -> Action {
+        textChanged(text, existingNames: { existingNames })
+    }
+
+    /// The same, asking for the folder's names only when a name has to be chosen (a new file, or
+    /// a first line that changed): a plain save of an existing file never lists the folder.
+    public mutating func textChanged(_ text: String, existingNames listNames: () -> Set<String>) -> Action {
         guard let fileName else {
             guard let base = DocumentNaming.baseName(fromText: text) else { return .none }
-            let name = DocumentNaming.uniqueFileName(base: base, existingNames: existingNames)
+            let name = DocumentNaming.uniqueFileName(base: base, existingNames: listNames())
             self.fileName = name
             namedBase = base
             return .create(fileName: name)
@@ -54,7 +60,7 @@ public struct AutosavePlanner: Equatable, Sendable {
         // The document's own name is free for it to keep: without this, a case-only change
         // ("hello" to "Hello") would collide with itself and become "Hello 2.md".
         let ownKey = Self.comparisonKey(fileName)
-        let others = existingNames.filter { Self.comparisonKey($0) != ownKey }
+        let others = listNames().filter { Self.comparisonKey($0) != ownKey }
         let name = DocumentNaming.uniqueFileName(base: base, existingNames: others)
         namedBase = base
         guard name != fileName else { return .write }

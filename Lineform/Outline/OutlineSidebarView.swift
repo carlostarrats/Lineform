@@ -1900,11 +1900,77 @@ final class OutlineFileBrowserStore: ObservableObject {
     }
 
     private func saveSnapshot(_ items: [OutlineFileTreeItem], defaultsKey: String) {
+        pendingSnapshotSaves.removeValue(forKey: defaultsKey)?.cancel()
         guard let data = try? JSONEncoder().encode(items) else {
             return
         }
 
         defaults.set(data, forKey: defaultsKey)
+    }
+
+    /// Snapshot saves waiting out `datesOnlySnapshotDelay`, by defaults key.
+    private var pendingSnapshotSaves: [String: DispatchWorkItem] = [:]
+    static let datesOnlySnapshotDelay: TimeInterval = 5
+
+    /// A scan that differs from the last one only in dates: the writer's own autosave of the open
+    /// file, every time. The snapshot (a cache for the next launch) still follows, but once the
+    /// saves stop, encoded off the main thread: encoding the whole tree and rewriting preferences
+    /// on main after every autosave was work the size of the folder, per save, per window.
+    private func saveSnapshotSoon(_ items: [OutlineFileTreeItem], defaultsKey: String) {
+        pendingSnapshotSaves.removeValue(forKey: defaultsKey)?.cancel()
+        let generation = snapshotGeneration[defaultsKey] ?? 0
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.snapshotGeneration[defaultsKey] == generation else { return }
+            self.pendingSnapshotSaves[defaultsKey] = nil
+            // Same convention as `performScan`: everything but the encoding runs on main.
+            nonisolated(unsafe) let store = { [weak self] (data: Data) in
+                // A newer scan since then wins, and a removed workspace keeps no snapshot.
+                guard let self, self.snapshotGeneration[defaultsKey] == generation,
+                      self.keepsSnapshot(forKey: defaultsKey)
+                else { return }
+                self.defaults.set(data, forKey: defaultsKey)
+            }
+            DispatchQueue.global(qos: .utility).async {
+                guard let data = try? JSONEncoder().encode(items) else { return }
+                DispatchQueue.main.async { store(data) }
+            }
+        }
+        pendingSnapshotSaves[defaultsKey] = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.datesOnlySnapshotDelay, execute: work)
+    }
+
+    /// iCloud's snapshot always; a workspace's only while that workspace is still listed.
+    private func keepsSnapshot(forKey defaultsKey: String) -> Bool {
+        defaultsKey == Self.iCloudSnapshotDefaultsKey
+            || slots.contains { WorkspaceFolderList.snapshotKey(for: $0.id) == defaultsKey }
+    }
+
+    /// Bumped by every scan applied for a key, so a deferred save never lands over a newer tree.
+    private var snapshotGeneration: [String: Int] = [:]
+
+    /// Whether two scans list the same files and folders, whatever their dates.
+    static func sameStructure(_ lhs: [OutlineFileTreeItem], _ rhs: [OutlineFileTreeItem]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for (left, right) in zip(lhs, rhs) {
+            guard left.url == right.url, left.name == right.name, left.isDirectory == right.isDirectory,
+                  left.isHidden == right.isHidden, left.isICloudPlaceholder == right.isICloudPlaceholder,
+                  sameStructure(left.children, right.children)
+            else { return false }
+        }
+        return true
+    }
+
+    /// The snapshot follows a changed scan: at once when files or folders changed, a little
+    /// later when only dates did. Returns whether the structure changed.
+    @discardableResult
+    private func snapshotChangedScan(_ items: [OutlineFileTreeItem], previous: [OutlineFileTreeItem], defaultsKey: String) -> Bool {
+        snapshotGeneration[defaultsKey, default: 0] += 1
+        if Self.sameStructure(items, previous) {
+            saveSnapshotSoon(items, defaultsKey: defaultsKey)
+            return false
+        }
+        saveSnapshot(items, defaultsKey: defaultsKey)
+        return true
     }
 
     /// Filter a cached tree for display against the current toggle. Live scans already honor
@@ -2031,13 +2097,15 @@ final class OutlineFileBrowserStore: ObservableObject {
     func applyICloudScan(_ items: [OutlineFileTreeItem], generation: UInt64) {
         assert(Thread.isMainThread, "applyICloudScan must run on the main thread (@Published mutation)")
         guard generation == iCloudScanGeneration else { return }
-        let itemsChanged = items != lastICloudItems
+        let previousItems = lastICloudItems
         lastICloudItems = items
-        if itemsChanged {
-            saveSnapshot(items, defaultsKey: Self.iCloudSnapshotDefaultsKey)
+        if items != previousItems,
+           snapshotChangedScan(items, previous: previousItems, defaultsKey: Self.iCloudSnapshotDefaultsKey) {
             // Keep the user's iCloud working set materialized locally. Evicted
             // (dataless) files otherwise show in search but fail to open or drag,
             // which is one of the failure modes that made files feel "lost."
+            // Only when files or folders changed: a scan that differs in dates alone is the
+            // writer's own autosave, and re-requesting every file after each one was wasted work.
             Self.ensureDownloaded(items, using: iCloudDownloader)
         }
 
@@ -2159,7 +2227,7 @@ final class OutlineFileBrowserStore: ObservableObject {
         assert(Thread.isMainThread, "applyWorkspaceScan must run on the main thread (@Published mutation)")
         guard generation == slot.generation, slot.url == url, slots.contains(where: { $0 === slot }) else { return }
         if items != slot.lastItems {
-            saveSnapshot(items, defaultsKey: WorkspaceFolderList.snapshotKey(for: slot.id))
+            snapshotChangedScan(items, previous: slot.lastItems, defaultsKey: WorkspaceFolderList.snapshotKey(for: slot.id))
         }
         slot.lastItems = items
 

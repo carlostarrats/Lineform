@@ -15,13 +15,15 @@ public final class DocumentSaveStatus: ObservableObject {
 
     @Published private var savedAtByDocumentID: [UUID: Date] = [:]
     private var savedTextByDocumentID: [UUID: String] = [:]
-    /// Hash of the last text written per document, used for dirty detection. Kept
-    /// separately from `savedTextByDocumentID` (which is capped for memory and only
-    /// feeds the reload baseline) because dirty detection has no live fallback: if it
-    /// were pruned, an open document would silently stop showing "Unsaved changes".
-    /// This map is tiny (one Int per doc) and shares `savedAt`'s never-pruned lifetime.
+    /// Hash of the last text written, for a document whose saved text was pruned
+    /// (`pruneSavedTexts`): dirty detection has no live fallback, so without it an open
+    /// document would silently stop showing "Unsaved changes". Made when the text is pruned,
+    /// never at a save: hashing the text on the main thread at every autosave cost 12–15 ms at
+    /// 280K characters. While the saved text is kept, `isDirty` compares against it directly.
     private var savedTextHashByDocumentID: [UUID: Int] = [:]
-    private var savedTextUTF8CountByDocumentID: [UUID: Int] = [:]
+    /// UTF-16 length of the last text written: a constant-time read on the text view's own
+    /// string, which is what a document holds after its first keystroke.
+    private var savedTextLengthByDocumentID: [UUID: Int] = [:]
 
     /// A transient signal published for each real write so the status bar can flash
     /// a green "Saved"/"Autosaved" confirmation. Distinct `sequence` per event so
@@ -44,12 +46,19 @@ public final class DocumentSaveStatus: ObservableObject {
     /// "Not saved yet" instead.
     public func isDirty(documentID: UUID, currentText: String) -> Bool {
         guard savedAtByDocumentID[documentID] != nil else { return false }
-        guard let savedHash = savedTextHashByDocumentID[documentID] else { return false }
-        // UTF-8 length first (O(1) on native strings): this runs on every status-bar render, and
-        // hashing a multi-megabyte note (embedded pictures) per keystroke cost seconds.
-        if let savedLength = savedTextUTF8CountByDocumentID[documentID], savedLength != currentText.utf8.count {
+        // Length first: this runs on every status-bar and tab-bar render, and hashing a
+        // multi-megabyte note (embedded pictures) per keystroke cost seconds.
+        if let savedLength = savedTextLengthByDocumentID[documentID],
+           savedLength != (currentText as NSString).length {
             return true
         }
+        // Then the saved text itself. A clean document holds the very string that was saved, so
+        // this answers at once; the hash it replaced walked the whole text on every render of a
+        // clean document (each clean tab, on every keystroke in another).
+        if let saved = savedTextByDocumentID[documentID] {
+            return !TextIdentity.same(saved, currentText)
+        }
+        guard let savedHash = savedTextHashByDocumentID[documentID] else { return false }
         return savedHash != currentText.hashValue
     }
 
@@ -92,8 +101,8 @@ public final class DocumentSaveStatus: ObservableObject {
     public func markSaved(documentID: UUID, at date: Date = Date(), text: String? = nil) {
         if let text {
             savedTextByDocumentID[documentID] = text
-            savedTextHashByDocumentID[documentID] = text.hashValue
-            savedTextUTF8CountByDocumentID[documentID] = text.utf8.count
+            savedTextHashByDocumentID[documentID] = nil
+            savedTextLengthByDocumentID[documentID] = (text as NSString).length
         }
         savedAtByDocumentID[documentID] = date
         pruneSavedTexts(keeping: documentID)
@@ -110,7 +119,10 @@ public final class DocumentSaveStatus: ObservableObject {
         }
         for staleID in byAge where staleID != documentID {
             guard savedTextByDocumentID.count > cap else { break }
-            savedTextByDocumentID.removeValue(forKey: staleID)
+            // Dirty detection outlives the text: its hash stands in from here on.
+            if let stale = savedTextByDocumentID.removeValue(forKey: staleID) {
+                savedTextHashByDocumentID[staleID] = stale.hashValue
+            }
         }
     }
 }

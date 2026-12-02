@@ -94,7 +94,7 @@ struct WordMenu: View {
     /// "Autosaved" would tell the writer nothing more.
     static func saveStateText(hasFile: Bool, text: String, lastSyncedText: String) -> String {
         guard hasFile else { return notSavedYetText }
-        return DocumentStatusText.saveState(isSaved: text == lastSyncedText, isAutosaved: false)
+        return DocumentStatusText.saveState(isSaved: TextIdentity.same(text, lastSyncedText), isAutosaved: false)
     }
 
     static func saveStateText(for document: OpenDocument) -> String {

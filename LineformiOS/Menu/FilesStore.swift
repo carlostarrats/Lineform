@@ -221,7 +221,13 @@ final class FilesStore {
     /// A failed rename or Trash, for the section's alert.
     private(set) var notice: String?
     /// The Workspace Folders, in the order added (kept while the switch is off).
-    private(set) var workspaces: [PhoneWorkspace] = []
+    /// Resolved on first use, not at launch (`loadWorkspacesIfNeeded`).
+    var workspaces: [PhoneWorkspace] {
+        loadWorkspacesIfNeeded()
+        return resolvedWorkspaces
+    }
+    private var resolvedWorkspaces: [PhoneWorkspace] = []
+    @ObservationIgnored private var hasLoadedWorkspaces = false
     /// Settings › Workspace Folders: while off, no workspace is listed, scanned or watched.
     private(set) var showsWorkspaces: Bool
     /// The iCloud Documents folder as of the last look, or nil. Looked up only while visible.
@@ -299,7 +305,10 @@ final class FilesStore {
             (try? resolver.resolve(data))?.url.lastPathComponent
         }
         showsWorkspaces = WorkspaceFolderList.isEnabled(in: defaults)
-        loadWorkspaces()
+        // With the switch off (the default) nothing reads the list at launch, so nothing is
+        // resolved: a bookmark into another app's file provider is a round trip to that app, on
+        // the main thread, per folder. The first read resolves them (`workspaces`).
+        if showsWorkspaces { loadWorkspacesIfNeeded() }
         // Settings writes the switch to the same defaults; follow it at once.
         settingsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
@@ -663,8 +672,10 @@ final class FilesStore {
     /// Reads the list and re-resolves each bookmark (refreshed when stale, its name updated after
     /// a rename), holding each scope for the store's lifetime. A bookmark that cannot be resolved
     /// or refreshed leaves that workspace unavailable, and nothing is scanned without access.
-    private func loadWorkspaces() {
-        workspaces = WorkspaceFolderList.load(from: defaults).folders.map(resolve)
+    private func loadWorkspacesIfNeeded() {
+        guard !hasLoadedWorkspaces else { return }
+        hasLoadedWorkspaces = true
+        resolvedWorkspaces = WorkspaceFolderList.load(from: defaults).folders.map(resolve)
     }
 
     private func resolve(_ folder: WorkspaceFolder) -> PhoneWorkspace {
@@ -697,11 +708,12 @@ final class FilesStore {
 
     /// A Workspace whose folder is gone, or is no longer a folder, reads as unavailable.
     private func checkWorkspaceFolders() {
-        for index in workspaces.indices where workspaces[index].state == .available {
-            guard let url = workspaces[index].url else { continue }
+        loadWorkspacesIfNeeded()
+        for index in resolvedWorkspaces.indices where resolvedWorkspaces[index].state == .available {
+            guard let url = resolvedWorkspaces[index].url else { continue }
             var isDirectory: ObjCBool = false
             if !FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) || !isDirectory.boolValue {
-                workspaces[index].state = .unavailable
+                resolvedWorkspaces[index].state = .unavailable
             }
         }
     }
@@ -744,7 +756,7 @@ final class FilesStore {
         var list = WorkspaceFolderList.load(from: defaults)
         list.append(folder)
         list.save(to: defaults)
-        workspaces.append(PhoneWorkspace(folder: folder, url: url, state: .available))
+        resolvedWorkspaces.append(PhoneWorkspace(folder: folder, url: url, state: .available))
         rebuildIndex()
         updateMonitors()
         Task { await self.rescan(.workspace(id)) }
@@ -763,7 +775,8 @@ final class FilesStore {
         var list = WorkspaceFolderList.load(from: defaults)
         list.remove(id: id)
         list.save(to: defaults)
-        workspaces.removeAll { $0.folder.id == id }
+        loadWorkspacesIfNeeded()
+        resolvedWorkspaces.removeAll { $0.folder.id == id }
         let rootID = FilesRootID.workspace(id)
         itemsByRoot[rootID] = nil
         scannedRoots.remove(rootID)

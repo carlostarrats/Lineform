@@ -79,6 +79,7 @@
 		1F0000410000000000000075 /* StylingPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000075 /* StylingPerformanceTests.swift */; };
 		1F00004100000000000000C1 /* PhonePerformanceBudgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00004000000000000000C1 /* PhonePerformanceBudgetTests.swift */; };
 		1F0000410000000000000029 /* ModePositionKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000029 /* ModePositionKeeper.swift */; };
+		1F0000F30000000000000002 /* LaunchKeyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000F30000000000000001 /* LaunchKeyboard.swift */; };
 		1F000041000000000000002A /* ModeSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000002A /* ModeSwitchTests.swift */; };
 		1F000041000000000000002B /* LinkedScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000002B /* LinkedScroll.swift */; };
 		1F000041000000000000002C /* PreviewSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000002C /* PreviewSplit.swift */; };
@@ -482,6 +483,7 @@
 		1F0000400000000000000075 /* StylingPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylingPerformanceTests.swift; sourceTree = "<group>"; };
 		1F00004000000000000000C1 /* PhonePerformanceBudgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhonePerformanceBudgetTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000029 /* ModePositionKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModePositionKeeper.swift; sourceTree = "<group>"; };
+		1F0000F30000000000000001 /* LaunchKeyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchKeyboard.swift; sourceTree = "<group>"; };
 		1F000040000000000000002A /* ModeSwitchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModeSwitchTests.swift; sourceTree = "<group>"; };
 		1F000040000000000000002B /* LinkedScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedScroll.swift; sourceTree = "<group>"; };
 		1F000040000000000000002C /* PreviewSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewSplit.swift; sourceTree = "<group>"; };
@@ -1389,6 +1391,7 @@
 				1F0000400000000000000028 /* ModeSwitch.swift */,
 				2B5D00000000000000000004 /* HeadingFlash.swift */,
 				1F0000400000000000000029 /* ModePositionKeeper.swift */,
+				1F0000F30000000000000001 /* LaunchKeyboard.swift */,
 				1F0000E10000000000000001 /* PhoneInk.swift */,
 				5DE600000000000000000001 /* OrientationGate.swift */,
 			);
@@ -2087,6 +2090,7 @@
 				1F0000410000000000000028 /* ModeSwitch.swift in Sources */,
 				2B5D00000000000000000005 /* HeadingFlash.swift in Sources */,
 				1F0000410000000000000029 /* ModePositionKeeper.swift in Sources */,
+				1F0000F30000000000000002 /* LaunchKeyboard.swift in Sources */,
 				1F0000410000000000000070 /* AboutSection.swift in Sources */,
 				1F0000E10000000000000002 /* PhoneInk.swift in Sources */,
 				5DE600000000000000000011 /* OrientationGate.swift in Sources */,

@@ -2009,3 +2009,21 @@ Spec `docs/superpowers/specs/2026-11-30-embedded-images-design.md`; rendering si
   afterwards is smooth (1.1 MB note: main thread 95% idle while typing). On the Mac, Debug-build
   background layout costs ~0.15 s per key in a 6 MB note. The real fix is keeping payloads out of
   the text storage (a follow-up).
+
+## Whole-text work after the first keystroke (2026-12-02)
+
+After the first keystroke `document.text` is the text view's own `NSString`, and Swift-native work
+on it is far slower than on a native string. Two places paid for that on the main thread:
+
+- `recomputeDerived` (0.2 s after each typing pause, and at each save) now copies the text to a
+  native string once (`TextIdentity.native`) before the word count, outline and slides checks.
+  The review's benchmark: counting 280K characters, 19 ms bridged against 0.25 ms native; the
+  copy costs about 0.4 ms. Search and a running presentation still get the original string.
+- `DocumentSaveStatus.isDirty` compares against the kept saved text (`TextIdentity.same`, unit
+  for unit) after the length check, instead of hashing the whole text on every render of a clean
+  document, which with several tabs open ran for each clean tab on every keystroke. The length is
+  UTF-16. The hash is made only when a saved text is pruned past the cap of 8, never at a save
+  (12–15 ms on main per autosave at 280K before).
+
+`LargeDocumentPerformanceTests` builds native fixtures, so it never measured the bridged path.
+
