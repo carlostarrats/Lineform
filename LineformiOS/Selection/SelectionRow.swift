@@ -10,7 +10,7 @@ import UIKit
 ///
 /// What it holds (`SelectionController.rowItems`): Ask (while an AI is connected), Aa, then —
 /// typing: List (a menu: Bulleted List, Numbered List), Table, the paperclip (a menu: Add Photo,
-/// Take Photo, Add File, Add Scanned Text); a selection: Bold, Link, Replace (a menu: Replace
+/// Take Photo, Add File, Add Scanned Text); a selection: Bold, Italic, Link, Replace (a menu: Replace
 /// With…, Another Word); the caret on a table row: + Row, + Column, Tidy. Aa swaps the keyboard
 /// for the Format panel (`FormatPanel`).
 ///
@@ -178,6 +178,10 @@ struct SelectionRow: View {
             symbol("textformat", size: 19)
         case .bold:
             word("B", weight: .bold, size: 17)
+        case .italic:
+            Text(verbatim: "I")
+                .font(.system(size: 17, design: .serif).italic())
+                .dynamicTypeSize(...Self.maximumDynamicTypeSize)
         case .list:
             symbol("list.bullet")
         case .insertTable:

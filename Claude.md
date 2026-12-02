@@ -519,7 +519,7 @@ iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGa
   Aloud pill float just above the row. Since 2026-12-02 the row is the writing bar, a floating
   Liquid Glass pill (`docs/architecture/iphone-app.md` § The selection row): Ask (connected only),
   Aa, then typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a
-  selection: B, Link, Replace (Replace With…, Another Word); a table row: + Row, + Column, Tidy.
+  selection: B, I, Link, Replace (Replace With…, Another Word); a table row: + Row, + Column, Tidy.
   Aa opens the Format sheet as Notes does (`FormatSheetController`: keyboard and bar go, Apple's
   sheet with the system ✕, as tall as its contents: Heading 1–6 and Body at their sizes, B I S
   Code, Quote Link Spelling). It

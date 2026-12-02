@@ -475,7 +475,7 @@ final class SelectionController: NSObject, ObservableObject {
     // MARK: - Which buttons
 
     /// The bar's buttons (owner, 2026-12-02): Ask (only while connected), Aa, then by state —
-    /// typing: List, Table, the paperclip; a selection: Bold, Link, and Replace when it has a
+    /// typing: List, Table, the paperclip; a selection: Bold, Italic, Link, and Replace when it has a
     /// choice (`replaceChoices`); a caret on a table row: + Row, + Column, Tidy. Everything else
     /// lives in the Aa panel. Read mode passes `aiConnected: false`: Read allows no AI.
     ///
@@ -485,7 +485,7 @@ final class SelectionController: NSObject, ObservableObject {
                          startsOnTableRow: Bool = false, hasSelection: Bool = true) -> [SelectionRowItem] {
         var items: [SelectionRowItem] = aiConnected ? [.askAI, .format] : [.format]
         if hasSelection {
-            items += [.bold, .link]
+            items += [.bold, .italic, .link]
             if !replaceChoices(aiConnected: aiConnected, selectedText: selectedText,
                                offersReplaceWith: offersReplaceWith).isEmpty {
                 items.append(.replace)

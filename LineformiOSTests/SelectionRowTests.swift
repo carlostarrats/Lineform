@@ -92,9 +92,9 @@ final class SelectionRowTests: XCTestCase {
                        [.askAI, .format, .list, .insertTable, .attach])
         // A selection: Ask · Aa · Bold · Link · Replace (when Replace has a choice).
         XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "word", offersReplaceWith: true),
-                       [.askAI, .format, .bold, .link, .replace])
+                       [.askAI, .format, .bold, .italic, .link, .replace])
         XCTAssertEqual(SelectionController.rowItems(aiConnected: false, selectedText: "two words", offersReplaceWith: false),
-                       [.format, .bold, .link], "no Replace with nothing in it")
+                       [.format, .bold, .italic, .link], "no Replace with nothing in it")
         // The caret on a table row: Ask · Aa · + Row · + Column · Tidy.
         XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "", offersReplaceWith: false,
                                                     startsOnTableRow: true, hasSelection: false),

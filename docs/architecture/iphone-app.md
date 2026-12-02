@@ -1524,7 +1524,7 @@ format row of 2026-11-24.
   never a tint. Menus are native SwiftUI `Menu`s with `.menuOrder(.fixed)`, so they read top to
   bottom in the mockup's order even though they open upward.
 - **What it holds** (`SelectionController.rowItems`): Ask (while connected), Aa, then by state —
-  typing: List (Bulleted List, Numbered List), Table, the paperclip; a selection: B, Link, Replace
+  typing: List (Bulleted List, Numbered List), Table, the paperclip; a selection: B, I, Link, Replace
   (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
   one word while connected; absent when it would be empty); the caret on a table row (`|`):
   + Row, + Column, Tidy. A selection wins over the table state.
