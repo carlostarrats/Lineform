@@ -425,6 +425,9 @@ final class FormatSheetController: UINavigationController {
     private var laidOutBarHeight: CGFloat = 0
     private weak var controller: SelectionController?
     private var undoItem: UIBarButtonItem?
+    /// Changes made while the sheet is up: undo is dimmed until there is one, so it never reaches
+    /// back past the sheet into the writer's typing.
+    private var changesInSheet = 0
     nonisolated(unsafe) private var undoObservers: [NSObjectProtocol] = []
 
     init(controller: SelectionController, onClose: @escaping () -> Void) {
@@ -454,8 +457,9 @@ final class FormatSheetController: UINavigationController {
         let undo = UIBarButtonItem(
             image: UIImage(systemName: "arrow.uturn.backward"),
             primaryAction: UIAction { [weak self] _ in
-                self?.controller?.undoFromFormatSheet()
-                self?.refreshUndo()
+                guard let self, self.changesInSheet > 0 else { return }
+                self.controller?.undoFromFormatSheet()
+                self.refreshUndo()
             }
         )
         undo.accessibilityLabel = String(localized: "Undo")
@@ -466,8 +470,20 @@ final class FormatSheetController: UINavigationController {
             let names: [Notification.Name] = [.NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange,
                                               .NSUndoManagerDidRedoChange, .NSUndoManagerCheckpoint]
             undoObservers = names.map { name in
-                NotificationCenter.default.addObserver(forName: name, object: manager, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.refreshUndo() }
+                NotificationCenter.default.addObserver(forName: name, object: manager, queue: .main) { [weak self, weak manager] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        switch name {
+                        case .NSUndoManagerDidCloseUndoGroup where manager?.groupingLevel == 0,
+                             .NSUndoManagerDidRedoChange:
+                            self.changesInSheet += 1
+                        case .NSUndoManagerDidUndoChange:
+                            self.changesInSheet = max(0, self.changesInSheet - 1)
+                        default:
+                            break
+                        }
+                        self.refreshUndo()
+                    }
                 }
             }
         }
@@ -488,9 +504,9 @@ final class FormatSheetController: UINavigationController {
 
     deinit { undoObservers.forEach(NotificationCenter.default.removeObserver) }
 
-    /// Undo is dimmed when there is nothing to undo.
+    /// Undo is dimmed until something changes in the sheet, and again once those changes are undone.
     private func refreshUndo() {
-        undoItem?.isEnabled = controller?.editor?.undoManager?.canUndo ?? false
+        undoItem?.isEnabled = changesInSheet > 0 && (controller?.editor?.undoManager?.canUndo ?? false)
     }
 
     /// The title bar plus the panel's rows.
