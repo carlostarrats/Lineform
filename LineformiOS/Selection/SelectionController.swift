@@ -556,6 +556,12 @@ final class SelectionController: NSObject, ObservableObject {
     /// selection shows its row once it has stayed the same for `settleDelay`.
     func editorSelectionDidChange() {
         guard !isAdjustingSelection, let editor else { return }
+        // Under the Format sheet the writer taps around the page: the sheet's style follows.
+        if isFormatPanelOpen {
+            let level = headingLevel(at: editor.selectedRange)
+            if headingLevelAtSelection != level { headingLevelAtSelection = level }
+            return
+        }
         // A new selection closes the comment (the Mac's card closes on any click); the new
         // selection is then the writer's like any other.
         if phase == .comment { closeCommentForChange() }
@@ -599,6 +605,8 @@ final class SelectionController: NSObject, ObservableObject {
     /// The editor became or stopped being first responder (`textViewDidBeginEditing` /
     /// `textViewDidEndEditing`): the caret's row follows on the next turn.
     func editorFocusDidChange() {
+        // The page stopped editing under the sheet (Read, another document): the sheet goes.
+        if isFormatPanelOpen, let editor, !editor.isFirstResponder { closeFormatPanel() }
         scheduleCaretRefresh()
     }
 
@@ -832,6 +840,8 @@ final class SelectionController: NSObject, ObservableObject {
 
     /// Aa's Format sheet while it is up (`FormatSheetController`).
     private weak var formatSheet: FormatSheetController?
+    /// The editor's keyboard while the sheet is up: nothing, so the caret stays with no keyboard.
+    private let emptyKeyboard = UIView(frame: .zero)
 
     /// Aa: the Format sheet opens (it has no toggle: the bar goes while the sheet is up).
     func toggleFormatPanel() {
@@ -851,8 +861,19 @@ final class SelectionController: NSObject, ObservableObject {
         sheet.overrideUserInterfaceStyle = style
         sheet.presentationController?.overrideTraitCollection = UITraitCollection(userInterfaceStyle: style)
         formatSheet = sheet
-        editor.resignFirstResponder()
+        // The editor keeps its caret (Notes does): an empty keyboard and no bar while it is up.
+        editor.inputView = emptyKeyboard
+        editor.inputAccessoryView = nil
+        editor.reloadInputViews()
         presenter.present(sheet, animated: true)
+    }
+
+    /// The sheet's undo: the editor's last change goes, and the sheet's style follows the caret.
+    func undoFromFormatSheet() {
+        guard let editor, let undo = editor.undoManager, undo.canUndo, editor.markedTextRange == nil else { return }
+        undo.undo()
+        let level = headingLevel(at: editor.selectedRange)
+        if headingLevelAtSelection != level { headingLevelAtSelection = level }
     }
 
     /// Closes the sheet; the keyboard and the bar come back (`formatSheetDidClose`).
@@ -867,8 +888,11 @@ final class SelectionController: NSObject, ObservableObject {
         guard isFormatPanelOpen else { return }
         isFormatPanelOpen = false
         formatSheet = nil
-        guard let editor, !isReadMode else { return }
-        editor.becomeFirstResponder()
+        guard let editor else { return }
+        if editor.inputView === emptyKeyboard { editor.inputView = nil }
+        editor.inputAccessoryView = formatBar
+        guard !isReadMode else { return }
+        if editor.isFirstResponder { editor.reloadInputViews() } else { editor.becomeFirstResponder() }
     }
 
     /// The heading levels, in the Mac's order, with Body (`nil`) last.
