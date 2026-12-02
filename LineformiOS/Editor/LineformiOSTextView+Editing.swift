@@ -89,6 +89,18 @@ extension LineformTextView: ReadEditApplying {
         applyMarkdownEdit(edit)
     }
 
+    /// Add Row: an empty row below the caret's row (`MarkdownTableEditing.addRow`).
+    func addTableRow() {
+        guard let edit = MarkdownTableEditing.addRow(in: textStorage.string, selectedRange: selectedRange) else { return }
+        applyMarkdownEdit(edit)
+    }
+
+    /// Add Column: an empty column right of the caret's column. Declines where Tidy does.
+    func addTableColumn() {
+        guard let edit = MarkdownTableEditing.addColumn(in: textStorage.string, selectedRange: selectedRange) else { return }
+        applyMarkdownEdit(edit)
+    }
+
     // MARK: - Headings and formatting
 
     /// Sets the selected lines to heading `level` (1–6), or to body text for `nil`. A no-op adds
@@ -142,8 +154,8 @@ extension LineformTextView: ReadEditApplying {
         return [
             tab,
             backtab,
-            command(String(localized: "Title"), "1", .command, #selector(toggleTitleMarkdown(_:))),
-            command(String(localized: "Section"), "2", .command, #selector(toggleSectionMarkdown(_:))),
+            command(String(localized: "Heading 1"), "1", .command, #selector(toggleTitleMarkdown(_:))),
+            command(String(localized: "Heading 2"), "2", .command, #selector(toggleSectionMarkdown(_:))),
             command(String(localized: "Heading 3"), "3", .command, #selector(toggleHeading3Markdown(_:))),
             command(String(localized: "Heading 4"), "4", .command, #selector(toggleHeading4Markdown(_:))),
             command(String(localized: "Heading 5"), "5", .command, #selector(toggleHeading5Markdown(_:))),
@@ -157,7 +169,7 @@ extension LineformTextView: ReadEditApplying {
             command(String(localized: "Numbered List"), "7", [.command, .shift], #selector(toggleOrderedListMarkdown(_:))),
             command(String(localized: "Link"), "l", .command, #selector(toggleLinkMarkdown(_:))),
             command(String(localized: "Insert Table"), "t", [.command, .control], #selector(insertMarkdownTable(_:))),
-            command(String(localized: "Reformat Table"), "r", [.command, .control], #selector(reformatMarkdownTable(_:))),
+            command(String(localized: "Tidy Table"), "r", [.command, .control], #selector(reformatMarkdownTable(_:))),
         ]
     }
 

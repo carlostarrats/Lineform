@@ -9,7 +9,7 @@ Run sheet:
 
 - [ ] List continuation on Return
 - [ ] Live spell check + suppression regions
-- [ ] Insert Table / Reformat Table / Tab between cells
+- [ ] Insert Table / Add Row / Add Column / Tidy Table / Tab between cells
 - [ ] HTML export is one-to-one
 - [ ] Heading levels ⌘1–⌘6, ⌘0, and press-to-clear
 - [ ] Part 2 renders as it always did
@@ -82,7 +82,7 @@ Front matter can't be demoed mid-file — it only counts at the very top of a do
 
 **Insert Table (⌃⌘T)** drops a 3×2 skeleton at the caret. Try it here:
 
-**Reformat Table (⌃⌘R)** aligns the pipes of the table the caret is inside. Put the caret in this ragged one and press it:
+**Tidy Table (⌃⌘R)** aligns the pipes of the table the caret is inside. Put the caret in this ragged one and press it:
 
 | Feature | Shortcut | Notes |
 |---|---|---|
@@ -129,8 +129,8 @@ Only generated **math** and **mermaid** images embed — that's the one exceptio
 
 Put the caret on a line and press a number. It **sets** the level of every line the selection touches — no stacking, no second `#`.
 
-set me to a Title with ⌘1
-set me to a Section with ⌘2
+set me to Heading 1 with ⌘1
+set me to Heading 2 with ⌘2
 set me to Heading 3 with ⌘3
 set me to Heading 6 with ⌘6
 
@@ -138,14 +138,14 @@ Press a line's **current** level again to clear it back to body text. **⌘0** d
 
 ### press ⌘3 on me — I should become plain prose
 
-Select all four of these at once and press ⌘2 — every line becomes a Section in one shot:
+Select all four of these at once and press ⌘2 — every line becomes Heading 2 in one shot:
 
 first
 second
 third
 fourth
 
-The menu split: **Title (⌘1)** and **Section (⌘2)** stay on the Format menu; **Heading 3–6** and **Body** live in **Format ▸ Heading**. All of them should show an SF Symbol icon — open the menu twice in a row, the icons must survive the second open.
+The heading menu: **Heading 1–6** (⌘1–⌘6) and **Body** (⌘0) all live in **Format ▸ Heading**. All of them should show an SF Symbol icon — open the menu twice in a row, the icons must survive the second open.
 
 These must be **skipped**, not converted. Select the whole block and press ⌘2 — only the prose line changes:
 
@@ -156,7 +156,7 @@ These must be **skipped**, not converted. Select the whole block and press ⌘2 
 a code line that must stay code
 ```
 
-a plain prose line that SHOULD become a Section
+a plain prose line that SHOULD become Heading 2
 
 Every heading you make should appear in the **outline sidebar**. If a line looks like a heading but the outline can't see it, that's the stacking bug back.
 

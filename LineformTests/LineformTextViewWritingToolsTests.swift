@@ -48,8 +48,8 @@ final class LineformTextViewWritingToolsTests: XCTestCase {
             "Copy",
             "Paste",
             "",
-            "Title",
-            "Section",
+            "Heading 1",
+            "Heading 2",
             "Bold",
             "Italic",
             "Code",
@@ -110,8 +110,8 @@ final class LineformTextViewWritingToolsTests: XCTestCase {
         ])
         XCTAssertFalse(titles.contains("Convert to Markdown"))
         XCTAssertFalse(titles.contains("Convert to Plain Text"))
-        XCTAssertFalse(titles.contains("Title"))
-        XCTAssertFalse(titles.contains("Section"))
+        XCTAssertFalse(titles.contains("Heading 1"))
+        XCTAssertFalse(titles.contains("Heading 2"))
         XCTAssertFalse(titles.contains("Bold"))
         XCTAssertFalse(titles.contains("Italic"))
         XCTAssertFalse(titles.contains("Code"))
@@ -143,8 +143,8 @@ final class LineformTextViewWritingToolsTests: XCTestCase {
 
         let titles = try XCTUnwrap(textView.menu(for: event)).items.map(\.title)
 
-        XCTAssertTrue(titles.contains("Title"))
-        XCTAssertTrue(titles.contains("Section"))
+        XCTAssertTrue(titles.contains("Heading 1"))
+        XCTAssertTrue(titles.contains("Heading 2"))
         XCTAssertTrue(titles.contains("Bold"))
         XCTAssertTrue(titles.contains("Link"))
         XCTAssertEqual(textView.textFormat, .markdown)

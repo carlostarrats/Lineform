@@ -1,4 +1,5 @@
 import LineformCore
+import Combine
 import SwiftUI
 import UIKit
 import XCTest
@@ -55,7 +56,7 @@ final class SelectionRowTests: XCTestCase {
         // home indicator's band: `testFormatBarAddsTheHomeIndicatorOnlyWithAHardwareKeyboard`).
         postKeyboard(height: 336, in: try XCTUnwrap(window))
         try await spin { controller.keyboardOverlap == 336 }
-        XCTAssertEqual(controller.formatBar.intrinsicContentSize.height, SelectionRow.height)
+        XCTAssertEqual(controller.formatBar.intrinsicContentSize.height, SelectionRow.accessoryHeight)
         try await spin { Self.element(MoreButton.accessibilityTitle, in: window!) != nil }
         XCTAssertEqual(controller.phase, .row)
     }
@@ -85,44 +86,43 @@ final class SelectionRowTests: XCTestCase {
 
     func testOrderMatchesSpec() throws {
         try skipUnlessEnglishInterface()
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "word", offersReplaceWith: true), [
-            .askAI, .heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable, .replaceWith,
-            .anotherWord, .checkSpelling,
-        ])
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "two words", offersReplaceWith: true), [
-            .askAI, .heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable, .replaceWith,
-            .checkSpelling,
-        ])
-        // Replace With… only where History can keep the selection (`offersReplaceWith`).
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: false, selectedText: "two words", offersReplaceWith: false), [
-            .heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable, .checkSpelling,
-        ])
-        // Reformat Table only when the selection starts on a table row.
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: false, selectedText: "a", offersReplaceWith: false,
-                                                    startsOnTableRow: true).suffix(3), [.insertTable, .reformatTable, .checkSpelling])
+        // Typing: Ask · Aa · List · Table · paperclip (owner, 2026-12-02).
+        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "", offersReplaceWith: false,
+                                                    hasSelection: false),
+                       [.askAI, .format, .list, .insertTable, .attach])
+        // A selection: Ask · Aa · Bold · Link · Replace (when Replace has a choice).
+        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "word", offersReplaceWith: true),
+                       [.askAI, .format, .bold, .italic, .link, .replace])
+        XCTAssertEqual(SelectionController.rowItems(aiConnected: false, selectedText: "two words", offersReplaceWith: false),
+                       [.format, .bold, .italic, .link], "no Replace with nothing in it")
+        // The caret on a table row: Ask · Aa · + Row · + Column · Tidy.
+        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "", offersReplaceWith: false,
+                                                    startsOnTableRow: true, hasSelection: false),
+                       [.askAI, .format, .addRow, .addColumn, .reformatTable])
+        // Replace's menu: Replace With… where History can keep the selection, Another Word for one word.
+        XCTAssertEqual(SelectionController.replaceChoices(aiConnected: true, selectedText: "word", offersReplaceWith: true),
+                       [.replaceWith, .anotherWord])
+        XCTAssertEqual(SelectionController.replaceChoices(aiConnected: true, selectedText: "two words", offersReplaceWith: true),
+                       [.replaceWith])
         // pinned-en: the titles each button carries (its VoiceOver label).
         XCTAssertEqual(
-            [SelectionRowItem.heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable,
-             .reformatTable, .replaceWith, .anotherWord, .checkSpelling]
-                .map(\.title),
-            ["Heading", "Bold", "Italic", "Strikethrough", "Code", "List", "Link", "Blockquote", "Image", "Insert Table",
-             "Reformat Table", "Replace With…", "Another Word", "Check Spelling"]
+            [SelectionRowItem.format, .list, .insertTable, .attach, .bold, .link, .replace, .addRow, .addColumn,
+             .reformatTable, .replaceWith, .anotherWord, .checkSpelling].map(\.title),
+            ["Format", "List", "Insert Table", "Attach", "Bold", "Link", "Replace", "Add Row", "Add Column",
+             "Tidy Table", "Replace With…", "Another Word", "Check Spelling"]
         )
-        // pinned-en: the words on the keys, as in mockup A.
+        // pinned-en: the words on the keys.
         XCTAssertEqual(
-            [SelectionRowItem.askAI, .heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image,
-             .insertTable, .checkSpelling].map(\.keyText),
-            ["Ask", "Heading", "B", "I", "S", "Code", "List", "Link", "Quote", "Image", "Table", "Check Spelling"]
+            [SelectionRowItem.askAI, .format, .bold, .replace, .addRow, .addColumn, .reformatTable, .checkSpelling]
+                .map(\.keyText),
+            ["Ask", "Aa", "B", "Replace", "+ Row", "+ Column", "Tidy", "Spelling"]
         )
         // Ask shows the short word beside the sparkle; VoiceOver still hears the AI's name.
         XCTAssertEqual(SelectionRowItem.askShortTitle, "Ask")
         XCTAssertEqual(SelectionRowItem.askAI.systemImage, "sparkles")
+        // The panel's levels: all six and Body, the Mac's names.
         XCTAssertEqual(SelectionController.headingLevels.map(\.title),
-                       ["Title", "Section", "Heading 3", "Heading 4", "Heading 5", "Heading 6", "Body"])
-        // pinned-en: the row offers the approved five; Heading 5 and 6 stay on ⌘5 / ⌘6.
-        XCTAssertEqual(SelectionRow.rowHeadingLevels.map(\.title),
-                       ["Title", "Section", "Heading 3", "Heading 4", "Body"])
-        XCTAssertEqual(SelectionRow.rowHeadingLevels.map(\.level), [1, 2, 3, 4, nil])
+                       ["Heading 1", "Heading 2", "Heading 3", "Heading 4", "Heading 5", "Heading 6", "Body"])
 
         // An editor without History offers no Replace With… (it opens History: `PhoneAIHistoryTests`).
         let (editor, controller, _) = try makeEditor("Find this phrase here\n", connected: false)
@@ -158,15 +158,16 @@ final class SelectionRowTests: XCTestCase {
     }
 
     func testAnotherWordOnlyForSingleWord() throws {
-        // Another Word is the last button before Check Spelling, which always ends the row.
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "word", offersReplaceWith: true).suffix(2),
-                       [.anotherWord, .checkSpelling])
-        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "don't", offersReplaceWith: true).suffix(2),
-                       [.anotherWord, .checkSpelling])
-        XCTAssertFalse(SelectionController.rowItems(aiConnected: true, selectedText: "two words", offersReplaceWith: true).contains(.anotherWord))
-        XCTAssertFalse(SelectionController.rowItems(aiConnected: true, selectedText: "42", offersReplaceWith: true).contains(.anotherWord))
-        XCTAssertFalse(SelectionController.rowItems(aiConnected: false, selectedText: "word", offersReplaceWith: true).contains(.anotherWord),
+        // Another Word is Replace's second choice, for one word, while connected.
+        XCTAssertEqual(SelectionController.replaceChoices(aiConnected: true, selectedText: "word", offersReplaceWith: true).last,
+                       .anotherWord)
+        XCTAssertEqual(SelectionController.replaceChoices(aiConnected: true, selectedText: "don't", offersReplaceWith: true).last,
+                       .anotherWord)
+        XCTAssertFalse(SelectionController.replaceChoices(aiConnected: true, selectedText: "two words", offersReplaceWith: true).contains(.anotherWord))
+        XCTAssertFalse(SelectionController.replaceChoices(aiConnected: true, selectedText: "42", offersReplaceWith: true).contains(.anotherWord))
+        XCTAssertFalse(SelectionController.replaceChoices(aiConnected: false, selectedText: "word", offersReplaceWith: true).contains(.anotherWord),
                        "an AI action: only while connected")
+        XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "word", offersReplaceWith: false).last, .replace)
     }
 
     func testBoldButtonIsOneUndo() throws {
@@ -203,38 +204,55 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// Heading opens the levels IN PLACE (the row swaps to ‹ and the levels); a level applies as
-    /// one undo step and the buttons come back; ‹ returns without a change; a new row always opens
-    /// on the buttons.
-    func testHeadingOpensLevelsInPlace() throws {
+    /// Aa opens the Format sheet, Notes' treatment: the keyboard and the bar go; a level applies
+    /// as one undo step and the sheet stays, showing the new level; closing it gives the editor
+    /// its keyboard back.
+    func testAaOpensTheFormatPanel() throws {
         let (editor, controller, _) = try makeEditor("Hello world\n", connected: false)
         let undo = try XCTUnwrap(editor.undoManager)
         undo.removeAllActions()
+        editor.becomeFirstResponder()
         editor.selectedRange = NSRange(location: 0, length: 5)
         controller.showRowNow()
-        XCTAssertFalse(controller.showsHeadingLevels)
+        XCTAssertFalse(controller.isFormatPanelOpen)
+        XCTAssertNil(controller.headingLevelAtSelection)
 
-        controller.perform(.heading)
-        XCTAssertTrue(controller.showsHeadingLevels)
-        XCTAssertEqual(editor.text, "Hello world\n", "opening the levels changes nothing")
-        controller.showHeadingLevels(false)
-        XCTAssertFalse(controller.showsHeadingLevels, "‹ goes back")
+        controller.perform(.format)
+        XCTAssertTrue(controller.isFormatPanelOpen)
+        XCTAssertFalse(editor.isFirstResponder, "the keyboard and the bar go")
+        XCTAssertEqual(editor.text, "Hello world\n", "opening the sheet changes nothing")
         XCTAssertFalse(undo.canUndo)
 
-        controller.perform(.heading)
         controller.setHeading(3)
         XCTAssertEqual(editor.text, "### Hello world\n")
-        XCTAssertFalse(controller.showsHeadingLevels, "picking a level returns to the buttons")
-        XCTAssertEqual(controller.phase, .row)
+        XCTAssertTrue(controller.isFormatPanelOpen, "the sheet stays")
+        XCTAssertEqual(controller.headingLevelAtSelection, 3)
         undo.undo()
         XCTAssertEqual(editor.text, "Hello world\n")
         XCTAssertFalse(undo.canUndo, "one level, one undo step")
 
-        controller.perform(.heading)
-        controller.hide()
-        editor.selectedRange = NSRange(location: 0, length: 5)
+        let closed = expectation(description: "the sheet closes")
+        let watch = controller.$isFormatPanelOpen.dropFirst().filter { !$0 }.sink { _ in closed.fulfill() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        controller.closeFormatPanel()
+        wait(for: [closed], timeout: 3)
+        watch.cancel()
+        XCTAssertTrue(editor.isFirstResponder, "the keyboard comes back")
+    }
+
+    /// + Row and + Column on a table row, one undo step each.
+    func testTableRowCommands() throws {
+        let (editor, controller, _) = try makeEditor("| A | B |\n| - | - |\n| 1 | 2 |\n", connected: false)
+        let undo = try XCTUnwrap(editor.undoManager)
+        undo.removeAllActions()
+        editor.selectedRange = NSRange(location: 2, length: 0)
         controller.showRowNow()
-        XCTAssertFalse(controller.showsHeadingLevels, "a new row opens on the buttons")
+        guard controller.phase == .row else { throw XCTSkip("the caret's row needs a software keyboard") }
+        XCTAssertEqual(Array(controller.items.suffix(3)), [.addRow, .addColumn, .reformatTable])
+        controller.perform(.addRow)
+        XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n|     |     |\n| 1 | 2 |\n")
+        undo.undo()
+        XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n| 1 | 2 |\n")
     }
 
     /// Insert Table and Reformat Table moved to the row: one undo step each, through the editor.
@@ -255,7 +273,9 @@ final class SelectionRowTests: XCTestCase {
         undo.removeAllActions()
         editor.selectedRange = NSRange(location: 2, length: 1)
         controller.showRowNow()
-        XCTAssertTrue(controller.items.contains(.reformatTable))
+        // A selection wins over the table state: the bar shows B, I, Link; Tidy (also ⌃⌘R)
+        // still tidies the table under the selection.
+        XCTAssertFalse(controller.items.contains(.reformatTable))
         controller.perform(.reformatTable)
         XCTAssertNotEqual(editor.text, "| a | bb |\n|---|---|\n| ccc | d |\n")
         undo.undo()
@@ -328,8 +348,9 @@ final class SelectionRowTests: XCTestCase {
         // home indicator's band: `testFormatBarAddsTheHomeIndicatorOnlyWithAHardwareKeyboard`).
         postKeyboard(height: 336, in: try XCTUnwrap(window))
         try await spin { controller.keyboardOverlap == 336 }
-        XCTAssertEqual(controller.formatBar.intrinsicContentSize.height, SelectionRow.height)
-        XCTAssertEqual(SelectionRow.height, 50, "the mockup's bar (option 1, `.b1`)")
+        XCTAssertEqual(controller.formatBar.intrinsicContentSize.height, SelectionRow.accessoryHeight)
+        XCTAssertEqual(SelectionRow.height, 52, "the mockup's pill (`.bar`)")
+        XCTAssertEqual(SelectionRow.accessoryHeight, 60, "the pill and the 8 pt gap above the keyboard")
 
         // The edit menu is the system's (spelling items only on a misspelling).
         let coordinator = try XCTUnwrap(editor.delegate as? MarkdownEditor.Coordinator)
@@ -345,7 +366,7 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertEqual(SelectionRowPlacement.bottomPadding(keyboardOverlap: 336, safeAreaBottom: 34), 302 + SelectionRowPlacement.gap)
     }
 
-    /// Check Spelling, last on the row: the Check Document Now pass (it left Settings). The first
+    /// Spelling, in the Aa panel: the Check Document Now pass (it left Settings). The first
     /// misspelling after the caret is selected and the row stays, now for that selection; no edit.
     func testCheckSpellingSelectsTheFirstMisspelling() async throws {
         guard SpellCheckPass.language(primary: "en-US") != nil else { throw XCTSkip("no English dictionary") }
@@ -354,7 +375,6 @@ final class SelectionRowTests: XCTestCase {
         try await spin { controller.keyboardOverlap == 336 }
         editor.selectedRange = NSRange(location: 0, length: 0)
         controller.showRowNow()
-        XCTAssertEqual(controller.items.last, .checkSpelling)
         // The pass checks in the keyboard's language: the English sentence needs an English one.
         guard editor.spellCheckLanguage?.hasPrefix("en") == true else { throw XCTSkip("the keyboard's language is not English") }
         let undo = try XCTUnwrap(editor.undoManager)
@@ -533,7 +553,7 @@ final class SelectionRowTests: XCTestCase {
         postKeyboard(height: 336, in: window)
         try await spin { controller.phase == .row }
         XCTAssertEqual(controller.anchorRange, NSRange(location: 3, length: 0))
-        XCTAssertTrue(controller.items.contains(.image), "Image works at a caret")
+        XCTAssertTrue(controller.items.contains(.attach), "the paperclip works at a caret")
         XCTAssertFalse(controller.items.contains(.replaceWith), "Replace With… needs a selection")
         XCTAssertFalse(controller.items.contains(.anotherWord))
         // The row is the keyboard's accessory: it shows on the keyboard. ⋯ stays reachable.
@@ -667,8 +687,7 @@ final class SelectionRowTests: XCTestCase {
     func testCaretAskIsForTheWholeDocument() async throws {
         XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "", offersReplaceWith: true,
                                                     hasSelection: false),
-                       [.askAI, .heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable,
-                        .checkSpelling])
+                       [.askAI, .format, .list, .insertTable, .attach])
         let (editor, controller, _) = try makeEditor("Hello world\n", connected: true)
         postKeyboard(height: 336, in: try XCTUnwrap(window))
         try await spin { controller.keyboardOverlap == 336 }
@@ -723,7 +742,7 @@ final class SelectionRowTests: XCTestCase {
         let (editor, controller, _) = try makeEditor("Hello there world\n", connected: true)
         editor.selectedRange = NSRange(location: 6, length: 5)
         controller.showRowNow()
-        XCTAssertTrue(controller.items.contains(.anotherWord))
+        XCTAssertTrue(controller.replaceChoices.contains(.anotherWord), "in the Replace menu")
         controller.perform(.anotherWord)
         XCTAssertTrue(controller.isShowingAISheet, "the sheet holds the decisions")
         XCTAssertEqual(controller.phase, .hidden)

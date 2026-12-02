@@ -3,132 +3,69 @@ import LineformCore
 import SwiftUI
 import UIKit
 
-/// The format row (spec §5.5; the owner's chosen mockup, option 1 "Native bar, done right",
-/// `Lineform-mobile/docs/mockups/format-row-options.html`, its `.b1` CSS, 2026-11-24): a
-/// full-width bar docked DIRECTLY on top of the software keyboard, in the keyboard's own colour,
-/// 50 pt tall, scrolling sideways, with a 1 pt hairline along its bottom edge.
+/// The writing bar (owner, 2026-12-02; `Lineform-mobile/docs/mockups/writing-bar-aa-paperclip.html`):
+/// a floating Liquid Glass pill above the keyboard, as in Notes. 52 pt tall, 10 pt in from each
+/// side, 8 pt above the keyboard, its items spread evenly across it. Native glass and native menus;
+/// a pressed item only dims, with no tint of its own.
 ///
-/// It is the editor's `inputAccessoryView` (`FormatBarAccessoryView`, a `.keyboard` `UIInputView`),
-/// so UIKit keeps it on the keyboard through every keyboard motion, the interactive swipe-down
-/// included. Its height is 50 pt while the row shows (`SelectionController.phase == .row`) and 0
-/// otherwise. With a hardware keyboard UIKit puts it above the home indicator.
+/// What it holds (`SelectionController.rowItems`): Ask (while an AI is connected), Aa, then —
+/// typing: List (a menu: Bulleted List, Numbered List), Table, the paperclip (a menu: Add Photo,
+/// Take Photo, Add File, Add Scanned Text); a selection: Bold, Italic, Link, Replace (a menu: Replace
+/// With…, Another Word); the caret on a table row: + Row, + Column, Tidy. Aa swaps the keyboard
+/// for the Format panel (`FormatPanel`).
 ///
-/// The look, value for value from the mockup: 8 pt side padding, 4 pt between items. Every command
-/// is its own light chip (36 pt tall, 8 pt corners, white at 55% on the light keyboard and 12% on
-/// the dark one, 12 pt side padding, 15 pt text), so the commands never run together. Ask
-/// (sparkle and "Ask" in Lineform blue, semibold, no chip; only while an AI is connected), then a
-/// 1 × 24 pt divider (18% ink), then Heading ›, B, I (serif italic), S (struck), Code, List, Link,
-/// Quote, Image, Table, Reformat Table (a table row only), Replace With… and Another Word (a
-/// selection only), and Check Spelling last. Without an AI the row starts with Heading. Heading
-/// opens its levels in place: a ‹ back button (no chip), then Title, Section, Heading 3,
-/// Heading 4, Body as the same chips. Whenever the row appears afresh, or turns between a caret's
-/// and a selection's row, it starts scrolled to its leading edge; a command that only changes its
-/// buttons leaves it where it is.
+/// It is the editor's `inputAccessoryView` (`FormatBarAccessoryView`), so UIKit keeps it on the
+/// keyboard through every keyboard motion, the interactive swipe-down included.
 ///
 /// Accessibility:
-/// - **Text size.** The row is chrome of a fixed height, like a toolbar: its text stops growing at
-///   `maximumDynamicTypeSize` and, as in the system's bars, every item shows the Large Content
-///   Viewer at the accessibility sizes (touch and hold).
-/// - **Targets.** Each chip draws 36 pt tall but its button is at least 44 × 44 pt: the button
-///   is laid out at the chip's size and overflows it evenly (`ChipTargetLayout`), so the row looks
-///   as drawn.
+/// - **Text size.** The bar is chrome of a fixed height, like a toolbar: its text stops growing at
+///   `maximumDynamicTypeSize` and every item shows the Large Content Viewer at the accessibility
+///   sizes (touch and hold).
+/// - **Targets.** Every item's button is at least 44 × 44 pt (`ChipTargetLayout`).
 /// - **VoiceOver and Voice Control.** Each item's label names the command ("Insert Table", "Ask
 ///   Claude"); its input labels include the word on the key ("Table", "Ask"). The first time the
-///   row appears in a session (with VoiceOver on), a low-priority announcement says so.
+///   bar appears in a session (with VoiceOver on), a low-priority announcement says so.
 struct SelectionRow: View {
     @ObservedObject var controller: SelectionController
     var profile: ReadingProfile
 
-    /// The mockup's `.b1` bar: 50 pt, 8 pt side padding, 4 pt between items.
-    static let height: CGFloat = 50
-    static let horizontalPadding: CGFloat = 8
-    static let itemSpacing: CGFloat = 4
-    /// The mockup's `.t` chip: 36 pt tall, 8 pt corners, 12 pt side padding, 15 pt text.
-    static let itemDrawnHeight: CGFloat = 36
-    static let chipCornerRadius: CGFloat = 8
-    static let chipHorizontalPadding: CGFloat = 12
-    static let fontSize: CGFloat = 15
-    /// The chip's fill: white at 55% (light keyboard) or 12% (dark keyboard).
-    static let chipOpacityLight: CGFloat = 0.55
-    static let chipOpacityDark: CGFloat = 0.12
-    /// The divider after Ask: 1 × 24 pt, ink at 18%, 4 pt either side (plus the item spacing).
-    static let dividerSize = CGSize(width: 1, height: 24)
-    static let dividerOpacity: CGFloat = 0.18
-    /// The least each item's target is, whatever its chip draws.
+    /// The mockup's `.bar`: 52 pt tall, 26 pt corners (a capsule), 10 pt from the screen's sides,
+    /// 8 pt above the keyboard, 6 pt inside padding.
+    static let height: CGFloat = 52
+    static let sideMargin: CGFloat = 10
+    static let keyboardGap: CGFloat = 8
+    static let horizontalPadding: CGFloat = 6
+    /// The bar's whole height on the keyboard: the pill and its gap.
+    static var accessoryHeight: CGFloat { height + keyboardGap }
+    /// The mockup's `.it`: 40 pt drawn, 10 pt side padding.
+    static let itemDrawnHeight: CGFloat = 40
+    static let itemHorizontalPadding: CGFloat = 10
+    /// The least each item's target is, whatever it draws.
     static let itemTargetSide: CGFloat = 44
-    /// The row's text grows to here and no further; past it the Large Content Viewer takes over.
+    /// The bar's text grows to here and no further; past it the Large Content Viewer takes over.
     static let maximumDynamicTypeSize: DynamicTypeSize = .xxxLarge
-
-    /// The heading levels the row offers: the approved mockup's five, Title, Section, Heading 3,
-    /// Heading 4 and Body (`format-row-options.html`, option 1). Heading 5 and 6 stay on a
-    /// hardware keyboard's ⌘5 and ⌘6.
-    static var rowHeadingLevels: [(level: Int?, title: String)] {
-        SelectionController.headingLevels.filter { entry in
-            guard let level = entry.level else { return true }
-            return level <= 4
-        }
-    }
-
-    /// What a fresh start of the row is keyed on: a new value rebuilds the scroll view at its
-    /// leading edge. Only a fresh show, a switch between the caret's and a selection's row
-    /// (`SelectionController.rowGeneration`) or the heading levels coming and going count; a
-    /// command that only changes the buttons (Check Spelling, Link, Table) leaves the row where it
-    /// is, so the next tap lands on the same button.
-    private struct Contents: Hashable {
-        var generation: Int
-        var showsHeadingLevels: Bool
-    }
-
-    private static let leadingEdge = "selection.row.leading"
 
     var body: some View {
         let theme = Theme.theme(for: profile)
         let isDark = theme.usesDarkChrome
-        // The row sits on the keyboard (system-coloured): the mockup's ink (#1F1F1F) on the light
-        // keyboard, white on the dark one; Ask keeps Lineform blue.
         let inks = PhoneInk(theme: theme, userInterfaceStyle: isDark ? .dark : .light)
         let blue = inks.color(.lineformBlue)
         let ink = isDark ? Color.white : Color(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255)
-        let contents = Contents(generation: controller.rowGeneration, showsHeadingLevels: controller.showsHeadingLevels)
-        ScrollViewReader { scroller in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Self.itemSpacing) {
-                    if controller.showsHeadingLevels {
-                        headingLevels(isDark: isDark)
-                    } else {
-                        ForEach(controller.items, id: \.self) { item in
-                            if item == .heading, controller.items.first == .askAI {
-                                divider(isDark: isDark)
-                            }
-                            button(for: item, blue: blue, isDark: isDark)
-                                .accessibilityShowsLargeContentViewer {
-                                    if let symbol = item.largeContentSymbol { Image(systemName: symbol) }
-                                    Text(item.title(aiName: controller.model.aiName))
-                                }
-                        }
+        HStack(spacing: 0) {
+            ForEach(Array(controller.items.enumerated()), id: \.element) { index, item in
+                if index > 0 { Spacer(minLength: 0) }
+                button(for: item, blue: blue, isDark: isDark)
+                    .accessibilityShowsLargeContentViewer {
+                        if let symbol = item.largeContentSymbol { Image(systemName: symbol) }
+                        Text(item.title(aiName: controller.model.aiName))
                     }
-                }
-                .padding(.horizontal, Self.horizontalPadding)
-                .frame(maxHeight: .infinity)
-                .id(Self.leadingEdge)
             }
-            // Only the first offset: as a size anchor it would pull the row back to its start
-            // whenever a command adds or drops a button.
-            .defaultScrollAnchor(.leading, for: .initialOffset)
-            // A new set of items (or the heading levels) is a fresh scroll view, at its start.
-            .id(contents)
-            .onAppear { scrollToStart(scroller) }
-            .onChange(of: contents) { _, _ in scrollToStart(scroller) }
         }
-        .frame(height: Self.height)
+        .padding(.horizontal, Self.horizontalPadding)
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .bottom) {
-            // The mockup's `border-bottom: 1px solid rgba(0,0,0,.08)`.
-            Rectangle()
-                .fill(Color.black.opacity(0.08))
-                .frame(height: 1)
-                .accessibilityHidden(true)
-        }
+        .frame(height: Self.height)
+        .glassEffect(.regular, in: Capsule())
+        .padding(.horizontal, Self.sideMargin)
         .buttonStyle(FormatChipStyle())
         .foregroundStyle(ink)
         .environment(\.colorScheme, isDark ? .dark : .light)
@@ -138,28 +75,12 @@ struct SelectionRow: View {
         .onAppear { Self.announceAppearance() }
     }
 
-    /// Puts the row's leading edge at the bar's leading edge, now and once layout has settled.
-    private func scrollToStart(_ scroller: ScrollViewProxy) {
-        scroller.scrollTo(Self.leadingEdge, anchor: .leading)
-        Task { @MainActor in scroller.scrollTo(Self.leadingEdge, anchor: .leading) }
-    }
-
-    /// The thin divider after Ask.
-    private func divider(isDark: Bool) -> some View {
-        Rectangle()
-            .fill(isDark ? Color.white.opacity(Self.dividerOpacity) : Color.black.opacity(Self.dividerOpacity))
-            .frame(width: Self.dividerSize.width, height: Self.dividerSize.height)
-            .padding(.horizontal, 4)
-            .accessibilityHidden(true)
-    }
-
-    /// What VoiceOver hears when the row rises.
+    /// What VoiceOver hears when the bar rises.
     static var appearanceAnnouncement: String {
         String(localized: "Formatting options available at the bottom of the screen.")
     }
 
-    /// Whether the row has already told VoiceOver it is there in this app session. The row comes
-    /// back on every settled selection; hearing the same sentence each time is noise.
+    /// Whether the bar has already told VoiceOver it is there in this app session.
     @MainActor static var didAnnounceThisSession = false
 
     /// Queues `appearanceAnnouncement` at low priority while VoiceOver runs, once per app session;
@@ -177,40 +98,6 @@ struct SelectionRow: View {
         return true
     }
 
-    /// Heading's second row, in place of the buttons: ‹ back (no chip, the mockup's 36 pt
-    /// `.back`), then the levels as chips. A level applies (one undo step) and the buttons come back.
-    @ViewBuilder
-    private func headingLevels(isDark: Bool) -> some View {
-        let back = String(localized: "Back")
-        ChipTargetLayout {
-            Button {
-                controller.showHeadingLevels(false)
-            } label: {
-                Image(systemName: "chevron.left")
-                    // The mockup's 16 pt back glyph (an 8 pt tall chevron) in a 36 pt square.
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: Self.itemDrawnHeight, height: Self.itemDrawnHeight)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-            }
-        }
-        .accessibilityLabel(back)
-        .accessibilityShowsLargeContentViewer {
-            Image(systemName: "chevron.left")
-            Text(back)
-        }
-        ForEach(Self.rowHeadingLevels, id: \.title) { entry in
-            ChipTargetLayout {
-                Button {
-                    controller.setHeading(entry.level)
-                } label: {
-                    chip(isDark: isDark) { word(entry.title) }
-                }
-            }
-            .accessibilityShowsLargeContentViewer { Text(entry.title) }
-        }
-    }
-
     @ViewBuilder
     private func button(for item: SelectionRowItem, blue: Color, isDark: Bool) -> some View {
         let title = item.title(aiName: controller.model.aiName)
@@ -218,36 +105,47 @@ struct SelectionRow: View {
             switch item {
             case .list:
                 Menu {
-                    Button(String(localized: "Bulleted List")) { controller.applyList(ordered: false) }
-                    Button(String(localized: "Numbered List")) { controller.applyList(ordered: true) }
+                    Button(String(localized: "Bulleted List"), systemImage: "list.bullet") { controller.applyList(ordered: false) }
+                    Button(String(localized: "Numbered List"), systemImage: "list.number") { controller.applyList(ordered: true) }
                 } label: {
-                    chip(isDark: isDark) { label(for: item, blue: blue) }
+                    face(item, blue: blue, isDark: isDark)
                 }
                 .menuStyle(.button)
-            case .image:
-                // Add a picture without pasting: Photos (no library permission: the system picker)
-                // or Files, both through the paste path.
+                // The mockup's order, top to bottom, even though the menu opens upward.
+                .menuOrder(.fixed)
+            case .attach:
                 Menu {
-                    Button(String(localized: "Photos"), systemImage: "photo.on.rectangle") { controller.pickImage(from: .photos) }
-                        .menuIconMatchesText()
-                    Button(String(localized: "Files"), systemImage: "folder") { controller.pickImage(from: .files) }
-                        .menuIconMatchesText()
+                    Button(String(localized: "Add Photo"), systemImage: "photo.on.rectangle") { controller.pickImage(from: .photos) }
+                    // The camera's two, each hidden where the system can't do it (the Simulator).
+                    if LineformTextView.canTakePhoto {
+                        Button(String(localized: "Take Photo"), systemImage: "camera") { controller.pickImage(from: .camera) }
+                    }
+                    Button(String(localized: "Add File"), systemImage: "folder") { controller.pickImage(from: .files) }
+                    if controller.canAddScannedText {
+                        Button(String(localized: "Add Scanned Text"), systemImage: "text.viewfinder") { controller.addScannedText() }
+                    }
                 } label: {
-                    chip(isDark: isDark) { label(for: item, blue: blue) }
+                    face(item, blue: blue, isDark: isDark)
                 }
                 .menuStyle(.button)
-            case .askAI:
-                // Ask has no chip (the mockup's `.t.ask`: transparent, 6 pt on its leading side).
-                Button {
-                    controller.perform(item)
+                // The mockup's order, top to bottom, even though the menu opens upward.
+                .menuOrder(.fixed)
+            case .replace:
+                Menu {
+                    ForEach(controller.replaceChoices, id: \.self) { choice in
+                        Button(choice.title(aiName: controller.model.aiName)) { controller.perform(choice) }
+                    }
                 } label: {
-                    chip(isDark: isDark, filled: false, leading: 6) { label(for: item, blue: blue) }
+                    face(item, blue: blue, isDark: isDark)
                 }
+                .menuStyle(.button)
+                // The mockup's order, top to bottom, even though the menu opens upward.
+                .menuOrder(.fixed)
             default:
                 Button {
                     controller.perform(item)
                 } label: {
-                    chip(isDark: isDark) { label(for: item, blue: blue) }
+                    face(item, blue: blue, isDark: isDark)
                 }
             }
         }
@@ -255,78 +153,67 @@ struct SelectionRow: View {
         .accessibilityInputLabels([Text(title), Text(item.keyText)])
     }
 
-    /// One chip: 36 pt tall, 12 pt side padding, on an 8 pt rounded fill. The flexible frame
-    /// around it takes the larger target `ChipTargetLayout` proposes, the chip centred in it.
-    private func chip<Content: View>(isDark: Bool, filled: Bool = true, leading: CGFloat = chipHorizontalPadding,
-                                     @ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(.leading, leading)
-            .padding(.trailing, Self.chipHorizontalPadding)
-            .frame(minHeight: Self.itemDrawnHeight)
-            .background {
-                if filled {
-                    RoundedRectangle(cornerRadius: Self.chipCornerRadius, style: .continuous)
-                        .fill(Color.white.opacity(isDark ? Self.chipOpacityDark : Self.chipOpacityLight))
-                }
-            }
+    /// One item: 40 pt tall, 10 pt side padding, no fill.
+    private func face(_ item: SelectionRowItem, blue: Color, isDark: Bool) -> some View {
+        label(for: item, blue: blue)
+            .padding(.horizontal, Self.itemHorizontalPadding)
+            .frame(minWidth: Self.itemTargetSide, minHeight: Self.itemDrawnHeight)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
     }
 
-    /// The chip's face, as in the mockup: Ask with its sparkle in blue, Heading with a small
-    /// chevron, B bold, I serif italic, S struck, the rest as words.
+    /// The item's face, as in the mockup: Ask with its sparkle in blue, Aa, B bold, icons for List,
+    /// Table, Link and the paperclip, and words for Replace and the table commands.
     @ViewBuilder
     private func label(for item: SelectionRowItem, blue: Color) -> some View {
         switch item {
         case .askAI:
             HStack(spacing: 5) {
-                // The two-star sparkle (owner, 2026-11-28: one big star and one small, the Mac
-                // toolbar's too), in the mockup's 15 pt box.
                 Image(systemName: "sparkles.2")
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 15, height: 15)
-                word(SelectionRowItem.askShortTitle, weight: .semibold)
+                    .font(.system(size: 13, weight: .medium))
+                word(SelectionRowItem.askShortTitle, weight: .semibold, size: 16)
             }
             .foregroundStyle(blue)
-        case .heading:
-            HStack(spacing: 5) {
-                word(item.keyText)
-                // The mockup's 11 pt chevron box.
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .frame(width: 11, height: 11)
-            }
+        case .format:
+            symbol("textformat", size: 19)
         case .bold:
-            word("B", weight: .bold)
+            word("B", weight: .bold, size: 17)
         case .italic:
             Text(verbatim: "I")
-                .font(.system(.subheadline, design: .serif).italic())
+                .font(.system(size: 17, design: .serif).italic())
                 .dynamicTypeSize(...Self.maximumDynamicTypeSize)
-        case .strikethrough:
-            Text(verbatim: "S")
-                .font(.subheadline)
-                .strikethrough()
-                .dynamicTypeSize(...Self.maximumDynamicTypeSize)
+        case .list:
+            symbol("list.bullet")
+        case .insertTable:
+            symbol("tablecells")
+        case .attach:
+            symbol("paperclip")
+        case .link:
+            symbol("link")
         default:
-            word(item.keyText)
+            word(item.keyText, size: 15)
         }
     }
 
-    private func word(_ text: String, weight: Font.Weight = .regular) -> some View {
+    private func symbol(_ name: String, size: CGFloat = 17) -> some View {
+        Image(systemName: name)
+            .font(.system(size: size, weight: .regular))
+            .dynamicTypeSize(...Self.maximumDynamicTypeSize)
+    }
+
+    private func word(_ text: String, weight: Font.Weight = .regular, size: CGFloat) -> some View {
         Text(verbatim: text)
-            .font(.subheadline.weight(weight))
+            .font(.system(size: size, weight: weight))
             .lineLimit(1)
             .fixedSize()
-            // Only the text is capped: the Large Content Viewer outside it still sees the
-            // writer's own text size.
             .dynamicTypeSize(...Self.maximumDynamicTypeSize)
     }
 }
 
-/// Lays its one subview (an item's button) out at the size its chip draws, so the row's spacing
-/// is the mockup's, but gives the button at least `SelectionRow.itemTargetSide` square, centred on
-/// the chip: the target overflows the chip evenly and never moves it.
-private struct ChipTargetLayout: Layout {
+/// Lays its one subview (an item's button) out at the size it draws, but gives the button at
+/// least `SelectionRow.itemTargetSide` square, centred: the target overflows evenly and never
+/// moves the item.
+struct ChipTargetLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews.first?.sizeThatFits(.unspecified) ?? .zero
     }
@@ -340,39 +227,28 @@ private struct ChipTargetLayout: Layout {
     }
 }
 
-/// A chip of the format row while pressed: dimmed, as the system's bar buttons do.
-private struct FormatChipStyle: ButtonStyle {
+/// A bar item while pressed: dimmed, as the system's bar buttons do — never tinted.
+struct FormatChipStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.45 : 1)
     }
 }
 
-/// The format row's home: the editor's input accessory view, so it moves with the keyboard, the
-/// interactive swipe-down included. 50 pt tall while the row shows, 0 otherwise (nothing is drawn,
-/// and the keyboard's frame is the keyboard's alone).
-///
-/// iOS 26's keyboard is a floating panel with rounded top corners, and a `.keyboard` input view
-/// no longer draws the keyboard's colour. So the bar draws its own Liquid Glass (iOS 26, in the
-/// theme's light or dark), sits at the accessory's top edge (above the home indicator with a
-/// hardware keyboard), and its glass runs on under the keyboard's top edge, filling the corners
-/// the keyboard rounds off: the bar and the keyboard read as one block, as in the mockup.
+/// The bar's home: the editor's input accessory view, so it moves with the keyboard (or the Format
+/// panel), the interactive swipe-down included. `SelectionRow.accessoryHeight` tall while the bar
+/// shows (the pill and the gap under it, both see-through around the pill), 0 otherwise.
 final class FormatBarAccessoryView: UIInputView {
-    /// The reading profile the row draws for (`SelectionController.showRowNow` sets it).
+    /// The reading profile the bar draws for (`SelectionController.showRowNow` sets it).
     final class Style: ObservableObject {
         @Published var profile: ReadingProfile = .original
     }
 
-    /// How far the glass runs on under the keyboard's top edge (past its rounded corners).
-    static let fillOverlap: CGFloat = 44
-
     let style = Style()
     private weak var controller: SelectionController?
     private let host: UIHostingController<FormatBarContent>
-    private let fill = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private var phaseObservation: AnyCancellable?
-    private var styleObservation: AnyCancellable?
-    /// The row shows: the view is `SelectionRow.height` tall.
+    /// The bar shows: the view is `SelectionRow.accessoryHeight` tall.
     private(set) var isShowing = false
 
     init(controller: SelectionController) {
@@ -384,52 +260,41 @@ final class FormatBarAccessoryView: UIInputView {
         translatesAutoresizingMaskIntoConstraints = false
         backgroundColor = .clear
         clipsToBounds = false
-        fill.isHidden = true
-        fill.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(fill)
         // The bar's SwiftUI content must never move for the keyboard or the home indicator: a
         // hosting controller inside the keyboard's accessory otherwise gets the keyboard's (and,
-        // with a hardware keyboard, the home indicator's) safe area and shifts its chips up out of
-        // the bar, where they were cut off and drawn over the text (owner review, 2026-11-24).
+        // with a hardware keyboard, the home indicator's) safe area and shifts the bar up.
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.isHidden = true
         host.view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host.view)
         NSLayoutConstraint.activate([
-            fill.leadingAnchor.constraint(equalTo: leadingAnchor),
-            fill.trailingAnchor.constraint(equalTo: trailingAnchor),
-            fill.topAnchor.constraint(equalTo: topAnchor),
-            fill.bottomAnchor.constraint(equalTo: bottomAnchor, constant: Self.fillOverlap),
             host.view.leadingAnchor.constraint(equalTo: leadingAnchor),
             host.view.trailingAnchor.constraint(equalTo: trailingAnchor),
             host.view.topAnchor.constraint(equalTo: topAnchor),
             host.view.heightAnchor.constraint(equalToConstant: SelectionRow.height),
         ])
-        applyColor(for: style.profile)
         phaseObservation = controller.$phase.sink { [weak self] phase in
             MainActor.assumeIsolated { self?.setShowing(phase == .row) }
         }
-        styleObservation = style.$profile.sink { [weak self] profile in
-            MainActor.assumeIsolated { self?.applyColor(for: profile) }
-        }
-    }
-
-    private func applyColor(for profile: ReadingProfile) {
-        fill.overrideUserInterfaceStyle = Theme.theme(for: profile).usesDarkChrome ? .dark : .light
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
+    /// Touches in the see-through margins around the pill reach nothing here (the gap under it,
+    /// the sides): only the pill itself is the bar.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard isShowing else { return false }
+        return point.y <= SelectionRow.height && super.point(inside: point, with: event)
+    }
+
     /// With a hardware keyboard UIKit puts the accessory at the very bottom of the screen, over
-    /// the home indicator: the bar grows by the bottom safe area so its chips sit above it. With
-    /// the software keyboard it never does: during an interactive swipe-down the accessory
-    /// reaches the bottom of the screen and takes the home indicator's inset mid-gesture, and
-    /// adding it there made the bar jump by 34 pt under the finger.
+    /// the home indicator: the bar grows by the bottom safe area so it sits above it. With the
+    /// software keyboard it never does (mid swipe-down that made the bar jump by 34 pt).
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric,
-               height: isShowing ? SelectionRow.height + hardwareKeyboardInset : 0)
+               height: isShowing ? SelectionRow.accessoryHeight + hardwareKeyboardInset : 0)
     }
 
     /// The bottom safe area, only while no software keyboard is up (a hardware keyboard alone).
@@ -452,12 +317,11 @@ final class FormatBarAccessoryView: UIInputView {
         guard shows != isShowing else { return }
         isShowing = shows
         host.view.isHidden = !shows
-        fill.isHidden = !shows
         invalidateIntrinsicContentSize()
     }
 }
 
-/// The accessory's SwiftUI content: the row, for the style's profile, while it shows.
+/// The accessory's SwiftUI content: the bar, for the style's profile, while it shows.
 struct FormatBarContent: View {
     @ObservedObject var controller: SelectionController
     @ObservedObject var style: FormatBarAccessoryView.Style
@@ -548,5 +412,210 @@ extension View {
                 x: LineformDesign.FloatingCard.shadowOffset.width,
                 y: LineformDesign.FloatingCard.shadowOffset.height
             )
+    }
+}
+
+// MARK: - The Format sheet
+
+/// Aa's Format sheet, Notes' own treatment (owner, 2026-12-02): Apple's standard sheet, titled
+/// Format, with the system ✕. The bar and the keyboard go while it is up and come back when it
+/// closes (✕, a swipe down, or a tap above it). It is as tall as its contents.
+final class FormatSheetController: UINavigationController {
+    private let content: UIHostingController<FormatPanelContent>
+    private let onClose: () -> Void
+    private var laidOutBarHeight: CGFloat = 0
+
+    init(controller: SelectionController, onClose: @escaping () -> Void) {
+        content = UIHostingController(rootView: FormatPanelContent(controller: controller, style: controller.formatBar.style))
+        self.onClose = onClose
+        super.init(rootViewController: content)
+        content.view.backgroundColor = .clear
+        content.title = String(localized: "Format")
+        content.navigationItem.largeTitleDisplayMode = .inline
+        content.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .close,
+            primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
+        )
+        navigationBar.prefersLargeTitles = true
+        modalPresentationStyle = .pageSheet
+        sheetPresentationController?.detents = [
+            .custom(identifier: .init("lineform.format")) { [weak self] context in
+                guard let self else { return nil }
+                return min(self.fittedHeight, context.maximumDetentValue)
+            }
+        ]
+        view.accessibilityIdentifier = "format.panel"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    /// The title bar plus the panel's rows.
+    private var fittedHeight: CGFloat {
+        let bar = navigationBar.bounds.height > 0 ? navigationBar.bounds.height : 56
+        return bar + FormatPanel.naturalHeight
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard navigationBar.bounds.height != laidOutBarHeight else { return }
+        laidOutBarHeight = navigationBar.bounds.height
+        sheetPresentationController?.invalidateDetents()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed { onClose() }
+    }
+}
+
+/// The panel's SwiftUI content, for the bar's reading profile.
+struct FormatPanelContent: View {
+    @ObservedObject var controller: SelectionController
+    @ObservedObject var style: FormatBarAccessoryView.Style
+
+    var body: some View {
+        FormatPanel(controller: controller, profile: style.profile)
+    }
+}
+
+/// The Format sheet's rows: the heading styles in one sideways row, each drawn at its real size
+/// and opening scrolled to the current one; B, I, S, Code; Quote, Link, Spelling. They scroll
+/// inside the sheet at large text sizes.
+struct FormatPanel: View {
+    @ObservedObject var controller: SelectionController
+    var profile: ReadingProfile
+
+    /// The mockup's sizes: 16 pt sides and bottom, 8 pt between rows, a 50 pt levels strip, 42 pt
+    /// button rows.
+    static let topPadding: CGFloat = 4
+    static let bottomPadding: CGFloat = 16
+    static let sidePadding: CGFloat = 16
+    static let rowSpacing: CGFloat = 8
+    static let levelsHeight: CGFloat = 50
+    static let groupHeight: CGFloat = 42
+
+    /// The rows' height under the sheet's title bar, grown with the writer's text size.
+    static var naturalHeight: CGFloat {
+        let group = UIFontMetrics.default.scaledValue(for: groupHeight)
+        let levels = UIFontMetrics.default.scaledValue(for: levelsHeight)
+        return topPadding + levels + rowSpacing + group + rowSpacing + group + bottomPadding
+    }
+
+    /// Each level's size in the strip: the reader's heading scale, drawn small enough to fit.
+    static func levelFontSize(_ level: Int?) -> CGFloat {
+        switch level {
+        case 1: return 26
+        case 2: return 21
+        case 3: return 18
+        case 4: return 16
+        case 5: return 14
+        case 6: return 13
+        default: return 16
+        }
+    }
+
+    var body: some View {
+        let chip = Color(uiColor: .tertiarySystemFill)
+        let raised = Color(uiColor: .systemFill)
+        let separator = Color(uiColor: .separator)
+        ScrollView(.vertical) {
+            VStack(spacing: Self.rowSpacing) {
+                levels(chip: chip, raised: raised)
+                group(chip: chip, separator: separator, items: [.bold, .italic, .strikethrough, .code])
+                group(chip: chip, separator: separator, items: [.blockquote, .link, .checkSpelling])
+            }
+            .padding(.top, Self.topPadding)
+            .padding(.horizontal, Self.sidePadding)
+            .padding(.bottom, Self.bottomPadding)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .buttonStyle(FormatChipStyle())
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func levels(chip: Color, raised: Color) -> some View {
+        ScrollViewReader { scroller in
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(SelectionController.headingLevels, id: \.title) { entry in
+                        let isCurrent = entry.level == controller.headingLevelAtSelection
+                        Button {
+                            controller.setHeading(entry.level)
+                        } label: {
+                            Text(entry.title)
+                                .font(.system(size: Self.levelFontSize(entry.level),
+                                              weight: entry.level == nil ? .regular : .bold))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .foregroundStyle(entry.level == 6 ? .secondary : .primary)
+                                .padding(.horizontal, 13)
+                                .frame(minHeight: 44)
+                                .background {
+                                    if isCurrent {
+                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                            .fill(raised)
+                                            .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
+                                    }
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .id(entry.level ?? 0)
+                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+                    }
+                }
+                .padding(3)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: Self.levelsHeight)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(chip))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            // Opens scrolled to the current style (Notes does the same).
+            .onAppear { scroller.scrollTo(controller.headingLevelAtSelection ?? 0, anchor: .center) }
+        }
+    }
+
+    private func group(chip: Color, separator: Color, items: [SelectionRowItem]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                if index > 0 {
+                    Rectangle().fill(separator).frame(width: 1).accessibilityHidden(true)
+                }
+                Button {
+                    controller.perform(item)
+                } label: {
+                    groupFace(item)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(item.title)
+                .accessibilityShowsLargeContentViewer {
+                    if let symbol = item.largeContentSymbol { Image(systemName: symbol) }
+                    Text(item.title)
+                }
+            }
+        }
+        .frame(minHeight: Self.groupHeight)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(chip))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func groupFace(_ item: SelectionRowItem) -> some View {
+        switch item {
+        case .bold: Text(verbatim: "B").font(.system(size: 17, weight: .bold))
+        case .italic: Text(verbatim: "I").font(.system(size: 17, design: .serif).italic())
+        case .strikethrough: Text(verbatim: "S").font(.system(size: 17)).strikethrough()
+        case .code: Text(String(localized: "Code")).font(.system(size: 15, design: .monospaced))
+        case .blockquote:
+            Label(String(localized: "Quote"), systemImage: "text.quote").font(.system(size: 16))
+        case .link:
+            Label(String(localized: "Link"), systemImage: "link").font(.system(size: 16))
+        default:
+            Text(item.keyText).font(.system(size: 16))
+        }
     }
 }

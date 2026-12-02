@@ -100,16 +100,13 @@ final class MainMenuIconDecoratorTests: XCTestCase {
         let french = MainMenuIconDecorator.localizedSymbolsByNormalizedTitle(languageCode: "fr")
         XCTAssertEqual(french["remplir"], MainMenuIconDecorator.symbolsByTitle["autofill"],
                        "fr: \"Remplir\" is both AutoFill and Fill — \"autofill\" sorts first and must win")
-        // zh-Hans USED to collapse "Title" and "Heading" to 标题, so the Format menu showed
-        // ⌘1 and the H3-H6 submenu under one label and the survivor was decided by sort order.
-        // Task 13 renamed Heading to 小标题 in BOTH the catalog and SystemMenuItemTitles, so
-        // the collision is gone and each row keeps its own symbol. Asserted, not assumed: if
-        // either table drifts back to 标题 this fails rather than silently re-colliding.
+        // zh-Hans: Title left the app on 2026-12-02 (Heading 1–6 under Format ▸ Heading), so
+        // Heading is 标题 again and each numbered row keeps its own symbol.
         let chinese = MainMenuIconDecorator.localizedSymbolsByNormalizedTitle(languageCode: "zh-Hans")
-        XCTAssertEqual(chinese["标题"], MainMenuIconDecorator.symbolsByTitle["title"],
-                       "zh-Hans: 标题 is Title alone now — Heading is 小标题")
-        XCTAssertEqual(chinese["小标题"], MainMenuIconDecorator.symbolsByTitle["heading"],
-                       "zh-Hans: 小标题 is Heading")
+        XCTAssertEqual(chinese["标题"], MainMenuIconDecorator.symbolsByTitle["heading"],
+                       "zh-Hans: 标题 is Heading")
+        XCTAssertEqual(chinese["标题1"], MainMenuIconDecorator.symbolsByTitle["heading 1"],
+                       "zh-Hans: 标题1 is Heading 1")
 
         // Where Apple's table and our catalog disagree, `localizedAliases` must report the
         // string the app DISPLAYS. Spanish "Preview" is `Vista previa` in the catalog and

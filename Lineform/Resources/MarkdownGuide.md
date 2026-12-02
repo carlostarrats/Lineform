@@ -42,9 +42,9 @@ switched off under Edit ▸ Spelling and Grammar.
       |---|---|
       | Cell   | Cell   |
 
-  Insert Table (⌃⌘T) starts one, Tab moves between cells, and Reformat Table (⌃⌘R) pads the
-  pipes so the columns line up in the file. Alignment is set by colons in the divider row —
-  `:---` left, `---:` right, `:---:` centred — and Reformat keeps whichever you wrote.
+  Insert Table (⌃⌘T) starts one, Tab moves between cells, Add Row and Add Column grow it, and
+  Tidy Table (⌃⌘R) pads the pipes so the columns line up in the file. Alignment is set by colons in the divider row —
+  `:---` left, `---:` right, `:---:` centred — and Tidy keeps whichever you wrote.
 
 - **Callouts**, written as a quote with a type marker:
 

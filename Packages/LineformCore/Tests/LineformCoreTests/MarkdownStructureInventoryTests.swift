@@ -10,7 +10,7 @@ final class MarkdownStructureInventoryTests: XCTestCase {
             let expected: MarkdownStructureMap.TokenProtection = kind == .linkText ? .prose : .structure
             XCTAssertEqual(MarkdownStructureMap.protection(of: kind), expected, kind.rawValue)
         }
-        XCTAssertEqual(MarkdownTokenKind.allCases.count, 10)
+        XCTAssertEqual(MarkdownTokenKind.allCases.count, 11)
         XCTAssertEqual(MarkdownStructureMap.protection(of: .imageText), .structure)
     }
 

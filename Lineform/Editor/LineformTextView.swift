@@ -916,6 +916,18 @@ final class LineformTextView: NSTextView {
         applyWholeTextReplacement(edit)
     }
 
+    /// Format ▸ Add Row: an empty row below the caret's row. Outside a table, nothing.
+    @objc func addMarkdownTableRow(_ sender: Any?) {
+        guard let edit = MarkdownTableEditing.addRow(in: string, selectedRange: selectedRange()) else { return }
+        applyWholeTextReplacement(edit)
+    }
+
+    /// Format ▸ Add Column: an empty column right of the caret's column. Declines where Tidy does.
+    @objc func addMarkdownTableColumn(_ sender: Any?) {
+        guard let edit = MarkdownTableEditing.addColumn(in: string, selectedRange: selectedRange()) else { return }
+        applyWholeTextReplacement(edit)
+    }
+
     @objc func toggleLinkMarkdown(_ sender: Any?) {
         applyFormattingCommand(.link)
     }
@@ -2222,8 +2234,8 @@ enum LineformTextContextMenuPresentation {
     static let cutTitle = String(localized: "Cut")
     static let copyTitle = String(localized: "Copy")
     static let pasteTitle = String(localized: "Paste")
-    static let titleTitle = String(localized: "Title")
-    static let sectionTitle = String(localized: "Section")
+    static let titleTitle = String(localized: "Heading 1")
+    static let sectionTitle = String(localized: "Heading 2")
     static let boldTitle = String(localized: "Bold")
     static let italicTitle = String(localized: "Italic")
     static let codeTitle = String(localized: "Code")

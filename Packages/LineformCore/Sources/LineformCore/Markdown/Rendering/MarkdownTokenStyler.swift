@@ -198,7 +198,7 @@ public enum MarkdownTokenStyler {
         switch kind {
         case .headingMarker:
             return [.foregroundColor: markerColor]
-        case .listMarker, .checkbox, .blockquoteMarker:
+        case .listMarker, .checkbox, .blockquoteMarker, .tableSyntax:
             return [.foregroundColor: mutedColor]
         case .codeSpan, .codeFence:
             return [

@@ -6,7 +6,7 @@ import XCTest
 final class OutlineSidebarViewTests: XCTestCase {
     @MainActor
     func testEmptyOutlineMessageExplainsHowToPopulateSidebar() {
-        XCTAssertEqual(OutlineSidebarView.emptyStateInstruction, "Add # Title or ## Section to build an outline.")
+        XCTAssertEqual(OutlineSidebarView.emptyStateInstruction, "Add a heading (# or ##) to build an outline.")
         XCTAssertEqual(OutlineSidebarView.emptyStateFontSize, 12)
     }
 

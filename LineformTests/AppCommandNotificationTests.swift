@@ -77,8 +77,8 @@ final class AppCommandNotificationTests: XCTestCase {
 
     func testFormatMenuContainsEveryMarkdownBasicsAction() {
         XCTAssertEqual(AppMenuConfiguration.markdownFormattingCommandTitles, [
-            "Title",
-            "Section",
+            "Heading 1",
+            "Heading 2",
             "Bold",
             "Italic",
             "Code",
@@ -86,8 +86,8 @@ final class AppCommandNotificationTests: XCTestCase {
             "Link"
         ])
         XCTAssertEqual(AppMenuConfiguration.formatCommandTitles(for: .markdown), [
-            "Title",
-            "Section",
+            "Heading 1",
+            "Heading 2",
             "Bold",
             "Italic",
             "Code",

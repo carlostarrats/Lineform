@@ -78,7 +78,7 @@ struct OutlineFileTreeFlatRow: Identifiable {
 struct OutlineSidebarView: View {
     typealias OutlineNode = MarkdownOutlineTree.Node
 
-    static let emptyStateInstruction = String(localized: "Add # Title or ## Section to build an outline.")
+    static let emptyStateInstruction = String(localized: "Add a heading (# or ##) to build an outline.")
     /// Matches the Markdown Basics section header exactly: size 12 medium, inactive-tab grey,
     /// same leading x (pillHorizontalInset + 10) and same y below the divider (tabDividerGap + 4).
     static let emptyStateFontSize: CGFloat = 12

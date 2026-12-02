@@ -3,9 +3,16 @@ import LineformCore
 import SwiftUI
 import UIKit
 
-/// One button of the format row, in the order of the owner's mockup A (§5.5, 2026-11-24).
+/// One command of the writing bar (the floating pill, owner 2026-12-02,
+/// `Lineform-mobile/docs/mockups/writing-bar-aa-paperclip.html`) or of its Format panel.
+///
+/// The bar shows `format` (Aa), `list`, `insertTable`, `attach` (the paperclip), `bold`, `link`,
+/// `replace`, `addRow`, `addColumn` and `reformatTable` (Tidy); the panel runs `heading` levels,
+/// `bold`, `italic`, `strikethrough`, `code`, `blockquote`, `link` and `checkSpelling`.
+/// `replaceWith` and `anotherWord` are the Replace menu's two choices.
 enum SelectionRowItem: Equatable, CaseIterable {
-    case askAI, heading, bold, italic, strikethrough, code, list, link, blockquote, image, insertTable, reformatTable
+    case askAI, format, heading, bold, italic, strikethrough, code, list, link, blockquote, image, insertTable, reformatTable
+    case addRow, addColumn, attach, replace
     case replaceWith, anotherWord, checkSpelling
 
     /// The button's name (its accessibility label; the text for the text buttons). Ask AI names the
@@ -13,6 +20,11 @@ enum SelectionRowItem: Equatable, CaseIterable {
     func title(aiName: String? = nil) -> String {
         switch self {
         case .askAI: return SelectionToolbarPresentation.commentTitle(aiName: aiName ?? SelectionToolbarPresentation.aiName(for: .other))
+        case .format: return String(localized: "Format")
+        case .addRow: return String(localized: "Add Row")
+        case .addColumn: return String(localized: "Add Column")
+        case .attach: return String(localized: "Attach")
+        case .replace: return String(localized: "Replace")
         case .heading: return SelectionToolbarPresentation.headingTitle
         case .bold: return String(localized: "Bold")
         case .italic: return String(localized: "Italic")
@@ -23,7 +35,7 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .blockquote: return String(localized: "Blockquote")
         case .image: return String(localized: "Image")
         case .insertTable: return String(localized: "Insert Table")
-        case .reformatTable: return String(localized: "Reformat Table")
+        case .reformatTable: return String(localized: "Tidy Table")
         case .replaceWith: return String(localized: "Replace With…")
         case .anotherWord: return AIAction.anotherWord.title
         case .checkSpelling: return String(localized: "Check Spelling")
@@ -42,6 +54,11 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .strikethrough: return "S"
         case .blockquote: return String(localized: "Quote")
         case .insertTable: return String(localized: "Table")
+        case .format: return "Aa"
+        case .addRow: return String(localized: "+ Row")
+        case .addColumn: return String(localized: "+ Column")
+        case .reformatTable: return String(localized: "Tidy")
+        case .checkSpelling: return String(localized: "Spelling")
         default: return title
         }
     }
@@ -61,6 +78,10 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .image: return "photo"
         case .insertTable: return "tablecells"
         case .reformatTable: return "tablecells.badge.ellipsis"
+        case .format: return "textformat"
+        case .addRow: return "rectangle.split.1x2"
+        case .addColumn: return "rectangle.split.2x1"
+        case .attach: return "paperclip"
         case .bold: return "bold"
         case .italic: return "italic"
         case .strikethrough: return "strikethrough"
@@ -70,7 +91,7 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .link: return "link"
         case .blockquote: return "text.quote"
         case .checkSpelling: return "textformat.abc.dottedunderline"
-        case .replaceWith, .anotherWord: return nil
+        case .replaceWith, .anotherWord, .replace: return nil
         }
     }
 }
@@ -141,7 +162,12 @@ final class SelectionController: NSObject, ObservableObject {
     @Published private(set) var items: [SelectionRowItem] = []
     /// The row shows the heading levels in place of its buttons (Heading's second row, with ‹ to
     /// go back). Picking a level applies it and returns to the buttons.
-    @Published private(set) var showsHeadingLevels = false
+    /// The Format panel is up in place of the keyboard (Aa).
+    @Published private(set) var isFormatPanelOpen = false
+    /// The Replace menu's choices for the current selection (`replaceChoices`).
+    @Published private(set) var replaceChoices: [SelectionRowItem] = []
+    /// The heading level of the selection's first line (`nil`: body text), for the panel.
+    @Published private(set) var headingLevelAtSelection: Int?
     /// How much of the window's bottom the keyboard covers (0 when it is down). Its own object,
     /// observed only by the bottom chrome: a keyboard frame change must not re-render the whole
     /// screen (it arrives while the editor resigns, and a screen update there broke the editor's
@@ -448,29 +474,66 @@ final class SelectionController: NSObject, ObservableObject {
 
     // MARK: - Which buttons
 
-    /// The row's buttons, in order: Ask AI (only while connected), Heading, Bold, Italic,
-    /// Strikethrough, Code, List, Link, Blockquote, Image, Insert Table, Reformat Table (only when
-    /// the selection starts on a table row: elsewhere it would do nothing), Replace With… (only
-    /// where History can keep the selection: `offersReplaceWith`), Another Word (one word only,
-    /// and only while connected: it is an AI action), and Check Spelling, always last (the one
-    /// whole-document spelling pass; it left Settings on 2026-11-24). Insert and Reformat Table
-    /// moved here from the Menu; on the Mac they live in Format.
+    /// The bar's buttons (owner, 2026-12-02): Ask (only while connected), Aa, then by state —
+    /// typing: List, Table, the paperclip; a selection: Bold, Italic, Link, and Replace when it has a
+    /// choice (`replaceChoices`); a caret on a table row: + Row, + Column, Tidy. Everything else
+    /// lives in the Aa panel. Read mode passes `aiConnected: false`: Read allows no AI.
     ///
-    /// For a caret (`hasSelection: false`) Replace With… and Another Word never show: both need a
-    /// selection. Ask then asks about the whole document (the caller passes `aiConnected` only when
-    /// there is text to send).
+    /// For a caret (`hasSelection: false`) Ask asks about the whole document (the caller passes
+    /// `aiConnected` only when there is text to send).
     static func rowItems(aiConnected: Bool, selectedText: String, offersReplaceWith: Bool,
                          startsOnTableRow: Bool = false, hasSelection: Bool = true) -> [SelectionRowItem] {
-        var items: [SelectionRowItem] = aiConnected ? [.askAI] : []
-        // (Read mode passes `aiConnected: false`: Read allows no AI.)
-        items += [.heading, .bold, .italic, .strikethrough, .code, .list, .link, .blockquote, .image, .insertTable]
-        if startsOnTableRow { items.append(.reformatTable) }
+        var items: [SelectionRowItem] = aiConnected ? [.askAI, .format] : [.format]
         if hasSelection {
-            if offersReplaceWith { items.append(.replaceWith) }
-            if aiConnected, AIMenuPresentation.isSingleWord(selectedText) { items.append(.anotherWord) }
+            items += [.bold, .italic, .link]
+            if !replaceChoices(aiConnected: aiConnected, selectedText: selectedText,
+                               offersReplaceWith: offersReplaceWith).isEmpty {
+                items.append(.replace)
+            }
+        } else if startsOnTableRow {
+            items += [.addRow, .addColumn, .reformatTable]
+        } else {
+            items += [.list, .insertTable, .attach]
         }
-        items.append(.checkSpelling)
         return items
+    }
+
+    /// The Replace menu: Replace With… (only where History can keep the selection) and Another
+    /// Word (one word only, and only while connected: it is an AI action).
+    static func replaceChoices(aiConnected: Bool, selectedText: String, offersReplaceWith: Bool) -> [SelectionRowItem] {
+        var choices: [SelectionRowItem] = []
+        if offersReplaceWith { choices.append(.replaceWith) }
+        if aiConnected, AIMenuPresentation.isSingleWord(selectedText) { choices.append(.anotherWord) }
+        return choices
+    }
+
+    /// The Replace menu's choices for `range` now (none for a caret).
+    private func currentReplaceChoices(for range: NSRange, aiConnected: Bool) -> [SelectionRowItem] {
+        guard let editor, range.length > 0 else { return [] }
+        return Self.replaceChoices(aiConnected: aiConnected, selectedText: selectedText(in: range),
+                                   offersReplaceWith: editor.offersReplaceWith(for: range))
+    }
+
+    /// Adopts the bar's buttons, the Replace menu and the caret's heading level for `range`.
+    private func adoptItems(for range: NSRange, aiConnected: Bool) {
+        let newItems = currentItems(for: range, aiConnected: aiConnected)
+        if items != newItems { items = newItems }
+        let choices = currentReplaceChoices(for: range, aiConnected: aiConnected)
+        if replaceChoices != choices { replaceChoices = choices }
+        let level = headingLevel(at: range)
+        if headingLevelAtSelection != level { headingLevelAtSelection = level }
+    }
+
+    /// The heading level (1–6) of the line `range` starts on, or `nil` for body text: line-local.
+    private func headingLevel(at range: NSRange) -> Int? {
+        guard let editor else { return nil }
+        let text = editor.textStorage.string as NSString
+        guard range.location <= text.length else { return nil }
+        let line = text.substring(with: text.lineRange(for: NSRange(location: range.location, length: 0)))
+        let hashes = line.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(hashes) else { return nil }
+        let rest = line.dropFirst(hashes)
+        return rest.isEmpty || rest.first == " " || rest.first == "\t" || rest.first == "\n" ? hashes : nil
     }
 
     /// The row's buttons for `range` in the editor now (a caret or a selection).
@@ -635,17 +698,12 @@ final class SelectionController: NSObject, ObservableObject {
         let dark = Theme.theme(for: editor.profile).usesDarkChrome
         if model.usesDarkChrome != dark { model.usesDarkChrome = dark }
         if formatBar.style.profile != editor.profile { formatBar.style.profile = editor.profile }
-        let newItems = currentItems(for: range, aiConnected: provider != nil && !isReadMode)
         // A fresh row, or the writer's switch between a caret and a selection: the row starts at
         // its leading edge. A command's own change of buttons keeps it where it is (`runCommand`).
         if phase != .row || (anchorRange?.length == 0) != (range.length == 0) { rowGeneration += 1 }
-        if items != newItems { items = newItems }
+        adoptItems(for: range, aiConnected: provider != nil && !isReadMode)
         anchorRange = range
-        if phase != .row {
-            // A new row always opens on the formatting buttons, never on the heading levels.
-            if showsHeadingLevels { showsHeadingLevels = false }
-            phase = .row
-        }
+        if phase != .row { phase = .row }
     }
 
     /// Whether the line `range` starts on is a table row (it starts with `|`): line-local, so it
@@ -685,7 +743,6 @@ final class SelectionController: NSObject, ObservableObject {
         if isNoteComposing { isNoteComposing = false }
         if isWholeDocument { isWholeDocument = false }
         if model.isWholeDocument { model.isWholeDocument = false }
-        if showsHeadingLevels { showsHeadingLevels = false }
         if phase != .hidden { phase = .hidden }
     }
 
@@ -703,13 +760,14 @@ final class SelectionController: NSObject, ObservableObject {
         case .askAI:
             guard let editor, editor.markedTextRange == nil else { return }
             if editor.selectedRange.length == 0 { askAIForWholeDocument() } else { openAISheet() }
-        // Heading opens the levels in place (`setHeading`); List is a menu (`applyList`).
-        case .heading: showHeadingLevels(true)
-        // Image is a menu (`pickImage`).
-        case .image: break
-        case .list: break
+        // Aa swaps the keyboard for the Format panel (and back).
+        case .format: toggleFormatPanel()
+        // The levels are the panel's (`setHeading`); List, the paperclip and Replace are menus.
+        case .heading, .image, .list, .attach, .replace: break
         case .insertTable: runCommand { $0.insertTable() }
         case .reformatTable: runCommand { $0.reformatTable() }
+        case .addRow: runCommand { $0.addTableRow() }
+        case .addColumn: runCommand { $0.addTableColumn() }
         case .bold: runCommand { Self.applyInline(.bold, in: $0) }
         case .italic: runCommand { Self.applyInline(.italic, in: $0) }
         case .strikethrough: runCommand { Self.applyInline(.strikethrough, in: $0) }
@@ -764,24 +822,60 @@ final class SelectionController: NSObject, ObservableObject {
         }
     }
 
-    /// Heading's second row: Title, Section, Heading 3–6, or Body (`nil`), the Mac's Format ▸
-    /// Heading items. Applies the level (one undo step), then the row returns to its buttons.
+    /// The Format panel's levels: Heading 1–6, or Body (`nil`), the Mac's Format ▸ Heading items.
+    /// Applies the level (one undo step); the panel stays, showing the new level.
     func setHeading(_ level: Int?) {
         runCommand { $0.setHeadingLevel(level) }
-        showHeadingLevels(false)
     }
 
-    /// Swaps the row between its buttons and the heading levels (Heading, and ‹).
-    func showHeadingLevels(_ shows: Bool) {
-        guard phase == .row || !shows else { return }
-        if showsHeadingLevels != shows { showsHeadingLevels = shows }
+    // MARK: - The Format sheet
+
+    /// Aa's Format sheet while it is up (`FormatSheetController`).
+    private weak var formatSheet: FormatSheetController?
+
+    /// Aa: the Format sheet opens (it has no toggle: the bar goes while the sheet is up).
+    func toggleFormatPanel() {
+        if isFormatPanelOpen { closeFormatPanel() } else { openFormatPanel() }
+    }
+
+    /// Notes' treatment (owner, 2026-12-02): the keyboard and the bar go, and Apple's standard
+    /// sheet comes up with the formats. The selection stays where it was.
+    func openFormatPanel() {
+        guard let editor, phase == .row, editor.markedTextRange == nil, !isFormatPanelOpen,
+              let presenter = editor.window?.rootViewController?.topmostPresented else { return }
+        isFormatPanelOpen = true
+        if let range = anchorRange { adoptItems(for: range, aiConnected: model.aiName != nil && !isReadMode) }
+        let sheet = FormatSheetController(controller: self) { [weak self] in self?.formatSheetDidClose() }
+        // The sheet's glass follows the writer's theme, not the phone's appearance.
+        let style: UIUserInterfaceStyle = Theme.theme(for: editor.profile).usesDarkChrome ? .dark : .light
+        sheet.overrideUserInterfaceStyle = style
+        sheet.presentationController?.overrideTraitCollection = UITraitCollection(userInterfaceStyle: style)
+        formatSheet = sheet
+        editor.resignFirstResponder()
+        presenter.present(sheet, animated: true)
+    }
+
+    /// Closes the sheet; the keyboard and the bar come back (`formatSheetDidClose`).
+    func closeFormatPanel() {
+        guard isFormatPanelOpen else { return }
+        if let formatSheet { formatSheet.dismiss(animated: true) } else { formatSheetDidClose() }
+    }
+
+    /// The sheet went (✕, a swipe, a tap above it): the editor takes the keyboard back, with the
+    /// selection it had, and the bar returns with it.
+    private func formatSheetDidClose() {
+        guard isFormatPanelOpen else { return }
+        isFormatPanelOpen = false
+        formatSheet = nil
+        guard let editor, !isReadMode else { return }
+        editor.becomeFirstResponder()
     }
 
     /// The heading levels, in the Mac's order, with Body (`nil`) last.
     static var headingLevels: [(level: Int?, title: String)] {
         [
-            (1, String(localized: "Title")),
-            (2, String(localized: "Section")),
+            (1, String(localized: "Heading 1")),
+            (2, String(localized: "Heading 2")),
             (3, String(localized: "Heading 3")),
             (4, String(localized: "Heading 4")),
             (5, String(localized: "Heading 5")),
@@ -790,8 +884,8 @@ final class SelectionController: NSObject, ObservableObject {
         ]
     }
 
-    /// Image's menu: Photos or Files. The row goes while the picker is up; the picked image goes
-    /// in through the editor's paste path (one undo step).
+    /// The paperclip's photo and file choices. The row goes while the picker is up; what is picked
+    /// goes in through the editor's paste path (one undo step).
     func pickImage(from source: LineformTextView.ImagePickerSource) {
         guard let editor, phase == .row, editor.markedTextRange == nil else { return }
         hide()
@@ -805,6 +899,28 @@ final class SelectionController: NSObject, ObservableObject {
 
     static let menuDismissalDelay: TimeInterval = 0.4
 
+    /// Whether the system can read text from the camera into the editor here (a camera and Live
+    /// Text): the paperclip offers Add Scanned Text only then.
+    var canAddScannedText: Bool {
+        guard let editor, LineformTextView.canTakePhoto else { return false }
+        return editor.canPerformAction(#selector(UIResponder.captureTextFromCamera(_:)), withSender: nil)
+    }
+
+    /// The paperclip's Add Scanned Text: the system's Live Text camera (the keyboard's own Scan
+    /// Text), which types what it reads at the caret. The keyboard comes back first if the Format
+    /// panel is up, since the camera takes the keyboard's place.
+    func addScannedText() {
+        guard let editor, phase == .row, editor.markedTextRange == nil, canAddScannedText else { return }
+        closeFormatPanel()
+        Task { @MainActor [weak editor] in
+            try? await Task.sleep(for: .seconds(Self.menuDismissalDelay))
+            guard let editor, editor.canPerformAction(#selector(UIResponder.captureTextFromCamera(_:)), withSender: nil) else {
+                return
+            }
+            editor.captureTextFromCamera(nil)
+        }
+    }
+
     /// List's menu: Bulleted or Numbered.
     func applyList(ordered: Bool) {
         runCommand { Self.applyToLine(ordered ? .orderedList : .unorderedList, in: $0) }
@@ -813,7 +929,7 @@ final class SelectionController: NSObject, ObservableObject {
     /// Runs one editor command with the row held still, then adopts the selection (or caret) it
     /// left. Refused while an input method is composing: the composition is never disturbed.
     private func runCommand(_ command: (LineformTextView) -> Void) {
-        guard let editor, phase == .row, editor.markedTextRange == nil else { return }
+        guard let editor, phase == .row || isFormatPanelOpen, editor.markedTextRange == nil else { return }
         isAdjustingSelection = true
         let lengthBefore = editor.textStorage.length
         command(editor)
@@ -822,10 +938,15 @@ final class SelectionController: NSObject, ObservableObject {
         // What a formatting tap did is shown (owner, 2026-11-28: "hard to see what changed"): the
         // lines it touched get a brief wash that fades, and a light tap.
         if editor.textStorage.length != lengthBefore { editor.flashFormattingChange(around: range) }
+        // Under the Format sheet the bar is away; only the sheet's current level follows.
+        if isFormatPanelOpen {
+            let level = headingLevel(at: range)
+            if headingLevelAtSelection != level { headingLevelAtSelection = level }
+            return
+        }
         guard range.length > 0 || allowsCaretRow else { return hide() }
         anchorRange = range
-        let newItems = currentItems(for: range, aiConnected: model.aiName != nil && !isReadMode)
-        if items != newItems { items = newItems }
+        adoptItems(for: range, aiConnected: model.aiName != nil && !isReadMode)
     }
 
     // MARK: - Caret commands

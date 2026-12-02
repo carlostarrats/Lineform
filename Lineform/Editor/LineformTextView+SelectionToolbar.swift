@@ -258,9 +258,9 @@ extension LineformTextView {
         case .heading:
             anchor = model.headingButtonFrame
             let groups: [[(String, Selector, String)]] = [
-                [(String(localized: "Title"), #selector(toggleTitleMarkdown(_:)), "1"),
-                 (String(localized: "Section"), #selector(toggleSectionMarkdown(_:)), "2")],
-                [(String(localized: "Heading 3"), #selector(toggleHeading3Markdown(_:)), "3"),
+                [(String(localized: "Heading 1"), #selector(toggleTitleMarkdown(_:)), "1"),
+                 (String(localized: "Heading 2"), #selector(toggleSectionMarkdown(_:)), "2"),
+                 (String(localized: "Heading 3"), #selector(toggleHeading3Markdown(_:)), "3"),
                  (String(localized: "Heading 4"), #selector(toggleHeading4Markdown(_:)), "4"),
                  (String(localized: "Heading 5"), #selector(toggleHeading5Markdown(_:)), "5"),
                  (String(localized: "Heading 6"), #selector(toggleHeading6Markdown(_:)), "6")],
