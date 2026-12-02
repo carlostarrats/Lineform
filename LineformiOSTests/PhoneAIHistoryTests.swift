@@ -177,7 +177,8 @@ final class PhoneAIHistoryTests: XCTestCase {
         rig.editor.selectedRange = sentence
         rig.selection.showRowNow()
         XCTAssertEqual(rig.selection.phase, .row)
-        XCTAssertTrue(rig.selection.items.contains(.replaceWith))
+        XCTAssertTrue(rig.selection.items.contains(.replace))
+        XCTAssertTrue(rig.selection.replaceChoices.contains(.replaceWith), "in the Replace menu")
 
         rig.selection.perform(.replaceWith)
         XCTAssertEqual(rig.selection.phase, .hidden, "History's card takes the bottom")
