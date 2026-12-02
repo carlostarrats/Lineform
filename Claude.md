@@ -420,6 +420,10 @@ iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGa
   `window.lineformIntro*` values the intro treats as absent on the Mac, so the Mac's intro is
   unchanged. Scene-storage recovery wins over it, and the launch call site skips it under XCTest.
   WebKit stays in the iPhone target, never in the package.
+- **Keyboard at launch** (owner, 2026-12-02). A launch onto the blank page in Write raises the
+  keyboard with the caret in the page (`LaunchKeyboard`, decided once per launch); a reopened or
+  opened document, Read or Preview, and a first-run launch never do. What's New and announcements
+  show first. Details: `docs/architecture/iphone-app.md`, "Launch and scene restoration".
 - **Styling sheet.** The word menu's Themes opens `StylingSheet` (the "Aa" button is gone), the Mac's
   Reading Experience panel with the same controls, order, ranges and wording
   (`ReadingExperienceControls` in the package is the one definition both read). It writes only

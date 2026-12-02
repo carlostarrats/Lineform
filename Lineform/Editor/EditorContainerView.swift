@@ -2608,10 +2608,13 @@ struct EditorContainerView: View {
     }
 
     private func recomputeDerived(from text: String) {
-        documentStatistics = DocumentStatistics(text: text)
-        outlineItems = MarkdownOutlineParser().items(in: text)
-        noteHasSlides = MarkdownSlides.isPresentable(text)
-        noteOffersMarkdown = Self.offersConvertToMarkdown(text)
+        // After the first keystroke `text` is the text view's own NSString; counting and parsing
+        // it natively is many times slower than on a native copy (`TextIdentity.native`).
+        let nativeText = TextIdentity.native(text)
+        documentStatistics = DocumentStatistics(text: nativeText)
+        outlineItems = MarkdownOutlineParser().items(in: nativeText)
+        noteHasSlides = MarkdownSlides.isPresentable(nativeText)
+        noteOffersMarkdown = Self.offersConvertToMarkdown(nativeText)
         // A presentation of this note follows the change (same slide, clamped).
         if let presentation = PresentationWindowController.current,
            windowNumber != nil, presentation.documentWindowNumber == windowNumber {

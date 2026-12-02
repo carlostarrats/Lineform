@@ -641,6 +641,45 @@ reports no `onDelete` once it has seen `presentedItemDidMove`, so a rename is ne
 ## Launch and scene restoration
 
 - A normal launch opens a blank document.
+- **The keyboard at launch** (owner, 2026-12-02; `LaunchKeyboard`). A launch that lands on the blank
+  page in Write puts the caret in the page and raises the keyboard without a tap: opening the app
+  is opening it to write. Only that launch. A document reopened after iOS ended the app, a file
+  opened from Files, a widget or Shortcuts, a scene restored into Read or Preview, and every
+  document opened later from the word menu come up as before, keyboard down, the whole page to
+  read. Owed once per launch (`LaunchKeyboard.isOwed`: never under XCTest, never on a first-run
+  launch, so Start Writing still lands without the keyboard) and decided once in
+  `DocumentScreen`'s `.task(id: launchKeyboardDecision)`: it waits for the launch restore
+  (`isLaunchPrepared`), an active scene and for What's New or an announcement sheet to be fully
+  gone (a sheet still sliding away would take the focus back), and is dropped for the session the
+  moment the page has a file or text, leaves Write, or the menu, Themes or History takes the
+  screen. Measured in the simulator (three cold launches, 20 fps video): the caret shows about
+  0.25 s after the page's first frame and the keyboard starts up in the same moment. What's New
+  and announcements still never come up over the keyboard, so on such a launch they show first.
+  The UI test targets launch the real app, so they now start with the keyboard up.
+- **Whole-text compares are unit for unit** (2026-12-02; `TextIdentity.same`, in the package).
+  Swift's `==` on the strings a text view hands back normalises both texts when either holds a
+  character outside ASCII (a curly quote is enough): 38 ms per compare for 1 MB, 0.016 ms for
+  pure ASCII (Release micro-benchmark on the Mac). `OpenDocument.edit` paid it on every keystroke,
+  SwiftUI's `.onChange(of: document.text)` paid it again, and each save paid it once. `edit`,
+  `applyReadEdit`, the save guards, the menu's "Saved" line, the Read view's render guards and
+  search's wait for the editor now use `TextIdentity.same` (lengths, then UTF-16 units: 0.25 ms,
+  1.6 ms when one side came from a file read), and views that only need to know THAT the text
+  changed watch `OpenDocument.textRevision`. It is also the right question for a file:
+  precomposed and decomposed accents are different bytes, so they are different text. Checked in
+  the simulator on a 1.2 MB note with accents: typed text reaches the file. The keystroke gate
+  (`testKeystrokeIsScopedRatio`) drives the storage directly and never ran this path.
+- **Three smaller costs removed the same day** (2026-12-02). A save lists the folder only when
+  the planner has to choose a name (`AutosavePlanner.textChanged(_:existingNames:)` takes a
+  closure): a plain autosave of an existing file no longer lists a large iCloud or provider
+  folder. The open document's search waits `fileSearchDebounce` on a note above
+  `SearchController.largeDocumentLength` (200,000 UTF-16 units), the latest query winning, instead
+  of walking the text on every key typed in the search field; shorter notes answer at once as
+  before. Workspace Folder bookmarks are resolved on first use (`FilesStore.workspaces`), at
+  launch only while the Workspace Folders switch is on: with it off (the default) nothing reads
+  them at launch, and each one into another app's file provider is a round trip on the main
+  thread. Left alone on purpose: History is still written at every autosave of a note that has
+  kept versions. Skipping an unchanged write would stop refreshing the record's `writtenAt`,
+  which is what the 30-day cleanup of shared History reads.
 - After iOS ends the app, the next launch reopens the document that was open. `@SceneStorage`
   (`openDocumentBookmark`) keeps the file's bookmark data, base64-encoded, so a file from outside
   the save folder also reopens with its security scope, and a renamed file is still found. The

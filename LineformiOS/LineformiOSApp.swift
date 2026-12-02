@@ -75,7 +75,9 @@ struct LineformiOSApp: App {
     var body: some Scene {
         WindowGroup {
             DocumentScreen(document: document, profileStore: profileStore, showsFirstRun: showsFirstRun,
-                           showsWhatsNew: showsWhatsNew)
+                           showsWhatsNew: showsWhatsNew,
+                           opensKeyboardAtLaunch: LaunchKeyboard.isOwed(
+                               isRunningUnderTests: Self.isRunningUnderTests, showsFirstRun: showsFirstRun))
                 .onOpenURL { url in Task { await Self.handleOpen(url, document: document) } }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in

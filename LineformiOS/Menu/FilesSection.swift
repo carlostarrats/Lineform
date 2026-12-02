@@ -312,7 +312,7 @@ struct FilesSection: View {
                 recent
             }
         }
-        .onChange(of: document.text) { search?.textChanged() }
+        .onChange(of: document.textRevision) { search?.textChanged() }
         .onChange(of: store.roots) { search?.rootsChanged() }
         .onAppear {
             // Reopened on this session (the ← after a card): the search catches up with the

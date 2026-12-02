@@ -193,13 +193,34 @@ final class SearchController {
     private func reaim() {
         replacementInsertions = []
         activeIndex = nil
-        refreshDocument(selectFirstWhenNeeded: true)
+        pendingDocumentRefresh?.cancel()
+        pendingDocumentRefresh = nil
+        if searchesDocument, (editor.currentText as NSString).length > Self.largeDocumentLength {
+            // A long note: its matches follow the typing by `fileSearchDebounce`, as the other
+            // files' do, the latest query winning. Walking the whole text on every key typed in
+            // the search field (a short query matches tens of thousands of places) held the
+            // keyboard up. Nothing is selected meanwhile, so Replace waits for the new matches.
+            pendingDocumentRefresh = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Self.fileSearchDebounce))
+                guard let self, !Task.isCancelled else { return }
+                self.pendingDocumentRefresh = nil
+                self.refreshDocument(selectFirstWhenNeeded: true)
+            }
+        } else {
+            refreshDocument(selectFirstWhenNeeded: true)
+        }
         updateFiles()
     }
+
+    /// Above this many UTF-16 units the open document's search waits out the debounce.
+    nonisolated static let largeDocumentLength = 200_000
+    @ObservationIgnored private var pendingDocumentRefresh: Task<Void, Never>?
 
     /// The document's text changed (a replacement landed, or a reload). Never auto-selects while a
     /// replacement is holding the index open.
     func textChanged() {
+        pendingDocumentRefresh?.cancel()
+        pendingDocumentRefresh = nil
         refreshDocument(selectFirstWhenNeeded: activeIndex == nil && replacementInsertions.isEmpty)
     }
 
@@ -559,7 +580,7 @@ final class SearchController {
     /// The editor takes an opened file's text on its next update; wait (briefly) for it.
     private static func waitForEditor(_ editor: any EditorCommands, toShow text: String, within wait: Duration) async -> Bool {
         let deadline = ContinuousClock.now + wait
-        while editor.currentText != text {
+        while !TextIdentity.same(editor.currentText, text) {
             guard ContinuousClock.now < deadline, !Task.isCancelled else { return false }
             try? await Task.sleep(for: .milliseconds(20))
         }

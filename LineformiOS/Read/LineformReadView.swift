@@ -302,7 +302,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         let selector = #selector(renderAfterTextDelay)
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: selector, object: nil)
         let onlyTextChanged = state.hasRendered
-            && text != state.renderedText
+            && !TextIdentity.same(text, state.renderedText)
             && profile == state.renderedProfile
             && documentDirectory == state.renderedDocumentDirectory
         let deferredForDrag = StylingDrag.isActive && state.hasRendered && profile != state.renderedProfile
@@ -368,7 +368,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         let directory = state.desiredDocumentDirectory
         let scale = currentDisplayScale
         guard !state.hasRendered
-            || text != state.renderedText
+            || !TextIdentity.same(text, state.renderedText)
             || profile != state.renderedProfile
             || directory != state.renderedDocumentDirectory
             || scale != state.renderedScale
@@ -403,7 +403,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         textColor = Theme.theme(for: profile).textColor
         // A table box keeps its sideways offset across a re-render of the same text (a profile
         // change); new text starts every table at its leading edge.
-        if text == state.renderedText {
+        if TextIdentity.same(text, state.renderedText) {
             for box in state.tableBoxes { state.tableOffsets[box.tableLocation] = box.horizontalOffset }
         } else {
             state.tableOffsets = [:]

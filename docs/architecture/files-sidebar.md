@@ -156,3 +156,16 @@ THREADED `usesDarkChrome`. Its tooltip says "Changed since you last opened it", 
 when the sync service names another editor; `fileRowAccessibilityLabel(…, unread:)` adds the same
 phrases to the row's label. The last-seen record follows sidebar renames and moves (the
 `fileMoved`/`directoryMoved` payload) and Finder moves of an open file (`onExternalMove`).
+
+## Scans that differ only in dates (2026-12-02)
+
+`OutlineFileTreeItem` equality includes `modifiedAt`, so the writer's own autosave of an open file
+made every rescan "changed". Each one encoded the whole tree and rewrote its snapshot in
+preferences on the main thread, and for the iCloud root asked for a download of every file. Now
+`snapshotChangedScan` separates the two cases (`sameStructure`: urls, names, folder, hidden and
+placeholder flags). Files or folders changed: the snapshot is saved at once and iCloud files are
+requested, as before. Only dates changed: nothing is requested, and the snapshot follows
+`datesOnlySnapshotDelay` (5 s) after the last such scan, encoded off the main thread, dropped if a
+newer scan landed or the workspace was removed meanwhile. The snapshot is only the cached tree
+shown before the first live scan, so a date a few seconds stale there costs nothing.
+

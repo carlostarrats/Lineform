@@ -110,6 +110,10 @@ struct DocumentScreen: View {
     /// Its review step may follow (decided when it comes up).
     /// The keyboard is up: no announcement sheet comes up over typing.
     @State private var isKeyboardUp = false
+    /// This launch still owes the keyboard on its blank page (`LaunchKeyboard`): decided once.
+    @State private var launchKeyboardOwed: Bool
+    /// The launch restore has finished, so a reopened document is in.
+    @State private var isLaunchPrepared = false
     /// The page's find bar is up: the ⋯ button steps aside until it closes (owner, 2026-11-28).
     @State private var isFindBarUp = false
     /// The page name's Rename… (`DocumentNameTag`), shown with Files' own alerts.
@@ -135,7 +139,8 @@ struct DocumentScreen: View {
     }
 
     /// `initialMode` is the mode of a scene with nothing stored: Write in the app; tests start
-    /// elsewhere. `showsFirstRun` is the launch's answer from `FirstRunGate.shouldShowAtLaunch`.
+    /// elsewhere. `showsFirstRun` is the launch's answer from `FirstRunGate.shouldShowAtLaunch`,
+    /// `opensKeyboardAtLaunch` the one from `LaunchKeyboard.isOwed`.
     init(
         document: OpenDocument,
         profileStore: ReadingProfileStore,
@@ -147,6 +152,7 @@ struct DocumentScreen: View {
         initialMode: EditorDisplayMode = .write,
         showsFirstRun: Bool = false,
         showsWhatsNew: Bool = false,
+        opensKeyboardAtLaunch: Bool = false,
         selection: SelectionController? = nil,
         systemAppearance: SystemAppearance? = nil
     ) {
@@ -160,6 +166,7 @@ struct DocumentScreen: View {
         _storedDisplayMode = SceneStorage(wrappedValue: initialMode, "displayMode")
         _firstRun = State(initialValue: FirstRunPresentation(launchWantsFirstRun: showsFirstRun))
         _whatsNewPending = State(initialValue: showsWhatsNew)
+        _launchKeyboardOwed = State(initialValue: opensKeyboardAtLaunch)
         _selection = StateObject(wrappedValue: selection ?? SelectionController())
         _scanFlow = State(initialValue: ScanFlow(document: document))
         _systemAppearance = StateObject(wrappedValue: systemAppearance ?? SystemAppearance())
@@ -523,9 +530,9 @@ struct DocumentScreen: View {
                 }
             }
         }
-        .onChange(of: document.text, initial: true) { _, text in
+        .onChange(of: document.textRevision, initial: true) {
             // A reload while presenting (becoming active): split again, same slide, clamped.
-            slides?.update(text: text)
+            slides?.update(text: document.text)
             scheduleSlidesCheck()
         }
         .onChange(of: orientationContext, initial: true) { _, context in
@@ -592,6 +599,30 @@ struct DocumentScreen: View {
             // Shortcuts' New Lineform Note and Open in Lineform reach the document from here on,
             // after the launch restore (one that arrived earlier runs now).
             await PhoneIntentRouter.shared.attach(document)
+            isLaunchPrepared = true
+        }
+        // A launch onto the blank page is a launch to write: the caret goes in and the keyboard
+        // comes up, once (`LaunchKeyboard`). A new answer cancels the wait for the old one.
+        .task(id: launchKeyboardDecision) {
+            switch launchKeyboardDecision {
+            case .wait:
+                return
+            case .drop:
+                launchKeyboardOwed = false
+            case .raise:
+                // A sheet that is still leaving (What's New, an announcement) holds the focus
+                // until it is gone, and the editor needs its window.
+                for _ in 0..<30 {
+                    if let editor = positionKeeper.editor, editor.window != nil, !Self.isSheetOnScreen() {
+                        launchKeyboardOwed = false
+                        if editor.isEditable, !editor.isFirstResponder { editor.becomeFirstResponder() }
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+                launchKeyboardOwed = false
+            }
         }
         .onChange(of: document.url) {
             openDocumentBookmark = document.storedBookmark
@@ -664,6 +695,31 @@ struct DocumentScreen: View {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.activationState == .foregroundActive }
+    }
+
+    /// Whether the launch's keyboard comes up now, waits, or is no longer owed.
+    private var launchKeyboardDecision: LaunchKeyboard.Decision {
+        guard launchKeyboardOwed else { return .drop }
+        return LaunchKeyboard.decide(LaunchKeyboard.Page(
+            isPrepared: isLaunchPrepared,
+            isSceneActive: scenePhase == .active,
+            hasFile: document.url != nil,
+            hasText: !document.text.isEmpty,
+            mode: displayMode,
+            isOpening: document.openingName != nil || document.downloadingName != nil || document.failedOpenURL != nil,
+            hasLeftThePage: isShowingMenu || isShowingStyling || isHistoryModeActive || presentsFirstRun,
+            isShowingPrompt: whatsNewPending || isShowingWhatsNew || presentedAnnouncement != nil,
+            isKeyboardUp: isKeyboardUp
+        ))
+    }
+
+    /// A sheet is over the page, one that is still sliding away included.
+    private static func isSheetOnScreen() -> Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow)?
+            .rootViewController?.presentedViewController != nil
     }
 
     /// What's New may come up: owed, and the page is idle (the announcement's rule, minus the
