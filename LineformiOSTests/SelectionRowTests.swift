@@ -204,9 +204,9 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// Aa opens the Format sheet, Notes' treatment: the keyboard and the bar go; a level applies
-    /// as one undo step and the sheet stays, showing the new level; closing it gives the editor
-    /// its keyboard back.
+    /// Aa opens the Format sheet, Notes' treatment: the keyboard and the bar go while the caret
+    /// stays; a level applies as one undo step and the sheet stays, showing the new level; closing
+    /// it gives the editor its keyboard and bar back.
     func testAaOpensTheFormatPanel() throws {
         let (editor, controller, _) = try makeEditor("Hello world\n", connected: false)
         let undo = try XCTUnwrap(editor.undoManager)
@@ -219,7 +219,9 @@ final class SelectionRowTests: XCTestCase {
 
         controller.perform(.format)
         XCTAssertTrue(controller.isFormatPanelOpen)
-        XCTAssertFalse(editor.isFirstResponder, "the keyboard and the bar go")
+        XCTAssertTrue(editor.isFirstResponder, "the caret stays in the page")
+        XCTAssertNotNil(editor.inputView, "an empty keyboard: the keyboard goes")
+        XCTAssertNil(editor.inputAccessoryView, "the bar goes")
         XCTAssertEqual(editor.text, "Hello world\n", "opening the sheet changes nothing")
         XCTAssertFalse(undo.canUndo)
 
@@ -238,6 +240,8 @@ final class SelectionRowTests: XCTestCase {
         wait(for: [closed], timeout: 3)
         watch.cancel()
         XCTAssertTrue(editor.isFirstResponder, "the keyboard comes back")
+        XCTAssertNil(editor.inputView)
+        XCTAssertTrue(editor.inputAccessoryView === controller.formatBar, "the bar comes back")
     }
 
     /// + Row and + Column on a table row, one undo step each.

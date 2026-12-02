@@ -1528,17 +1528,18 @@ format row of 2026-11-24.
   (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
   one word while connected; absent when it would be empty); the caret on a table row (`|`):
   + Row, + Column, Tidy. A selection wins over the table state.
-- **Aa and the Format sheet.** Notes' treatment (owner, 2026-12-02): Aa resigns the editor (the
-  keyboard and the bar go) and presents `FormatSheetController`, Apple's standard sheet (a
-  `UINavigationController` page sheet) titled Format with the system close button
-  (`UIBarButtonItem(systemItem: .close)`). Its one custom detent is as tall as its contents (title
-  bar + `FormatPanel.naturalHeight`). Its glass follows the writer's theme
-  (`overrideTraitCollection`). ✕, a swipe down or a tap above it closes it, and the editor takes
-  the keyboard back with the selection it had (`formatSheetDidClose`). Inside: the heading styles
-  in one sideways strip, each drawn at its size (26/21/18/16/14/13 bold, Body 16 regular), the
-  current one raised (`headingLevelAtSelection`, line-local) and scrolled into view as it opens;
-  B, I, S, Code; Quote, Link, Spelling, on system fills. A level applies as one undo step and the
-  sheet stays (`runCommand` runs while the sheet is up, with the bar away).
+- **Aa and the Format sheet.** Notes' treatment, matched against the owner's Notes screenshots
+  (2026-12-02). Aa swaps the editor's keyboard for an empty input view and drops the bar (the
+  caret stays in the page) and presents `FormatSheetController`, Apple's standard page sheet: the
+  title "Format" at the leading edge (title-3 bold, no glass) and the system close button
+  (`UIBarButtonItem(systemItem: .close)`). The page behind is never dimmed
+  (`largestUndimmedDetentIdentifier`): the writer sees and taps the text; the sheet's current
+  style follows the caret. One custom detent, as tall as its contents. ✕ or a swipe down closes
+  it and the keyboard and bar come back (`formatSheetDidClose`); the page losing focus (Read)
+  closes it. Inside: the heading styles in one sideways capsule, each at its size (26/21/18/16/
+  14/13 bold, Body 16), the current one a solid Lineform-blue pill with white text; then pill
+  groups of icon buttons with thin separators, every button the same width (`WeightedRow`):
+  B I S | Code, then Quote Link | Spelling. A level applies as one undo step and the sheet stays.
 - **The paperclip** (`LineformiOSTextView+ImagePicker.swift`): Add Photo (`PHPickerViewController`,
   several at once, in order, no library permission), Take Photo (`UIImagePickerController`'s
   camera; hidden without one), Add File (`UIDocumentPickerViewController`, several at once), all

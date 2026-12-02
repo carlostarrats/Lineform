@@ -418,8 +418,9 @@ extension View {
 // MARK: - The Format sheet
 
 /// Aa's Format sheet, Notes' own treatment (owner, 2026-12-02): Apple's standard sheet, titled
-/// Format, with the system ✕. The bar and the keyboard go while it is up and come back when it
-/// closes (✕, a swipe down, or a tap above it). It is as tall as its contents.
+/// Format, with the system ✕. The keyboard and the bar go while it is up, the caret stays in the
+/// page, and the page behind is never dimmed: the writer sees and taps the text being formatted.
+/// ✕ or a swipe down closes it and the keyboard comes back. It is as tall as its contents.
 final class FormatSheetController: UINavigationController {
     private let content: UIHostingController<FormatPanelContent>
     private let onClose: () -> Void
@@ -430,16 +431,28 @@ final class FormatSheetController: UINavigationController {
         self.onClose = onClose
         super.init(rootViewController: content)
         content.view.backgroundColor = .clear
+        // Notes' title: "Format" at the leading edge, title-3 bold, with no glass behind it.
         content.title = String(localized: "Format")
-        content.navigationItem.largeTitleDisplayMode = .inline
+        content.navigationItem.largeTitleDisplayMode = .never
+        content.navigationItem.titleView = UIView()
+        let title = UILabel()
+        title.text = String(localized: "Format")
+        title.font = UIFontMetrics(forTextStyle: .title3)
+            .scaledFont(for: .systemFont(ofSize: 20, weight: .bold), maximumPointSize: 28)
+        title.adjustsFontForContentSizeCategory = true
+        title.accessibilityTraits = .header
+        let titleItem = UIBarButtonItem(customView: title)
+        titleItem.hidesSharedBackground = true
+        content.navigationItem.leftBarButtonItem = titleItem
         content.navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .close,
             primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
         )
-        navigationBar.prefersLargeTitles = true
         modalPresentationStyle = .pageSheet
+        let detent = UISheetPresentationController.Detent.Identifier("lineform.format")
+        sheetPresentationController?.largestUndimmedDetentIdentifier = detent
         sheetPresentationController?.detents = [
-            .custom(identifier: .init("lineform.format")) { [weak self] context in
+            .custom(identifier: detent) { [weak self] context in
                 guard let self else { return nil }
                 return min(self.fittedHeight, context.maximumDetentValue)
             }
@@ -479,21 +492,22 @@ struct FormatPanelContent: View {
     }
 }
 
-/// The Format sheet's rows: the heading styles in one sideways row, each drawn at its real size
-/// and opening scrolled to the current one; B, I, S, Code; Quote, Link, Spelling. They scroll
-/// inside the sheet at large text sizes.
+/// The Format sheet's rows, as Notes draws its own (owner's screenshots, 2026-12-02): the
+/// heading styles in one sideways capsule, each at its real size, the current one a filled capsule
+/// in Lineform blue with white text, scrolled into view; then pill-shaped groups of icon buttons
+/// with thin separators — B I S | Code, then Quote Link | Spelling. Contents scroll inside the
+/// sheet at large text sizes.
 struct FormatPanel: View {
     @ObservedObject var controller: SelectionController
     var profile: ReadingProfile
 
-    /// The mockup's sizes: 16 pt sides and bottom, 8 pt between rows, a 50 pt levels strip, 42 pt
-    /// button rows.
     static let topPadding: CGFloat = 4
     static let bottomPadding: CGFloat = 16
     static let sidePadding: CGFloat = 16
-    static let rowSpacing: CGFloat = 8
-    static let levelsHeight: CGFloat = 50
-    static let groupHeight: CGFloat = 42
+    static let rowSpacing: CGFloat = 10
+    static let groupSpacing: CGFloat = 10
+    static let levelsHeight: CGFloat = 46
+    static let groupHeight: CGFloat = 46
 
     /// The rows' height under the sheet's title bar, grown with the writer's text size.
     static var naturalHeight: CGFloat {
@@ -516,14 +530,24 @@ struct FormatPanel: View {
     }
 
     var body: some View {
+        let theme = Theme.theme(for: profile)
+        let isDark = theme.usesDarkChrome
+        // The current style's pill: Lineform's solid blue with white text in every theme, as Notes
+        // fills its own with its app colour (a paler dark-theme blue read as washed out).
+        let blue = FirstRunOverlay.lineformBlue
         let chip = Color(uiColor: .tertiarySystemFill)
-        let raised = Color(uiColor: .systemFill)
-        let separator = Color(uiColor: .separator)
+        let separator = Color(uiColor: .systemBackground).opacity(isDark ? 0.5 : 0.9)
         ScrollView(.vertical) {
             VStack(spacing: Self.rowSpacing) {
-                levels(chip: chip, raised: raised)
-                group(chip: chip, separator: separator, items: [.bold, .italic, .strikethrough, .code])
-                group(chip: chip, separator: separator, items: [.blockquote, .link, .checkSpelling])
+                levels(chip: chip, selected: blue)
+                WeightedRow(weights: [3, 1], spacing: Self.groupSpacing) {
+                    group(chip: chip, separator: separator, items: [.bold, .italic, .strikethrough])
+                    group(chip: chip, separator: separator, items: [.code])
+                }
+                WeightedRow(weights: [2, 1], spacing: Self.groupSpacing) {
+                    group(chip: chip, separator: separator, items: [.blockquote, .link])
+                    group(chip: chip, separator: separator, items: [.checkSpelling])
+                }
             }
             .padding(.top, Self.topPadding)
             .padding(.horizontal, Self.sidePadding)
@@ -537,10 +561,10 @@ struct FormatPanel: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func levels(chip: Color, raised: Color) -> some View {
+    private func levels(chip: Color, selected: Color) -> some View {
         ScrollViewReader { scroller in
             ScrollView(.horizontal) {
-                HStack(spacing: 4) {
+                HStack(spacing: 2) {
                     ForEach(SelectionController.headingLevels, id: \.title) { entry in
                         let isCurrent = entry.level == controller.headingLevelAtSelection
                         Button {
@@ -551,30 +575,30 @@ struct FormatPanel: View {
                                               weight: entry.level == nil ? .regular : .bold))
                                 .lineLimit(1)
                                 .fixedSize()
-                                .foregroundStyle(entry.level == 6 ? .secondary : .primary)
-                                .padding(.horizontal, 13)
-                                .frame(minHeight: 44)
+                                .foregroundStyle(isCurrent ? AnyShapeStyle(Color.white)
+                                                 : entry.level == 6 ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: Self.levelsHeight - 8)
                                 .background {
-                                    if isCurrent {
-                                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                            .fill(raised)
-                                            .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-                                    }
+                                    if isCurrent { Capsule().fill(selected) }
                                 }
-                                .contentShape(Rectangle())
+                                .contentShape(Capsule())
                         }
                         .id(entry.level ?? 0)
                         .accessibilityAddTraits(isCurrent ? .isSelected : [])
                     }
                 }
-                .padding(3)
+                .padding(4)
             }
             .scrollIndicators(.hidden)
             .frame(height: Self.levelsHeight)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(chip))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            // Opens scrolled to the current style (Notes does the same).
+            .background(Capsule().fill(chip))
+            .clipShape(Capsule())
+            // Opens scrolled to the current style, and follows the caret (Notes does the same).
             .onAppear { scroller.scrollTo(controller.headingLevelAtSelection ?? 0, anchor: .center) }
+            .onChange(of: controller.headingLevelAtSelection) { _, level in
+                withAnimation { scroller.scrollTo(level ?? 0, anchor: .center) }
+            }
         }
     }
 
@@ -582,7 +606,7 @@ struct FormatPanel: View {
         HStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
                 if index > 0 {
-                    Rectangle().fill(separator).frame(width: 1).accessibilityHidden(true)
+                    Rectangle().fill(separator).frame(width: 1.5).accessibilityHidden(true)
                 }
                 Button {
                     controller.perform(item)
@@ -598,24 +622,53 @@ struct FormatPanel: View {
                 }
             }
         }
-        .frame(minHeight: Self.groupHeight)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(chip))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .frame(height: UIFontMetrics.default.scaledValue(for: Self.groupHeight))
+        .background(Capsule().fill(chip))
+        .clipShape(Capsule())
     }
 
+    /// Notes' faces: the letters B, I, S and icons for the rest.
     @ViewBuilder
     private func groupFace(_ item: SelectionRowItem) -> some View {
         switch item {
-        case .bold: Text(verbatim: "B").font(.system(size: 17, weight: .bold))
-        case .italic: Text(verbatim: "I").font(.system(size: 17, design: .serif).italic())
-        case .strikethrough: Text(verbatim: "S").font(.system(size: 17)).strikethrough()
-        case .code: Text(String(localized: "Code")).font(.system(size: 15, design: .monospaced))
-        case .blockquote:
-            Label(String(localized: "Quote"), systemImage: "text.quote").font(.system(size: 16))
-        case .link:
-            Label(String(localized: "Link"), systemImage: "link").font(.system(size: 16))
-        default:
-            Text(item.keyText).font(.system(size: 16))
+        case .bold: Text(verbatim: "B").font(.system(size: 20, weight: .bold))
+        case .italic: Text(verbatim: "I").font(.system(size: 20, design: .serif).italic())
+        case .strikethrough: Text(verbatim: "S").font(.system(size: 20)).strikethrough()
+        case .code: Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 18))
+        case .blockquote: Image(systemName: "text.quote").font(.system(size: 19))
+        case .link: Image(systemName: "link").font(.system(size: 19))
+        case .checkSpelling: Image(systemName: "textformat.abc.dottedunderline").font(.system(size: 19))
+        default: Text(item.keyText).font(.system(size: 16))
+        }
+    }
+}
+
+/// Lays groups out side by side, each as wide as its weight (its button count) allows, so every
+/// button in the row is the same width, as in Notes' Format sheet.
+struct WeightedRow: Layout {
+    var weights: [CGFloat]
+    var spacing: CGFloat
+
+    private func widths(for total: CGFloat, count: Int) -> [CGFloat] {
+        let w = Array(weights.prefix(count)) + Array(repeating: 1, count: max(0, count - weights.count))
+        let sum = w.reduce(0, +)
+        let free = max(0, total - spacing * CGFloat(max(0, count - 1)))
+        return w.map { free * $0 / max(sum, 1) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 320
+        let ws = widths(for: width, count: subviews.count)
+        let height = zip(subviews, ws).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths(for: bounds.width, count: subviews.count)) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
         }
     }
 }
