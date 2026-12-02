@@ -18,7 +18,7 @@
 - Navigate documents from their headings.
 - Search inside the current file with match navigation, across every file in the workspace, or jump to a file by name with ⌘K.
 - Format headings, lists, links, emphasis, and inline code — set a heading level with ⌘1 to ⌘6 (⌘0 for body text), and keep bullets, numbered items, checkboxes, and quotes going with Return.
-- Write tables without counting pipes: Insert Table (⌃⌘T), Tab between cells, and Reformat Table (⌃⌘R) to line the columns up in the source.
+- Write tables without counting pipes: Insert Table (⌃⌘T), Tab between cells, Add Row and Add Column, and Tidy Table (⌃⌘R) to line the columns up in the source.
 - Have a document read aloud from **Edit ▸ Speech**, which skips code, math, and diagrams.
 - See misspellings underlined as you write, checked by macOS on your Mac — code, math, front matter, and link addresses are skipped, and nothing is autocorrected.
 - Use Apple's native Writing Tools in the editor, with Markdown structure (fenced code, front matter) protected from rewrites.

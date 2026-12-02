@@ -54,6 +54,7 @@ public enum MarkdownStructureMap {
         // Alt text is left alone (spec §4.2, Claude's call): the image is structure whole.
         case .imageText: return .structure
         case .imageDestination: return .structure
+        case .tableSyntax: return .structure
         }
     }
 

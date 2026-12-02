@@ -9,7 +9,7 @@ Run sheet:
 
 - [ ] List continuation on Return
 - [ ] Live spell check + suppression regions
-- [ ] Insert Table / Reformat Table / Tab between cells
+- [ ] Insert Table / Add Row / Add Column / Tidy Table / Tab between cells
 - [ ] HTML export is one-to-one
 - [ ] Heading levels ⌘1–⌘6, ⌘0, and press-to-clear
 - [ ] Part 2 renders as it always did
@@ -82,7 +82,7 @@ Front matter can't be demoed mid-file — it only counts at the very top of a do
 
 **Insert Table (⌃⌘T)** drops a 3×2 skeleton at the caret. Try it here:
 
-**Reformat Table (⌃⌘R)** aligns the pipes of the table the caret is inside. Put the caret in this ragged one and press it:
+**Tidy Table (⌃⌘R)** aligns the pipes of the table the caret is inside. Put the caret in this ragged one and press it:
 
 | Feature | Shortcut | Notes |
 |---|---|---|

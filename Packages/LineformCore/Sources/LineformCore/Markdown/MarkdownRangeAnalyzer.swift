@@ -13,6 +13,10 @@ public enum MarkdownTokenKind: String, Hashable, CaseIterable, Sendable {
     /// stand out from body text even when the alt is empty (`![](path)`) — the common case.
     case imageText
     case imageDestination
+    /// A table row's pipes, and the whole delimiter row (`| --- | :-: |`): drawn in the marker ink
+    /// so the cells' words stand out (owner, 2026-12-02). Line-local by design: only a line that
+    /// STARTS with a pipe (after indent or a BOM) counts, so a pipe in prose is never dimmed.
+    case tableSyntax
 }
 
 public struct MarkdownTokenRange: Equatable, Hashable {
@@ -100,6 +104,8 @@ public struct MarkdownRangeAnalyzer {
             tokens.append(offsetToken(kind: .blockquoteMarker, localRange: quoteRange, lineRange: lineRange))
         }
 
+        tokens.append(contentsOf: tableTokens(in: line, lineRange: lineRange))
+
         // `[label]: destination` — the destination is a link destination like `(…)`'s: styled as
         // one and never spell-checked (a base64 picture would otherwise be one long misspelling).
         // Line-local: the definition is recognised from this line alone.
@@ -107,6 +113,30 @@ public struct MarkdownRangeAnalyzer {
             tokens.append(offsetToken(kind: .linkDestination, localRange: definition.destinationRange, lineRange: lineRange))
         }
 
+        return tokens
+    }
+
+    /// A row that starts with `|`: each unescaped pipe; a delimiter row: the whole row from its
+    /// first pipe. Nothing else on the line.
+    private func tableTokens(in line: NSString, lineRange: NSRange) -> [MarkdownTokenRange] {
+        let pipe = UInt16(UnicodeScalar("|").value)
+        var start = 0
+        while start < line.length {
+            let character = line.character(at: start)
+            guard character == 0x20 || character == 0x09 || character == 0xFEFF else { break }
+            start += 1
+        }
+        guard start < line.length, line.character(at: start) == pipe else { return [] }
+        var end = line.length
+        while end > start, [0x20, 0x09, 0x0D, 0x0A].contains(line.character(at: end - 1)) { end -= 1 }
+        if MarkdownTableParser.isDelimiterRow(line as String) {
+            return [MarkdownTokenRange(kind: .tableSyntax, range: NSRange(location: lineRange.location + start, length: end - start))]
+        }
+        var tokens: [MarkdownTokenRange] = []
+        for offset in start..<end where line.character(at: offset) == pipe {
+            if offset > 0, line.character(at: offset - 1) == UInt16(UnicodeScalar("\\").value) { continue }
+            tokens.append(MarkdownTokenRange(kind: .tableSyntax, range: NSRange(location: lineRange.location + offset, length: 1)))
+        }
         return tokens
     }
 

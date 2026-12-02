@@ -14,7 +14,7 @@ Lineform is a free native Mac Markdown editor focused on calm writing, readable 
 - Format Markdown headings, emphasis, inline code, lists, and links.
 - Set a heading level with ⌘1 through ⌘6, and ⌘0 to turn a heading back into ordinary text. Pressing a line's current level clears it. Levels 3 to 6 also live under Format ▸ Heading.
 - Keep lists going as you type: Return after a bullet, numbered item, task checkbox, or blockquote starts the next one. Press Return again on an empty marker to end the list.
-- Write tables without counting pipes: Format ▸ Insert Table (⌃⌘T) starts one, Tab and Shift-Tab move between cells, and Tab in the last cell adds a row. Format ▸ Reformat Table (⌃⌘R) lines the columns up in the source.
+- Write tables without counting pipes: Format ▸ Insert Table (⌃⌘T) starts one, Tab and Shift-Tab move between cells, and Tab in the last cell adds a row. Format ▸ Add Row and Add Column grow it, and Format ▸ Tidy Table (⌃⌘R) lines the columns up in the source.
 - See misspellings underlined as you write, using the spell checker built into macOS. Right-click a word for a suggestion, or to learn or ignore it. Code, math, front matter, and link and image addresses are skipped, and nothing is autocorrected. Turn it off under Edit ▸ Spelling and Grammar.
 - Convert between Markdown and plain text.
 - Save As keeps your Markdown file; Export As writes a copy as HTML, PDF, Styled PDF, or Rich Text (.rtf). Print with ⌘P.

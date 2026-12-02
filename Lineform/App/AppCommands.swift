@@ -227,7 +227,9 @@ enum AppMenuConfiguration {
         "Numbered List",
         "Link",
         "Insert Table",
-        "Reformat Table",
+        "Add Row",
+        "Add Column",
+        "Tidy Table",
         "Image",
         "Embed in Note",
         "Save as File and Link",
@@ -743,7 +745,15 @@ struct AppCommands: Commands {
                 }
                 .keyboardShortcut("t", modifiers: [.command, .control])
 
-                Button(String(localized: "Reformat Table")) {
+                Button(String(localized: "Add Row")) {
+                    NSApp.sendAction(#selector(LineformTextView.addMarkdownTableRow(_:)), to: nil, from: nil)
+                }
+
+                Button(String(localized: "Add Column")) {
+                    NSApp.sendAction(#selector(LineformTextView.addMarkdownTableColumn(_:)), to: nil, from: nil)
+                }
+
+                Button(String(localized: "Tidy Table")) {
                     NSApp.sendAction(#selector(LineformTextView.reformatMarkdownTable(_:)), to: nil, from: nil)
                 }
                 .keyboardShortcut("r", modifiers: [.command, .control])

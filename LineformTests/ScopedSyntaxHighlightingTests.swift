@@ -147,7 +147,7 @@ final class ScopedSyntaxHighlightingTests: XCTestCase {
     private static func preMoveAttributes(for kind: MarkdownTokenKind, profile: ReadingProfile) -> [NSAttributedString.Key: Any] {
         let markerColor = MarkdownSyntaxHighlighter.markdownMarkerColor(for: profile)
         switch kind {
-        case .headingMarker, .listMarker, .checkbox, .blockquoteMarker, .linkDestination:
+        case .headingMarker, .listMarker, .checkbox, .blockquoteMarker, .linkDestination, .tableSyntax:
             return [.foregroundColor: markerColor]
         case .codeSpan, .codeFence:
             return [

@@ -916,6 +916,18 @@ final class LineformTextView: NSTextView {
         applyWholeTextReplacement(edit)
     }
 
+    /// Format ▸ Add Row: an empty row below the caret's row. Outside a table, nothing.
+    @objc func addMarkdownTableRow(_ sender: Any?) {
+        guard let edit = MarkdownTableEditing.addRow(in: string, selectedRange: selectedRange()) else { return }
+        applyWholeTextReplacement(edit)
+    }
+
+    /// Format ▸ Add Column: an empty column right of the caret's column. Declines where Tidy does.
+    @objc func addMarkdownTableColumn(_ sender: Any?) {
+        guard let edit = MarkdownTableEditing.addColumn(in: string, selectedRange: selectedRange()) else { return }
+        applyWholeTextReplacement(edit)
+    }
+
     @objc func toggleLinkMarkdown(_ sender: Any?) {
         applyFormattingCommand(.link)
     }

@@ -335,7 +335,7 @@ private struct AuditExceptions {
     static let plainListRowsFlaggedByPosition: Set<String> = [
         "Show Hidden Folders", "Ausgeblendete Ordner einblenden",
         "Insert Table", "Tabelle einfügen",
-        "Reformat Table", "Tabelle neu formatieren",
+        "Tidy Table", "Tabelle aufräumen",
     ]
 
     /// List rows that the AX5 screenshots show wrapping in full, in English and German.
@@ -350,7 +350,7 @@ private struct AuditExceptions {
         "Show Hidden Folders", "Ausgeblendete Ordner einblenden",
         "Save As…", "Sichern unter …",
         "Insert Table", "Tabelle einfügen",
-        "Reformat Table", "Tabelle neu formatieren",
+        "Tidy Table", "Tabelle aufräumen",
         // Markdown Basics' own heading, inside the section (not the section bar's button).
         "Markdown Basics", "Markdown-Grundlagen",
         // Search's empty state.

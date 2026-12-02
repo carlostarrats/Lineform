@@ -37,7 +37,7 @@ Core product principles:
 - Markdown formatting commands for common writing actions.
 - Heading levels: ⌘1–⌘6 set the level of the lines a selection touches, ⌘0 returns them to body text, and pressing a line's current level clears it. They are named Heading 1–6 on both apps (Title and Section retired 2026-12-02), all in Format ▸ Heading with Body. List items, blockquotes, code, and front matter are skipped, not converted.
 - List continuation on Return for bullets, numbered items, task checkboxes, and blockquotes; Return on an empty marker ends the construct.
-- Table authoring: Insert Table (⌃⌘T) drops a 3×2 skeleton, Reformat Table (⌃⌘R) aligns the pipes of the table under the caret, and Tab/Shift-Tab move between cells inside a table only. Reformat declines on escaped pipes and backticks, and is a silent no-op when the table is already aligned.
+- Table authoring: Insert Table (⌃⌘T) drops a 3×2 skeleton, Add Row / Add Column (Format menu, no shortcut) add an empty row below or column right of the caret's, Tidy Table (⌃⌘R, formerly Reformat Table) aligns the pipes of the table under the caret, and Tab/Shift-Tab move between cells inside a table only. Reformat declines on escaped pipes and backticks, and is a silent no-op when the table is already aligned.
 - Live spell checking as you type, suppressed inside fenced code, front matter, math, inline code, and link/image destinations; autocorrect is off, grammar checking is unused, and right-click offers one ranked suggestion plus Learn/Ignore.
 - Multi-document tabs, Find & Replace, cross-file search, and ⌘K quick open.
 - Read/Preview rendering of Mermaid diagrams, LaTeX math (`$…$`/`$$…$$` and the AI-tool `\(…\)`/`\[…\]` spellings), GFM tables, task checkboxes, GitHub-style callouts, code-language syntax highlighting with a copy button, and local (never remote) inline images, including pictures embedded in the note as base64 (`![][image1]` + `[image1]: data:image/png;base64,…`, as Codex and Google Docs export them).
@@ -516,11 +516,12 @@ iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGa
   between), List, Blockquote and Heading on its line, Link, Image and Insert Table at the caret, Ask
   opens the AI sheet for the whole document (`askAIForWholeDocument`, `WholeDocumentAIPolicy`), and
   Replace With… and Another Word are hidden; each is still ONE undo step. The ⋯ button and the Read
-  Aloud pill float just above the row. Its buttons: Ask (connected only, Lineform blue),
-  Heading (its levels open in place: ‹ back, Heading 1, Heading 2, Heading 3, Heading 4, Body — `SelectionRow.rowHeadingLevels`; Heading 5 and 6 stay on ⌘5 / ⌘6), Bold, Italic, Strikethrough, Code, List, Link,
-  Blockquote ("Quote"), Image (Photos or Files, through the paste path), Insert Table ("Table"),
-  Reformat Table (on a table row), Replace With… (History's, where it can keep the selection),
-  Another Word, and Check Spelling last. It
+  Aloud pill float just above the row. Since 2026-12-02 the row is the writing bar, a floating
+  Liquid Glass pill (`docs/architecture/iphone-app.md` § The selection row): Ask (connected only),
+  Aa, then typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a
+  selection: B, Link, Replace (Replace With…, Another Word); a table row: + Row, + Column, Tidy.
+  Aa swaps the keyboard for the Format panel (`FormatPanelInputView`, exactly the keyboard's
+  height: Heading 1–6 and Body at their sizes, B I S Code, Quote Link Spelling). It
   never changes the system edit menu, and the app's own selections never raise it. Ask AI opens
   the AI split (`AISplit`, owner, 2026-11-26: the page becomes a rounded top card on a black seam,
   `AISheetView` is the card under it; the keyboard goes down as it grows; a grabber only, drag up

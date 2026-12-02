@@ -1507,43 +1507,51 @@ History is local to this iPhone. History never writes into the document file.
 > `editor-behavior.md` § The AI drawer and sheet). The comment field is no longer opened; its code
 > remains until the selection row's redesign removes it.
 
-`LineformiOS/Selection/` (`SelectionController`, `SelectionRow`, `CommentField`). The spec is
-§5.5; the look is the owner's chosen mockup, option 1 "Native bar, done right"
-(`Lineform-mobile/docs/mockups/format-row-options.html`, its `.b1` CSS and the `opt==="1"` branch
-of `render()`), rebuilt value for value on 2026-11-24 and checked side by side in the simulator.
+`LineformiOS/Selection/` (`SelectionController`, `SelectionRow`, `CommentField`).
 
-- **Docked on the keyboard.** The row is the editor's `inputAccessoryView`
-  (`FormatBarAccessoryView`, attached in `SelectionController.attach`), so UIKit keeps it directly
-  on top of the software keyboard through every keyboard motion, the interactive swipe-down
-  included: a full-width bar, 50 pt, with a 1 pt hairline (black at 8%) along its bottom edge, no
-  capsule, no shadow, no gap, scrolling sideways. Its height is 50 pt while `phase == .row` and 0
-  otherwise. iOS 26's keyboard is a
-  floating glass panel with rounded top corners, and a `.keyboard` `UIInputView` no longer draws
-  its colour, so the bar draws its own Liquid Glass (`UIGlassEffect`, in the theme's light or
-  dark; until 2026-11-25 an opaque sampled keyboard colour) and the glass runs on
-  44 pt under the keyboard's top edge (`fillOverlap`), filling the corners it rounds off; the
-  keyboard's glass rim stays faintly visible. A theme change while typing re-renders the bar
-  (`editorProfileDidChange`) and reloads the input views when the darkness changes, so the
-  keyboard follows. With a hardware keyboard UIKit puts the bar above the home indicator. The
-  comment field (no longer opened) is still drawn by `SelectionBottomChrome`.
-- **Chips** (`SelectionRow`, the mockup's `.b1 .t`): 8 pt side padding, 4 pt between items. Every
-  command is its OWN light chip so they never run together: 36 pt tall, 8 pt corners, white at 55%
-  on the light keyboard (12% on the dark one), 12 pt side padding, 15 pt text (subheadline, capped at
-  xxxLarge with the Large Content Viewer beyond), dimmed while pressed. Ask has no chip (sparkle in
-  a 15 pt box and "Ask", semibold, Lineform blue, 6 pt leading padding), then a 1 × 24 pt divider
-  (ink at 18%, 4 pt either side); without an AI the row starts with Heading at the far left. The
-  words are the mockup's (`SelectionRowItem.keyText`: "Heading" with an 11 pt chevron box, B bold,
-  I serif italic, S struck, "Code", "List", "Link", "Quote", "Image", "Table", …). The ink is the
-  mockup's #1F1F1F on the light keyboard, white on the dark one. Each chip's button is at least
-  44 × 44 pt: `ChipTargetLayout` lays it out at the chip's size (so the spacing is the mockup's) and
-  lets the target overflow the chip evenly.
-- **Always from the start.** The scroll view is keyed on the row's items and the heading-levels
-  flag: when the row appears, its items change (a selection adds Replace With… / Another Word, a
-  table row adds Reformat Table) or Heading opens or closes, it is a fresh scroll view at its
-  leading edge (plus `scrollTo` on appear and change). Moving the caret with the same items keeps
-  the writer's scroll position. VoiceOver hears the
-  command ("Bold", "Insert Table", "Ask Claude"); Voice Control also takes the key's word
-  (`accessibilityInputLabels`).
+**The writing bar (owner, 2026-12-02; mockup `Lineform-mobile/docs/mockups/writing-bar-aa-paperclip.html`;
+decisions record § "Decided 2026-12-02: the iPhone writing bar").** It replaced the scrolling
+format row of 2026-11-24.
+
+- **A floating pill, as in Notes.** Still the editor's `inputAccessoryView`
+  (`FormatBarAccessoryView`), so it rides the keyboard through every motion. The accessory is
+  `SelectionRow.accessoryHeight` (60 pt) while `phase == .row`, 0 otherwise: a 52 pt Liquid Glass
+  capsule (`.glassEffect(.regular, in: Capsule())`), 10 pt in from each side, with an 8 pt
+  see-through gap above the keyboard. Touches in that gap fall through (`point(inside:)`). With a
+  hardware keyboard the accessory adds the home indicator's band, as before.
+- **Items spread evenly** across the pill (a `Spacer` between each), 40 pt drawn, every target at
+  least 44 × 44 pt (`ChipTargetLayout`). No fills; a pressed item only dims (`FormatChipStyle`),
+  never a tint. Menus are native SwiftUI `Menu`s with `.menuOrder(.fixed)`, so they read top to
+  bottom in the mockup's order even though they open upward.
+- **What it holds** (`SelectionController.rowItems`): Ask (while connected), Aa, then by state —
+  typing: List (Bulleted List, Numbered List), Table, the paperclip; a selection: B, Link, Replace
+  (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
+  one word while connected; absent when it would be empty); the caret on a table row (`|`):
+  + Row, + Column, Tidy. A selection wins over the table state.
+- **Aa and the Format panel.** Aa swaps the keyboard for `FormatPanelInputView` (the editor's
+  `inputView`, then `reloadInputViews`); Aa again or the panel's ✕ brings the keyboard back, and
+  the panel goes whenever the bar does (`hide()` → `closeFormatPanel()`). The panel is exactly the
+  software keyboard's height: measured as Aa opens (screen bottom minus the bar's bottom edge),
+  else the last measurement, else 291 pt — so the bar never moves. Inside: Format and ✕; the
+  heading styles in one sideways strip, each drawn at its size (26/21/18/16/14/13 bold, Body 16
+  regular), the current one raised (`headingLevelAtSelection`, line-local) and scrolled into view
+  as it opens; B, I, S, Code; Quote, Link, Spelling. Its contents scroll inside it at large text
+  sizes rather than growing it. A level applies as one undo step and the panel stays.
+- **The paperclip** (`LineformiOSTextView+ImagePicker.swift`): Add Photo (`PHPickerViewController`,
+  several at once, in order, no library permission), Take Photo (`UIImagePickerController`'s
+  camera; hidden without one), Add File (`UIDocumentPickerViewController`, several at once), all
+  through the paste path (`insertImages(from:at:)`: PNG into `images/`, one undo step); and Add
+  Scanned Text, the system's Live Text camera (`captureTextFromCamera`), which types what it reads
+  at the caret; hidden where the editor can't perform it. Pickers come 0.4 s after the menu closes.
+- **Table commands** (`MarkdownTableEditing.addRow` / `addColumn` in LineformCore, also the Mac's
+  Format ▸ Add Row / Add Column): + Row inserts an empty row below the caret's (below the delimiter
+  from the header); + Column inserts an empty column right of the caret's and rewrites the table
+  aligned, declining where Tidy declines (`\|`, backticks). Tidy is the old Reformat Table renamed.
+  In Write a table's pipes and its delimiter row are drawn in the marker ink
+  (`MarkdownTokenKind.tableSyntax`, line-local: only lines that start with `|`).
+- **Accessibility.** VoiceOver hears each command ("Format", "Attach", "Add Row", "Tidy Table");
+  Voice Control also takes the word on the key. Text stops at xxxLarge with the Large Content
+  Viewer beyond. Aa carries the selected trait while its panel is up.
 
 - **When it shows.** `SelectionController.settleDelay` (0.35 s) after a non-empty selection stops
   changing. It needs an editable editor in a window, no marked text, and no AI request or review
@@ -1566,46 +1574,14 @@ of `render()`), rebuilt value for value on 2026-11-24 and checked side by side i
   software one (it jumped 34 pt mid swipe-down). The row starts scrolled to its leading edge only
   on a fresh show or a writer's switch between a caret and a selection (`rowGeneration`); a
   command that changes its buttons (Check Spelling, Link, Table) leaves it where it is.
-- **A caret's commands** (still one undo step each, through `applyMarkdownEdit`): Bold, Italic,
-  Strikethrough and Code act on the word at the caret (`wordRange(at:in:)`, the system's word
-  boundaries on the caret's line) and keep the caret in the word, so a second tap removes the
-  markers; outside a word they are the Mac's `MarkdownFormattingCommand` empty-selection edit (the
-  paired markers, caret between). List and Blockquote prefix or un-prefix the caret's whole line
-  (`lineContentRange(at:in:)`, split on `\n`, a CRLF's `\r` left out), the caret moving with its
-  text; Heading's levels apply to the caret's line; Link is the Mac's `[](https://example.com)` with
-  the address selected; Image and Insert Table insert at the caret; Reformat Table only on a table
-  row. Ask opens the AI sheet for the whole document through `askAIForWholeDocument`
-  (`WholeDocumentAIPolicy`: confirm above 1,500 words, refuse past `AILimits`), and shows only when
-  the document has text. Replace With… and Another Word need a selection and are hidden.
-- **Order** ("A · Native row", feedback §21 and §27), scrolling sideways: **Ask** (only while
-  connected; a sparkle and the word "Ask" in Lineform blue, `PhoneInk.lineformBlue`; VoiceOver
-  still hears the AI's name, "Ask Claude") and a thin separator, Heading ›, B, I, S, Code, List
-  (a menu: Bulleted, Numbered), Link, Quote, Image (a menu: Photos, Files), Table, Reformat Table
-  (only when the selection starts on a table row, `|`), Replace With… (History's, the Mac's
-  meaning: the selection becomes a passage and History mode opens on it with "Type a
-  replacement"; only where History can keep the selection — see "History", Entry points), Another
-  Word (one word only, and only while connected), and **Check Spelling** last, always (Check
-  Document Now, which left Settings: `SpellCheckPass` once over the prose of the whole document,
-  `misspelledRangesInWholeDocument`, whether or not Check spelling while typing is on, in the
-  keyboard's language; every misspelling is underlined and the first one after the selection
-  (wrapping) is selected, the row staying for it; no edit, so no undo step; never scheduled; with
-  nothing to find, the screen's calm notice says "No spelling mistakes found.").
-- **Heading's levels open in place** (`SelectionController.showsHeadingLevels`): the row swaps its
-  buttons for ‹ (Back; the mockup's 36 pt `.back`, no chip) and the mockup's five levels as chips —
-  Heading 1, Heading 2, Heading 3, Heading 4, Body (`SelectionRow.rowHeadingLevels`; Heading 5 and 6
-  stay on ⌘5 / ⌘6).
-  A level applies (one undo step) and the buttons come back; ‹ returns with no change; a new row
-  always opens on the buttons.
-- **Insert Table and Reformat Table** moved here from the Menu (on the Mac they are in Format);
-  both go through the editor's `insertTable()` / `reformatTable()`.
-- **Image** (`LineformiOSTextView+ImagePicker.swift`) adds a picture without pasting: Photos is
-  `PHPickerViewController` (out of process, so no photo-library permission prompt) and Files is a
-  `UIDocumentPickerViewController` for images (as copies). Both hand their item providers to the
-  paste path (`insertImages(from:at:)`), so a picked image is exactly a pasted one (PNG, `images/`
-  beside the document, `ImageFileNaming`, its own line, unsaved document saved first, the notice on
-  failure, one undo step). The picker is presented 0.4 s after the menu closes: UIKit refuses a
-  presentation while the menu's own dismissal runs. With a caret (the software keyboard up) the
-  picture goes in at the caret.
+- **A caret's commands** (one undo step each, through `applyMarkdownEdit`): B, I, S and Code act
+  on the word at the caret (`wordRange(at:in:)`) and keep the caret in it, so a second tap removes
+  the markers; outside a word they are the Mac's paired markers, caret between. List and Quote
+  prefix or un-prefix the caret's whole line; a heading level applies to it; Link is the Mac's
+  `[](https://example.com)` with the address selected; Table and the paperclip insert at the caret.
+  Ask opens the AI sheet for the whole document (`askAIForWholeDocument`, `WholeDocumentAIPolicy`)
+  and shows only when the document has text. Spelling (in the panel) is Check Document Now: the
+  first misspelling after the selection is selected; with none, "No spelling mistakes found."
 - **One button, one undo step.** Each formatting button calls the editor's own command, which goes
   through `applyRuleEdit`. The row then adopts the resulting selection instead of hiding.
 - **Placement.** The row is on the keyboard (above). The comment field is placed above the

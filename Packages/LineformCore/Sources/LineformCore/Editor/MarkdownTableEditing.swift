@@ -258,6 +258,89 @@ public enum MarkdownTableEditing {
         )
     }
 
+    /// Add Row (owner, 2026-12-02): one empty row below the caret's row — below the delimiter when
+    /// the caret is on the header or the delimiter, since nothing can go between those two. The
+    /// caret lands in the new row's first cell. `nil` when the caret is not in a table.
+    public static func addRow(in text: String, selectedRange: NSRange) -> MarkdownEdit? {
+        guard let region = locate(in: text, at: selectedRange.location) else { return nil }
+        let ns = text as NSString
+        let caretLine = region.lineRanges.firstIndex(where: {
+            selectedRange.location >= $0.location && selectedRange.location <= NSMaxRange($0)
+        }) ?? 0
+        let after = region.lineRanges[max(caretLine, MarkdownTableRegion.delimiterLineIndex)]
+        let ending = MarkdownLineEnding.inForce(at: region.range.location, in: ns)
+        let insertion = ending.text + row(
+            cells: Array(repeating: "", count: region.table.columnCount),
+            widths: columnWidths(for: region),
+            indent: region.indent
+        )
+        let at = NSMaxRange(after)
+        var edited = text
+        guard let swiftRange = Range(NSRange(location: at, length: 0), in: edited) else { return nil }
+        edited.replaceSubrange(swiftRange, with: insertion)
+        let caret = at + ending.length + (region.indent as NSString).length + 2
+        return MarkdownEdit(text: edited, selectedRange: NSRange(location: caret, length: 0))
+    }
+
+    /// Add Column (owner, 2026-12-02): one empty column to the right of the caret's column. The
+    /// whole table is rewritten aligned (as Tidy does), so it refuses — `nil`, no undo step — on
+    /// the same unsafe tables Tidy refuses: an escaped pipe or a backtick anywhere in the table.
+    /// The caret lands in the new column on the caret's row (the header, from the delimiter).
+    public static func addColumn(in text: String, selectedRange: NSRange) -> MarkdownEdit? {
+        guard let region = locate(in: text, at: selectedRange.location) else { return nil }
+        let ns = text as NSString
+        let original = ns.substring(with: region.range)
+        guard !original.contains("\\|"), !original.contains("`") else { return nil }
+
+        let caret = selectedRange.location
+        var caretLine = region.lineRanges.firstIndex(where: {
+            caret >= $0.location && caret <= NSMaxRange($0)
+        }) ?? 0
+        let caretCells = contentRanges(ofLine: caretLine, in: region, text: text)
+        let column = min(
+            caretCells.firstIndex(where: { caret <= NSMaxRange($0) }) ?? (region.table.columnCount - 1),
+            region.table.columnCount - 1
+        )
+        let newColumn = column + 1
+        if caretLine == MarkdownTableRegion.delimiterLineIndex { caretLine = 0 }
+
+        func widened(_ cells: [String], with filler: String) -> [String] {
+            var cells = cells
+            while cells.count < region.table.columnCount { cells.append("") }
+            cells.insert(filler, at: min(newColumn, cells.count))
+            return cells
+        }
+        var widths = columnWidths(for: region)
+        widths.insert(3, at: min(newColumn, widths.count))
+        let delimiters = MarkdownTableParser.cells(in: ns.substring(with: region.lineRanges[1]))
+        let delimiterCells = widened(
+            (0..<region.table.columnCount).map { delimiters.indices.contains($0) ? delimiters[$0] : "-" },
+            with: "-"
+        )
+
+        var rows = [widened(region.table.headers, with: "")]
+        rows.append(delimiterCells.enumerated().map { delimiterCell(original: $0.element, width: widths[$0.offset]) })
+        rows.append(contentsOf: region.table.rows.map { widened($0, with: "") })
+        let lines = rows.map { row(cells: $0, widths: widths, indent: region.indent) }
+
+        let ending = MarkdownLineEnding.inForce(at: region.range.location, in: ns)
+        let replacement = lines.joined(separator: ending.text)
+        var edited = text
+        guard let swiftRange = Range(region.range, in: edited) else { return nil }
+        edited.replaceSubrange(swiftRange, with: replacement)
+
+        // Start of the caret's line in the rebuilt block, then past the indent, `| `, and every
+        // padded cell before the new one (each followed by ` | `).
+        var location = region.range.location
+        for line in lines.prefix(caretLine) { location += (line as NSString).length + ending.length }
+        location += (region.indent as NSString).length + 2
+        for index in 0..<newColumn {
+            let content = rows[caretLine][index]
+            location += (content as NSString).length + max(0, widths[index] - content.count) + 3
+        }
+        return MarkdownEdit(text: edited, selectedRange: NSRange(location: location, length: 0))
+    }
+
     /// Keeps the caret in the same cell, at the same offset into that cell's content, so
     /// Reformat never yanks the writer somewhere else in the table.
     private static func caretAfterReformat(
