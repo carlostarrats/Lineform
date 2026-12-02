@@ -177,11 +177,9 @@ struct SelectionRow: View {
         case .format:
             symbol("textformat", size: 19)
         case .bold:
-            word("B", weight: .bold, size: 17)
+            symbol("bold")
         case .italic:
-            Text(verbatim: "I")
-                .font(.system(size: 17, design: .serif).italic())
-                .dynamicTypeSize(...Self.maximumDynamicTypeSize)
+            symbol("italic")
         case .list:
             symbol("list.bullet")
         case .insertTable:
@@ -425,10 +423,14 @@ final class FormatSheetController: UINavigationController {
     private let content: UIHostingController<FormatPanelContent>
     private let onClose: () -> Void
     private var laidOutBarHeight: CGFloat = 0
+    private weak var controller: SelectionController?
+    private var undoItem: UIBarButtonItem?
+    nonisolated(unsafe) private var undoObservers: [NSObjectProtocol] = []
 
     init(controller: SelectionController, onClose: @escaping () -> Void) {
         content = UIHostingController(rootView: FormatPanelContent(controller: controller, style: controller.formatBar.style))
         self.onClose = onClose
+        self.controller = controller
         super.init(rootViewController: content)
         content.view.backgroundColor = .clear
         // Notes' title: "Format" at the leading edge, title-3 bold, with no glass behind it.
@@ -444,10 +446,31 @@ final class FormatSheetController: UINavigationController {
         let titleItem = UIBarButtonItem(customView: title)
         titleItem.hidesSharedBackground = true
         content.navigationItem.leftBarButtonItem = titleItem
-        content.navigationItem.rightBarButtonItem = UIBarButtonItem(
+        let close = UIBarButtonItem(
             systemItem: .close,
             primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
         )
+        // Undo beside ✕ (owner, 2026-12-02): the keyboard is away, so the sheet carries it.
+        let undo = UIBarButtonItem(
+            image: UIImage(systemName: "arrow.uturn.backward"),
+            primaryAction: UIAction { [weak self] _ in
+                self?.controller?.undoFromFormatSheet()
+                self?.refreshUndo()
+            }
+        )
+        undo.accessibilityLabel = String(localized: "Undo")
+        undoItem = undo
+        content.navigationItem.rightBarButtonItems = [close, .fixedSpace(0), undo]
+        refreshUndo()
+        if let manager = controller.editor?.undoManager {
+            let names: [Notification.Name] = [.NSUndoManagerDidCloseUndoGroup, .NSUndoManagerDidUndoChange,
+                                              .NSUndoManagerDidRedoChange, .NSUndoManagerCheckpoint]
+            undoObservers = names.map { name in
+                NotificationCenter.default.addObserver(forName: name, object: manager, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshUndo() }
+                }
+            }
+        }
         modalPresentationStyle = .pageSheet
         let detent = UISheetPresentationController.Detent.Identifier("lineform.format")
         sheetPresentationController?.largestUndimmedDetentIdentifier = detent
@@ -462,6 +485,13 @@ final class FormatSheetController: UINavigationController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    deinit { undoObservers.forEach(NotificationCenter.default.removeObserver) }
+
+    /// Undo is dimmed when there is nothing to undo.
+    private func refreshUndo() {
+        undoItem?.isEnabled = controller?.editor?.undoManager?.canUndo ?? false
+    }
 
     /// The title bar plus the panel's rows.
     private var fittedHeight: CGFloat {
@@ -631,9 +661,9 @@ struct FormatPanel: View {
     @ViewBuilder
     private func groupFace(_ item: SelectionRowItem) -> some View {
         switch item {
-        case .bold: Text(verbatim: "B").font(.system(size: 20, weight: .bold))
-        case .italic: Text(verbatim: "I").font(.system(size: 20, design: .serif).italic())
-        case .strikethrough: Text(verbatim: "S").font(.system(size: 20)).strikethrough()
+        case .bold: Image(systemName: "bold").font(.system(size: 19, weight: .medium))
+        case .italic: Image(systemName: "italic").font(.system(size: 19, weight: .medium))
+        case .strikethrough: Image(systemName: "strikethrough").font(.system(size: 19, weight: .medium))
         case .code: Image(systemName: "chevron.left.forwardslash.chevron.right").font(.system(size: 18))
         case .blockquote: Image(systemName: "text.quote").font(.system(size: 19))
         case .link: Image(systemName: "link").font(.system(size: 19))

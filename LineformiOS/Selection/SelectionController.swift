@@ -868,6 +868,14 @@ final class SelectionController: NSObject, ObservableObject {
         presenter.present(sheet, animated: true)
     }
 
+    /// The sheet's undo: the editor's last change goes, and the sheet's style follows the caret.
+    func undoFromFormatSheet() {
+        guard let editor, let undo = editor.undoManager, undo.canUndo, editor.markedTextRange == nil else { return }
+        undo.undo()
+        let level = headingLevel(at: editor.selectedRange)
+        if headingLevelAtSelection != level { headingLevelAtSelection = level }
+    }
+
     /// Closes the sheet; the keyboard and the bar come back (`formatSheetDidClose`).
     func closeFormatPanel() {
         guard isFormatPanelOpen else { return }
