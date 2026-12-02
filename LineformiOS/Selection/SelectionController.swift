@@ -743,7 +743,6 @@ final class SelectionController: NSObject, ObservableObject {
         if isNoteComposing { isNoteComposing = false }
         if isWholeDocument { isWholeDocument = false }
         if model.isWholeDocument { model.isWholeDocument = false }
-        closeFormatPanel()
         if phase != .hidden { phase = .hidden }
     }
 
@@ -829,45 +828,47 @@ final class SelectionController: NSObject, ObservableObject {
         runCommand { $0.setHeadingLevel(level) }
     }
 
-    // MARK: - The Format panel
+    // MARK: - The Format sheet
 
-    /// The Format panel (`FormatPanelInputView`), the editor's input view while Aa is on.
-    private(set) lazy var formatPanel = FormatPanelInputView(controller: self)
+    /// Aa's Format sheet while it is up (`FormatSheetController`).
+    private weak var formatSheet: FormatSheetController?
 
-    /// The software keyboard's own height (without the bar), measured whenever the bar sits on a
-    /// software keyboard: the panel takes exactly this height, so it is never taller than the
-    /// keyboard it replaces (owner, 2026-12-02).
-    private(set) var softwareKeyboardHeight: CGFloat = 0
-
-    /// What the panel falls back to before any keyboard was measured (an iPhone's usual keyboard).
-    static let fallbackKeyboardHeight: CGFloat = 291
-
-    /// Aa: the keyboard becomes the Format panel, or the panel the keyboard.
+    /// Aa: the Format sheet opens (it has no toggle: the bar goes while the sheet is up).
     func toggleFormatPanel() {
         if isFormatPanelOpen { closeFormatPanel() } else { openFormatPanel() }
     }
 
+    /// Notes' treatment (owner, 2026-12-02): the keyboard and the bar go, and Apple's standard
+    /// sheet comes up with the formats. The selection stays where it was.
     func openFormatPanel() {
-        guard let editor, phase == .row, editor.markedTextRange == nil, !isFormatPanelOpen else { return }
-        // The keyboard is up and still under the bar right now: what is below the bar is its height.
-        if let window = formatBar.window, formatBar.isShowing, hasSoftwareKeyboard {
-            let barFrame = formatBar.convert(formatBar.bounds, to: window)
-            let height = window.bounds.maxY - barFrame.maxY
-            if height >= Self.minimumSoftwareKeyboardOverlap { softwareKeyboardHeight = height }
-        }
-        formatPanel.setHeight(softwareKeyboardHeight > 0 ? softwareKeyboardHeight : Self.fallbackKeyboardHeight)
+        guard let editor, phase == .row, editor.markedTextRange == nil, !isFormatPanelOpen,
+              let presenter = editor.window?.rootViewController?.topmostPresented else { return }
         isFormatPanelOpen = true
-        editor.inputView = formatPanel
-        editor.reloadInputViews()
+        if let range = anchorRange { adoptItems(for: range, aiConnected: model.aiName != nil && !isReadMode) }
+        let sheet = FormatSheetController(controller: self) { [weak self] in self?.formatSheetDidClose() }
+        // The sheet's glass follows the writer's theme, not the phone's appearance.
+        let style: UIUserInterfaceStyle = Theme.theme(for: editor.profile).usesDarkChrome ? .dark : .light
+        sheet.overrideUserInterfaceStyle = style
+        sheet.presentationController?.overrideTraitCollection = UITraitCollection(userInterfaceStyle: style)
+        formatSheet = sheet
+        editor.resignFirstResponder()
+        presenter.present(sheet, animated: true)
     }
 
-    /// The panel's ✕ (or the row going): the keyboard comes back while the editor is still typing.
+    /// Closes the sheet; the keyboard and the bar come back (`formatSheetDidClose`).
     func closeFormatPanel() {
         guard isFormatPanelOpen else { return }
+        if let formatSheet { formatSheet.dismiss(animated: true) } else { formatSheetDidClose() }
+    }
+
+    /// The sheet went (✕, a swipe, a tap above it): the editor takes the keyboard back, with the
+    /// selection it had, and the bar returns with it.
+    private func formatSheetDidClose() {
+        guard isFormatPanelOpen else { return }
         isFormatPanelOpen = false
-        guard let editor, editor.inputView === formatPanel else { return }
-        editor.inputView = nil
-        if editor.isFirstResponder { editor.reloadInputViews() }
+        formatSheet = nil
+        guard let editor, !isReadMode else { return }
+        editor.becomeFirstResponder()
     }
 
     /// The heading levels, in the Mac's order, with Body (`nil`) last.
@@ -928,7 +929,7 @@ final class SelectionController: NSObject, ObservableObject {
     /// Runs one editor command with the row held still, then adopts the selection (or caret) it
     /// left. Refused while an input method is composing: the composition is never disturbed.
     private func runCommand(_ command: (LineformTextView) -> Void) {
-        guard let editor, phase == .row, editor.markedTextRange == nil else { return }
+        guard let editor, phase == .row || isFormatPanelOpen, editor.markedTextRange == nil else { return }
         isAdjustingSelection = true
         let lengthBefore = editor.textStorage.length
         command(editor)
@@ -937,6 +938,12 @@ final class SelectionController: NSObject, ObservableObject {
         // What a formatting tap did is shown (owner, 2026-11-28: "hard to see what changed"): the
         // lines it touched get a brief wash that fades, and a light tap.
         if editor.textStorage.length != lengthBefore { editor.flashFormattingChange(around: range) }
+        // Under the Format sheet the bar is away; only the sheet's current level follows.
+        if isFormatPanelOpen {
+            let level = headingLevel(at: range)
+            if headingLevelAtSelection != level { headingLevelAtSelection = level }
+            return
+        }
         guard range.length > 0 || allowsCaretRow else { return hide() }
         anchorRange = range
         adoptItems(for: range, aiConnected: model.aiName != nil && !isReadMode)
@@ -1367,7 +1374,6 @@ final class SelectionController: NSObject, ObservableObject {
         if let window = bar.window, !bar.isHidden, bar.alpha > 0.01, bar.bounds.height > 0 {
             let frame = bar.convert(bar.bounds, to: window)
             measured = max(0, window.bounds.maxY - frame.minY)
-            noteKeyboardHeight(below: frame, in: window)
         }
         formatBarOverlap = measured
         let target = effectiveOverlap
@@ -1410,7 +1416,6 @@ final class SelectionController: NSObject, ObservableObject {
         if let window = bar.window, bar.bounds.height > 0 {
             let frame = bar.convert(bar.bounds, to: window)
             measured = max(0, window.bounds.maxY - frame.minY)
-            noteKeyboardHeight(below: frame, in: window)
         }
         guard measured != formatBarOverlap else { return }
         formatBarOverlap = measured
@@ -1419,16 +1424,6 @@ final class SelectionController: NSObject, ObservableObject {
         // The row is added about 60 ms into the keyboard's rise: the buttons keep riding the
         // keyboard's own motion to the new height (`keyboardMotion`), never a second, slower move.
         setKeyboardOverlap(target, duration: 0.25)
-    }
-
-    /// The bar sits on the keyboard: what is below the bar is the keyboard. Measured only while
-    /// it is the software keyboard (not the panel, not a hardware keyboard) and settled.
-    private func noteKeyboardHeight(below barFrame: CGRect, in window: UIWindow) {
-        guard !isFormatPanelOpen, hasSoftwareKeyboard, formatBar.isShowing,
-              CACurrentMediaTime() >= keyboardMoveEnds else { return }
-        // (Aa measures again as it opens: `openFormatPanel`.)
-        let height = window.bounds.maxY - barFrame.maxY
-        if height >= Self.minimumSoftwareKeyboardOverlap { softwareKeyboardHeight = height }
     }
 
     @objc private func keyboardWillHide(_ notification: Notification) {

@@ -1528,15 +1528,17 @@ format row of 2026-11-24.
   (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
   one word while connected; absent when it would be empty); the caret on a table row (`|`):
   + Row, + Column, Tidy. A selection wins over the table state.
-- **Aa and the Format panel.** Aa swaps the keyboard for `FormatPanelInputView` (the editor's
-  `inputView`, then `reloadInputViews`); Aa again or the panel's ✕ brings the keyboard back, and
-  the panel goes whenever the bar does (`hide()` → `closeFormatPanel()`). The panel is exactly the
-  software keyboard's height: measured as Aa opens (screen bottom minus the bar's bottom edge),
-  else the last measurement, else 291 pt — so the bar never moves. Inside: Format and ✕; the
-  heading styles in one sideways strip, each drawn at its size (26/21/18/16/14/13 bold, Body 16
-  regular), the current one raised (`headingLevelAtSelection`, line-local) and scrolled into view
-  as it opens; B, I, S, Code; Quote, Link, Spelling. Its contents scroll inside it at large text
-  sizes rather than growing it. A level applies as one undo step and the panel stays.
+- **Aa and the Format sheet.** Notes' treatment (owner, 2026-12-02): Aa resigns the editor (the
+  keyboard and the bar go) and presents `FormatSheetController`, Apple's standard sheet (a
+  `UINavigationController` page sheet) titled Format with the system close button
+  (`UIBarButtonItem(systemItem: .close)`). Its one custom detent is as tall as its contents (title
+  bar + `FormatPanel.naturalHeight`). Its glass follows the writer's theme
+  (`overrideTraitCollection`). ✕, a swipe down or a tap above it closes it, and the editor takes
+  the keyboard back with the selection it had (`formatSheetDidClose`). Inside: the heading styles
+  in one sideways strip, each drawn at its size (26/21/18/16/14/13 bold, Body 16 regular), the
+  current one raised (`headingLevelAtSelection`, line-local) and scrolled into view as it opens;
+  B, I, S, Code; Quote, Link, Spelling, on system fills. A level applies as one undo step and the
+  sheet stays (`runCommand` runs while the sheet is up, with the bar away).
 - **The paperclip** (`LineformiOSTextView+ImagePicker.swift`): Add Photo (`PHPickerViewController`,
   several at once, in order, no library permission), Take Photo (`UIImagePickerController`'s
   camera; hidden without one), Add File (`UIDocumentPickerViewController`, several at once), all

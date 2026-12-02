@@ -1,4 +1,5 @@
 import LineformCore
+import Combine
 import SwiftUI
 import UIKit
 import XCTest
@@ -203,12 +204,14 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// Aa swaps the keyboard for the Format panel (the editor's input view) and back; a level
-    /// applies as one undo step and the panel stays, showing the new level.
+    /// Aa opens the Format sheet, Notes' treatment: the keyboard and the bar go; a level applies
+    /// as one undo step and the sheet stays, showing the new level; closing it gives the editor
+    /// its keyboard back.
     func testAaOpensTheFormatPanel() throws {
         let (editor, controller, _) = try makeEditor("Hello world\n", connected: false)
         let undo = try XCTUnwrap(editor.undoManager)
         undo.removeAllActions()
+        editor.becomeFirstResponder()
         editor.selectedRange = NSRange(location: 0, length: 5)
         controller.showRowNow()
         XCTAssertFalse(controller.isFormatPanelOpen)
@@ -216,26 +219,25 @@ final class SelectionRowTests: XCTestCase {
 
         controller.perform(.format)
         XCTAssertTrue(controller.isFormatPanelOpen)
-        XCTAssertTrue(editor.inputView === controller.formatPanel)
-        XCTAssertEqual(editor.text, "Hello world\n", "opening the panel changes nothing")
+        XCTAssertFalse(editor.isFirstResponder, "the keyboard and the bar go")
+        XCTAssertEqual(editor.text, "Hello world\n", "opening the sheet changes nothing")
         XCTAssertFalse(undo.canUndo)
 
         controller.setHeading(3)
         XCTAssertEqual(editor.text, "### Hello world\n")
-        XCTAssertTrue(controller.isFormatPanelOpen, "the panel stays")
+        XCTAssertTrue(controller.isFormatPanelOpen, "the sheet stays")
         XCTAssertEqual(controller.headingLevelAtSelection, 3)
         undo.undo()
         XCTAssertEqual(editor.text, "Hello world\n")
         XCTAssertFalse(undo.canUndo, "one level, one undo step")
 
-        controller.perform(.format)
-        XCTAssertFalse(controller.isFormatPanelOpen, "Aa again brings the keyboard back")
-        XCTAssertNil(editor.inputView)
-
-        controller.perform(.format)
-        controller.hide()
-        XCTAssertFalse(controller.isFormatPanelOpen, "the panel goes with the bar")
-        XCTAssertNil(editor.inputView)
+        let closed = expectation(description: "the sheet closes")
+        let watch = controller.$isFormatPanelOpen.dropFirst().filter { !$0 }.sink { _ in closed.fulfill() }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+        controller.closeFormatPanel()
+        wait(for: [closed], timeout: 3)
+        watch.cancel()
+        XCTAssertTrue(editor.isFirstResponder, "the keyboard comes back")
     }
 
     /// + Row and + Column on a table row, one undo step each.

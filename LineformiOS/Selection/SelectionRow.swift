@@ -151,20 +151,13 @@ struct SelectionRow: View {
         }
         .accessibilityLabel(title)
         .accessibilityInputLabels([Text(title), Text(item.keyText)])
-        .accessibilityAddTraits(item == .format && controller.isFormatPanelOpen ? .isSelected : [])
     }
 
-    /// One item: 40 pt tall, 10 pt side padding, no fill — except Aa while its panel is up, which
-    /// sits on a faint capsule so the writer sees where the keyboard went.
+    /// One item: 40 pt tall, 10 pt side padding, no fill.
     private func face(_ item: SelectionRowItem, blue: Color, isDark: Bool) -> some View {
         label(for: item, blue: blue)
             .padding(.horizontal, Self.itemHorizontalPadding)
             .frame(minWidth: Self.itemTargetSide, minHeight: Self.itemDrawnHeight)
-            .background {
-                if item == .format, controller.isFormatPanelOpen {
-                    Capsule().fill(isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.08))
-                }
-            }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
     }
@@ -418,45 +411,57 @@ extension View {
     }
 }
 
-// MARK: - The Format panel
+// MARK: - The Format sheet
 
-/// Aa's panel, in place of the keyboard (owner, 2026-12-02): the editor's `inputView` while it is
-/// up, exactly the software keyboard's height on this device (`SelectionController
-/// .softwareKeyboardHeight`), never taller. The bar stays on top of it as the accessory.
-final class FormatPanelInputView: UIInputView {
-    private let host: UIHostingController<FormatPanelContent>
-    private var height: CGFloat = SelectionController.fallbackKeyboardHeight
+/// Aa's Format sheet, Notes' own treatment (owner, 2026-12-02): Apple's standard sheet, titled
+/// Format, with the system ✕. The bar and the keyboard go while it is up and come back when it
+/// closes (✕, a swipe down, or a tap above it). It is as tall as its contents.
+final class FormatSheetController: UINavigationController {
+    private let content: UIHostingController<FormatPanelContent>
+    private let onClose: () -> Void
+    private var laidOutBarHeight: CGFloat = 0
 
-    init(controller: SelectionController) {
-        host = UIHostingController(rootView: FormatPanelContent(controller: controller, style: controller.formatBar.style))
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: height), inputViewStyle: .default)
-        allowsSelfSizing = true
-        translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = .clear
-        host.safeAreaRegions = []
-        host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(host.view)
-        NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            host.view.topAnchor.constraint(equalTo: topAnchor),
-            host.view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+    init(controller: SelectionController, onClose: @escaping () -> Void) {
+        content = UIHostingController(rootView: FormatPanelContent(controller: controller, style: controller.formatBar.style))
+        self.onClose = onClose
+        super.init(rootViewController: content)
+        content.view.backgroundColor = .clear
+        content.title = String(localized: "Format")
+        content.navigationItem.largeTitleDisplayMode = .inline
+        content.navigationItem.rightBarButtonItem = UIBarButtonItem(
+            systemItem: .close,
+            primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) }
+        )
+        navigationBar.prefersLargeTitles = true
+        modalPresentationStyle = .pageSheet
+        sheetPresentationController?.detents = [
+            .custom(identifier: .init("lineform.format")) { [weak self] context in
+                guard let self else { return nil }
+                return min(self.fittedHeight, context.maximumDetentValue)
+            }
+        ]
+        view.accessibilityIdentifier = "format.panel"
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    /// The keyboard's measured height: the panel's own, from the next time it comes up.
-    func setHeight(_ newHeight: CGFloat) {
-        guard newHeight != height else { return }
-        height = newHeight
-        invalidateIntrinsicContentSize()
+    /// The title bar plus the panel's rows.
+    private var fittedHeight: CGFloat {
+        let bar = navigationBar.bounds.height > 0 ? navigationBar.bounds.height : 56
+        return bar + FormatPanel.naturalHeight
     }
 
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: height)
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard navigationBar.bounds.height != laidOutBarHeight else { return }
+        laidOutBarHeight = navigationBar.bounds.height
+        sheetPresentationController?.invalidateDetents()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed { onClose() }
     }
 }
 
@@ -470,21 +475,28 @@ struct FormatPanelContent: View {
     }
 }
 
-/// The mockup's `.panel`: Format and ✕; the heading styles in one sideways row, each drawn at its
-/// real size and opening scrolled to the current one; B, I, S, Code; Quote, Link, Spelling. Its
-/// contents scroll inside it at large text sizes rather than growing it.
+/// The Format sheet's rows: the heading styles in one sideways row, each drawn at its real size
+/// and opening scrolled to the current one; B, I, S, Code; Quote, Link, Spelling. They scroll
+/// inside the sheet at large text sizes.
 struct FormatPanel: View {
     @ObservedObject var controller: SelectionController
     var profile: ReadingProfile
 
-    /// The mockup's sizes: 10 pt top, 16 pt sides, 8 pt between rows, a 50 pt levels strip, 42 pt
-    /// button rows, 28 pt top corners.
-    static let topPadding: CGFloat = 10
+    /// The mockup's sizes: 16 pt sides and bottom, 8 pt between rows, a 50 pt levels strip, 42 pt
+    /// button rows.
+    static let topPadding: CGFloat = 4
+    static let bottomPadding: CGFloat = 16
     static let sidePadding: CGFloat = 16
     static let rowSpacing: CGFloat = 8
     static let levelsHeight: CGFloat = 50
     static let groupHeight: CGFloat = 42
-    static let cornerRadius: CGFloat = 28
+
+    /// The rows' height under the sheet's title bar, grown with the writer's text size.
+    static var naturalHeight: CGFloat {
+        let group = UIFontMetrics.default.scaledValue(for: groupHeight)
+        let levels = UIFontMetrics.default.scaledValue(for: levelsHeight)
+        return topPadding + levels + rowSpacing + group + rowSpacing + group + bottomPadding
+    }
 
     /// Each level's size in the strip: the reader's heading scale, drawn small enough to fit.
     static func levelFontSize(_ level: Int?) -> CGFloat {
@@ -500,60 +512,25 @@ struct FormatPanel: View {
     }
 
     var body: some View {
-        let theme = Theme.theme(for: profile)
-        let isDark = theme.usesDarkChrome
-        let ink = isDark ? Color.white : Color(red: 0x1F / 255, green: 0x1F / 255, blue: 0x1F / 255)
-        let chip = isDark ? Color.white.opacity(0.10) : Color(red: 0xED / 255, green: 0xEE / 255, blue: 0xF0 / 255)
-        let raised = isDark ? Color.white.opacity(0.18) : Color.white
-        let separator = isDark ? Color.white.opacity(0.10) : Color.black.opacity(0.08)
+        let chip = Color(uiColor: .tertiarySystemFill)
+        let raised = Color(uiColor: .systemFill)
+        let separator = Color(uiColor: .separator)
         ScrollView(.vertical) {
             VStack(spacing: Self.rowSpacing) {
-                header(chip: chip)
                 levels(chip: chip, raised: raised)
                 group(chip: chip, separator: separator, items: [.bold, .italic, .strikethrough, .code])
                 group(chip: chip, separator: separator, items: [.blockquote, .link, .checkSpelling])
             }
             .padding(.top, Self.topPadding)
             .padding(.horizontal, Self.sidePadding)
-            .padding(.bottom, Self.topPadding)
+            .padding(.bottom, Self.bottomPadding)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            UnevenRoundedRectangle(topLeadingRadius: Self.cornerRadius, topTrailingRadius: Self.cornerRadius,
-                                   style: .continuous)
-                .fill(Color(uiColor: theme.backgroundColor))
-                .shadow(color: .black.opacity(isDark ? 0.4 : 0.08), radius: 12, y: -3)
-                .ignoresSafeArea()
-        }
         .buttonStyle(FormatChipStyle())
-        .foregroundStyle(ink)
-        .environment(\.colorScheme, isDark ? .dark : .light)
+        .foregroundStyle(.primary)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("format.panel")
-    }
-
-    private func header(chip: Color) -> some View {
-        HStack {
-            Text(String(localized: "Format"))
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
-            ChipTargetLayout {
-                Button {
-                    controller.closeFormatPanel()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12, weight: .bold))
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(chip))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(Rectangle())
-                }
-            }
-            .accessibilityLabel(String(localized: "Close"))
-        }
     }
 
     private func levels(chip: Color, raised: Color) -> some View {
@@ -594,9 +571,6 @@ struct FormatPanel: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             // Opens scrolled to the current style (Notes does the same).
             .onAppear { scroller.scrollTo(controller.headingLevelAtSelection ?? 0, anchor: .center) }
-            .onChange(of: controller.isFormatPanelOpen) { _, open in
-                if open { scroller.scrollTo(controller.headingLevelAtSelection ?? 0, anchor: .center) }
-            }
         }
     }
 

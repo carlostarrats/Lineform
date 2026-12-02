@@ -520,8 +520,9 @@ iPhone only, portrait, except Read and slides (owner, 2026-11-27; `OrientationGa
   Liquid Glass pill (`docs/architecture/iphone-app.md` § The selection row): Ask (connected only),
   Aa, then typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a
   selection: B, Link, Replace (Replace With…, Another Word); a table row: + Row, + Column, Tidy.
-  Aa swaps the keyboard for the Format panel (`FormatPanelInputView`, exactly the keyboard's
-  height: Heading 1–6 and Body at their sizes, B I S Code, Quote Link Spelling). It
+  Aa opens the Format sheet as Notes does (`FormatSheetController`: keyboard and bar go, Apple's
+  sheet with the system ✕, as tall as its contents: Heading 1–6 and Body at their sizes, B I S
+  Code, Quote Link Spelling). It
   never changes the system edit menu, and the app's own selections never raise it. Ask AI opens
   the AI split (`AISplit`, owner, 2026-11-26: the page becomes a rounded top card on a black seam,
   `AISheetView` is the card under it; the keyboard goes down as it grows; a grabber only, drag up

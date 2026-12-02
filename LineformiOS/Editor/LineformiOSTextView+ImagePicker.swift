@@ -105,7 +105,7 @@ final class ImagePickerCoordinator: NSObject, PHPickerViewControllerDelegate, UI
     }
 }
 
-private extension UIViewController {
+extension UIViewController {
     /// The controller on top of everything this one presents.
     var topmostPresented: UIViewController {
         presentedViewController?.topmostPresented ?? self
