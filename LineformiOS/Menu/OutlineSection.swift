@@ -70,7 +70,7 @@ struct OutlineSection: View {
     static let guideWidth: CGFloat = 1.5
 
     /// The Mac's empty-state wording.
-    static var emptyText: String { String(localized: "Add # Title or ## Section to build an outline.") }
+    static var emptyText: String { String(localized: "Add a heading (# or ##) to build an outline.") }
 
     /// What VoiceOver says after a heading's title: its Markdown level (the indent says it to the
     /// eye).

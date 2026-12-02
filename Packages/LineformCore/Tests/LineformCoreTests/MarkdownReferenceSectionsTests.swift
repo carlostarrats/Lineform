@@ -105,7 +105,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
     func testBasicsIncludesCoreSyntax() throws {
         let basics = MarkdownReference.sections(in: try englishBundle()).first { $0.title == "Markdown Basics" }
         let syntaxes = basics?.rows.map(\.syntax) ?? []
-        for expected in ["# Title", "**bold**", "- [x] done", "| a | b |", "> [!NOTE]", "```swift"] {
+        for expected in ["# Heading 1", "**bold**", "- [x] done", "| a | b |", "> [!NOTE]", "```swift"] {
             XCTAssertTrue(syntaxes.contains(expected), "missing \(expected)")
         }
     }
@@ -160,8 +160,8 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
         XCTAssertEqual(try row("- [x] done", english).explanation, "Task, done. Tap it in Read to toggle.")
         XCTAssertEqual(try row("| a | b |", english).explanation,
                        "Header row, then |---|---|, then rows. Colons align. Insert from the format row.")
-        XCTAssertEqual(try row("# Title", english).explanation, "Top-level heading. ⌘1 sets it, ⌘0 clears it, with a keyboard.")
-        XCTAssertEqual(try row("## Section", english).explanation, "Smaller heading (more # = smaller). ⌘2 to ⌘6 with a keyboard.")
+        XCTAssertEqual(try row("# Heading 1", english).explanation, "Top-level heading. ⌘1 sets it, ⌘0 clears it, with a keyboard.")
+        XCTAssertEqual(try row("## Heading 2", english).explanation, "Smaller heading (more # = smaller). ⌘2 to ⌘6 with a keyboard.")
         // Markdown only: no label rows, no Search row naming a menu that no longer exists.
         let rows = MarkdownReference.sections(in: english).flatMap(\.rows)
         XCTAssertTrue(rows.allSatisfy { $0.rendersSyntaxAsCode || $0.mark != nil }, "no label rows on iPhone")
@@ -181,8 +181,8 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
         XCTAssertEqual(try row("- [x] done", english).explanation, "Task, done. Click to toggle.")
         XCTAssertEqual(try row("| a | b |", english).explanation,
                        "Header row, then |---|---|, then rows. Colons align. ⌃⌘T inserts, ⌃⌘R tidies.")
-        XCTAssertEqual(try row("# Title", english).explanation, "Top-level heading. ⌘1 sets it, ⌘0 clears it.")
-        XCTAssertEqual(try row("## Section", english).explanation, "Smaller heading (more # = smaller). ⌘2 to ⌘6 set the level.")
+        XCTAssertEqual(try row("# Heading 1", english).explanation, "Top-level heading. ⌘1 sets it, ⌘0 clears it.")
+        XCTAssertEqual(try row("## Heading 2", english).explanation, "Smaller heading (more # = smaller). ⌘2 to ⌘6 set the level.")
         XCTAssertEqual(try row("return", english).syntax, "Return")
         XCTAssertEqual(try row("return", english).explanation, "While searching, jumps to the next match; wraps around.")
         #endif
@@ -348,7 +348,7 @@ final class MarkdownReferenceSectionsTests: XCTestCase {
         }
 
         // A code row from each section that has one, spot-checked against its literal Markdown.
-        for syntax in ["# Title", "**bold**", "| a | b |", "```mermaid", "$x^2 + y^2$"] {
+        for syntax in ["# Heading 1", "**bold**", "| a | b |", "```mermaid", "$x^2 + y^2$"] {
             XCTAssertEqual(copyableByID[syntax] ?? nil, syntax,
                            "\(syntax) is literal Markdown and must be copyable verbatim")
         }

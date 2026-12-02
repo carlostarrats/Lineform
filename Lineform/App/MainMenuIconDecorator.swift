@@ -292,10 +292,8 @@ enum MainMenuIconDecorator {
             // English key wins, so the collision resolves the same way every time.
             //
             // zh-Hans used to be the second case: Apple renders both "Title" and "Heading" as
-            // 标题, so Format ▸ Title drew Heading's glyph or the reverse, differently on each
-            // launch. That one is GONE — Heading is now 小标题 in the catalog and in
-            // `SystemMenuItemTitles`, because two identical labels in one menu was a legibility
-            // bug in its own right. Determinism is still what saves the remaining fr collision,
+            // 标题. That one is GONE — Title left the app on 2026-12-02 (Format ▸ Heading ▸
+            // Heading 1–6), so Heading and its rows are 标题 / 标题N again. Determinism is still what saves the remaining fr collision,
             // which is AppKit's own wording and not ours to rename.
             var claimed = Set<String>()
             for englishNormalized in aliases.keys.sorted() {
@@ -468,9 +466,9 @@ enum MainMenuIconDecorator {
         "passwords": "key",
         "credit card": "creditcard",
         // Format menu
-        "title": "textformat.size.larger",
-        "section": "textformat.size.smaller",
         "heading": "textformat",
+        "heading 1": "textformat.size.larger",
+        "heading 2": "textformat.size.smaller",
         "heading 3": "textformat.size.smaller",
         "heading 4": "textformat.size.smaller",
         "heading 5": "textformat.size.smaller",

@@ -41,12 +41,13 @@ NIB_KEYED = {
 #     row above it carried the same label and the submenu's first child read 标题3.
 # The catalog carries the SAME strings for these keys; the two must agree or the row
 # loses its SF Symbol outside English (MainMenuIconDecorator reverse-maps by title).
+# 2026-12-02: Title and Section became Heading 1 and Heading 2, all six under Format ▸
+# Heading, so one word per language covers the parent and every row (Word's own names:
+# Titre N, Encabezado N, 标题N). Heading 1 and 2 are not in AppKit's tables at all.
 OVERRIDES = {
-    "Heading":   {"fr": "Sous-section", "es": "Encabezado", "zh-Hans": "小标题"},
-    "Heading 3": {"fr": "Sous-section 3", "es": "Encabezado 3", "zh-Hans": "小标题3"},
-    "Heading 4": {"es": "Encabezado 4", "zh-Hans": "小标题4"},
-    "Heading 5": {"es": "Encabezado 5", "zh-Hans": "小标题5"},
-    "Heading 6": {"es": "Encabezado 6", "zh-Hans": "小标题6"},
+    "Heading":   {"de": "Überschrift", "es": "Encabezado", "fr": "Titre", "ja": "見出し", "zh-Hans": "标题"},
+    **{f"Heading {n}": {"de": f"Überschrift {n}", "es": f"Encabezado {n}", "fr": f"Titre {n}",
+                        "ja": f"見出し{n}", "zh-Hans": f"标题{n}"} for n in range(1, 7)},
 }
 
 def normalized(title):
@@ -94,6 +95,9 @@ for table in sorted(APPKIT.glob("*.loctable")):
             found.setdefault(en_value, entry)
 
 for en_value, replacements in OVERRIDES.items():
+    if en_value not in found and set(replacements) == set(LANGS.values()):
+        found[en_value] = dict(replacements)  # a complete override needs no AppKit row
+        continue
     if en_value not in found:
         raise SystemExit(f"OVERRIDES names {en_value!r}, which the sweep did not find")
     for lang, value in replacements.items():

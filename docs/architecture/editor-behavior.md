@@ -1102,7 +1102,7 @@ shows passages with history and steps their versions. Spec:
   counter. Rejected 2026-11-12, do not retry: version dots under the first word (in every
   position tried: hugging the line, centred in the gap, trailing) and the blue selection fill.
 - **The context menu in History mode is Cut / Copy / Paste only** (2026-11-12, owner request).
-  The formatting group (Title, Section, Bold, Italic, Code, Bulleted List, Link) is left out
+  The formatting group (Heading 1, Heading 2, Bold, Italic, Code, Bulleted List, Link) is left out
   (`LineformTextContextMenuPresentation.showsFormattingCommands(for:isHistoryModeActive:)`, which
   `commandTitles(for:isHistoryModeActive:)` shares), because the writer is stepping versions, not
   formatting. Replace With… is left out too — explicitly, though the clamped caret already made

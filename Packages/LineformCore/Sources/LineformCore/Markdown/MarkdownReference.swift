@@ -130,8 +130,8 @@ public struct MarkdownReference {
     private static func allSections(in bundle: Bundle) -> [Section] {
         [
         Section(id: "basics", title: String(localized: "Markdown Basics", bundle: bundle), rows: [
-            Row(syntax: "# Title", explanation: titleExplanation(in: bundle)),
-            Row(syntax: "## Section", explanation: sectionExplanation(in: bundle)),
+            Row(syntax: "# Heading 1", explanation: titleExplanation(in: bundle)),
+            Row(syntax: "## Heading 2", explanation: sectionExplanation(in: bundle)),
             Row(syntax: "**bold**", explanation: String(localized: "Bold.", bundle: bundle)),
             Row(syntax: "_italic_", explanation: String(localized: "Italic. *asterisks* work too; underscores inside a word are left alone.", bundle: bundle)),
             Row(syntax: "- bullet", explanation: String(localized: "Bulleted list. Return starts the next; Return on an empty one ends it.", bundle: bundle)),

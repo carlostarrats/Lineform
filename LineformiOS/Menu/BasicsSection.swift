@@ -71,7 +71,7 @@ struct BasicsSection: View {
 
     /// The mockup's groups and their rows, by row identity (never translated text).
     static let basicsGroupRowIDs: [(id: String, rowIDs: [String])] = [
-        ("headings", ["# Title", "## Section"]),
+        ("headings", ["# Heading 1", "## Heading 2"]),
         ("emphasis", ["**bold**", "_italic_", "~~text~~", "`code`"]),
         ("lists", ["- bullet", "1. item", "- [ ] to do"]),
         ("links", ["[text](url)", "![alt](url)"]),
@@ -201,12 +201,12 @@ struct BasicsSection: View {
         .frame(minHeight: 48)
     }
 
-    /// A row's short name, as in the mockup ("Title", "Bold", "Bullets"). The full explanation
+    /// A row's short name, as in the mockup ("Heading 1", "Bold", "Bullets"). The full explanation
     /// stays in VoiceOver's label.
     static func name(for row: MarkdownReference.Row) -> String {
         switch row.id {
-        case "# Title": return String(localized: "Title")
-        case "## Section": return String(localized: "Section")
+        case "# Heading 1": return String(localized: "Heading 1")
+        case "## Heading 2": return String(localized: "Heading 2")
         case "**bold**": return String(localized: "Bold")
         case "_italic_": return String(localized: "Italic")
         case "~~text~~": return String(localized: "Strikethrough")

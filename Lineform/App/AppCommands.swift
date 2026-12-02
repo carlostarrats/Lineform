@@ -146,8 +146,8 @@ enum AppMenuConfiguration {
     static let addsWritingToolsToEditMenu = false
     static let exposesAppleWritingTools = false
     static let markdownFormattingCommandTitles = [
-        String(localized: "Title"),
-        String(localized: "Section"),
+        String(localized: "Heading 1"),
+        String(localized: "Heading 2"),
         String(localized: "Bold"),
         String(localized: "Italic"),
         String(localized: "Code"),
@@ -210,9 +210,9 @@ enum AppMenuConfiguration {
         "Stop",
         // Format menu
         "Format",
-        "Title",
-        "Section",
         "Heading",
+        "Heading 1",
+        "Heading 2",
         "Heading 3",
         "Heading 4",
         "Heading 5",
@@ -651,17 +651,17 @@ struct AppCommands: Commands {
 
         CommandMenu(String(localized: "Format")) {
             if activeTextFormat == .markdown {
-                Button(String(localized: "Title")) {
-                    NSApp.sendAction(#selector(LineformTextView.toggleTitleMarkdown(_:)), to: nil, from: nil)
-                }
-                .keyboardShortcut("1", modifiers: .command)
-
-                Button(String(localized: "Section")) {
-                    NSApp.sendAction(#selector(LineformTextView.toggleSectionMarkdown(_:)), to: nil, from: nil)
-                }
-                .keyboardShortcut("2", modifiers: .command)
-
                 Menu(String(localized: "Heading")) {
+                    Button(String(localized: "Heading 1")) {
+                        NSApp.sendAction(#selector(LineformTextView.toggleTitleMarkdown(_:)), to: nil, from: nil)
+                    }
+                    .keyboardShortcut("1", modifiers: .command)
+
+                    Button(String(localized: "Heading 2")) {
+                        NSApp.sendAction(#selector(LineformTextView.toggleSectionMarkdown(_:)), to: nil, from: nil)
+                    }
+                    .keyboardShortcut("2", modifiers: .command)
+
                     Button(String(localized: "Heading 3")) {
                         NSApp.sendAction(#selector(LineformTextView.toggleHeading3Markdown(_:)), to: nil, from: nil)
                     }

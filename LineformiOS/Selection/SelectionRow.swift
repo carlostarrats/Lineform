@@ -20,7 +20,7 @@ import UIKit
 /// 1 × 24 pt divider (18% ink), then Heading ›, B, I (serif italic), S (struck), Code, List, Link,
 /// Quote, Image, Table, Reformat Table (a table row only), Replace With… and Another Word (a
 /// selection only), and Check Spelling last. Without an AI the row starts with Heading. Heading
-/// opens its levels in place: a ‹ back button (no chip), then Title, Section, Heading 3,
+/// opens its levels in place: a ‹ back button (no chip), then Heading 1, Heading 2, Heading 3,
 /// Heading 4, Body as the same chips. Whenever the row appears afresh, or turns between a caret's
 /// and a selection's row, it starts scrolled to its leading edge; a command that only changes its
 /// buttons leaves it where it is.
@@ -59,8 +59,8 @@ struct SelectionRow: View {
     /// The row's text grows to here and no further; past it the Large Content Viewer takes over.
     static let maximumDynamicTypeSize: DynamicTypeSize = .xxxLarge
 
-    /// The heading levels the row offers: the approved mockup's five, Title, Section, Heading 3,
-    /// Heading 4 and Body (`format-row-options.html`, option 1). Heading 5 and 6 stay on a
+    /// The heading levels the row offers: the approved mockup's five, Heading 1–4 and Body
+    /// (named Heading 1–6 on both apps since 2026-12-02) (`format-row-options.html`, option 1). Heading 5 and 6 stay on a
     /// hardware keyboard's ⌘5 and ⌘6.
     static var rowHeadingLevels: [(level: Int?, title: String)] {
         SelectionController.headingLevels.filter { entry in

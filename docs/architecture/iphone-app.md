@@ -1200,14 +1200,14 @@ heading closes the menu, scrolls it to the top of the surface on screen through 
 (it does not move the selection) and flashes it (`HeadingFlash`: a Lineform-blue `CALayer` behind
 the heading's line that fades out over 1.1 s; never a text attribute, so nothing reaches the text
 or the undo history; in Read it lands on the rendered line through `SourcePosition`). With no
-headings: the Mac's "Add # Title or ## Section to build an outline."
+headings: the Mac's "Add a heading (# or ##) to build an outline."
 
 ### Markdown Basics
 
 `BasicsSection`, as `mockups/word-menu.html` (`.mdgroup`, owner review 2, 2026-11-24): each group
 is its own grey card (the soft fill, radius 14) under its small label (8 pt between them), 14 pt
 between one card and the next label. Exactly the mockup's groups and rows, by row identity
-(`BasicsSection.basicsGroupRowIDs`): **Headings** (Title, Section), **Emphasis** (Bold, Italic,
+(`BasicsSection.basicsGroupRowIDs`): **Headings** (Heading 1, Heading 2), **Emphasis** (Bold, Italic,
 Strikethrough, Code), **Lists** (Bullets, Numbers, Checkbox), **Links & images** (Link, Image) and
 **Blocks** (Quote, Table, Math, Diagram), then the marks key, **What the marks mean** (see
 "Change marks"); the reference's other rows are not shown
@@ -1592,7 +1592,7 @@ of `render()`), rebuilt value for value on 2026-11-24 and checked side by side i
   nothing to find, the screen's calm notice says "No spelling mistakes found.").
 - **Heading's levels open in place** (`SelectionController.showsHeadingLevels`): the row swaps its
   buttons for ‹ (Back; the mockup's 36 pt `.back`, no chip) and the mockup's five levels as chips —
-  Title, Section, Heading 3, Heading 4, Body (`SelectionRow.rowHeadingLevels`; Heading 5 and 6
+  Heading 1, Heading 2, Heading 3, Heading 4, Body (`SelectionRow.rowHeadingLevels`; Heading 5 and 6
   stay on ⌘5 / ⌘6).
   A level applies (one undo step) and the buttons come back; ‹ returns with no change; a new row
   always opens on the buttons.

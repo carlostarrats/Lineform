@@ -142,8 +142,8 @@ extension LineformTextView: ReadEditApplying {
         return [
             tab,
             backtab,
-            command(String(localized: "Title"), "1", .command, #selector(toggleTitleMarkdown(_:))),
-            command(String(localized: "Section"), "2", .command, #selector(toggleSectionMarkdown(_:))),
+            command(String(localized: "Heading 1"), "1", .command, #selector(toggleTitleMarkdown(_:))),
+            command(String(localized: "Heading 2"), "2", .command, #selector(toggleSectionMarkdown(_:))),
             command(String(localized: "Heading 3"), "3", .command, #selector(toggleHeading3Markdown(_:))),
             command(String(localized: "Heading 4"), "4", .command, #selector(toggleHeading4Markdown(_:))),
             command(String(localized: "Heading 5"), "5", .command, #selector(toggleHeading5Markdown(_:))),

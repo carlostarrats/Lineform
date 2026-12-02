@@ -74,7 +74,7 @@ final class OutlineBasicsTests: XCTestCase {
     func testOutlineEmptyState() throws {
         try skipUnlessEnglishInterface()
         // pinned-en: the Mac's empty-state wording.
-        XCTAssertEqual(OutlineSection.emptyText, "Add # Title or ## Section to build an outline.")
+        XCTAssertEqual(OutlineSection.emptyText, "Add a heading (# or ##) to build an outline.")
         XCTAssertFalse(OutlineSection.emptyText.contains("Mac"))
         XCTAssertFalse(OutlineSection.emptyText.localizedCaseInsensitiveContains("sidebar"))
         XCTAssertEqual(OutlineModel(text: "Just prose.\n\nMore prose.").rows, [])
@@ -82,13 +82,13 @@ final class OutlineBasicsTests: XCTestCase {
 
         let window = try host(OutlineSection(text: "No headings here.", editor: RecordingEditorCommands(text: ""), onDismiss: {}))
         settle(window)
-        XCTAssertNotNil(Self.find("Add # Title or ## Section to build an outline.", in: window), "the empty state shows")
+        XCTAssertNotNil(Self.find("Add a heading (# or ##) to build an outline.", in: window), "the empty state shows")
 
         let filled = try host(OutlineSection(text: "# Alpha\n## Beta", editor: RecordingEditorCommands(text: ""), onDismiss: {}))
         settle(filled)
         XCTAssertNotNil(Self.find("Alpha", in: filled))
         XCTAssertNotNil(Self.find("Beta", in: filled))
-        XCTAssertNil(Self.find("Add # Title", in: filled))
+        XCTAssertNil(Self.find("Add a heading", in: filled))
     }
 
     // MARK: - Markdown Basics
@@ -101,7 +101,7 @@ final class OutlineBasicsTests: XCTestCase {
         // pinned-en: the mockup's groups and names, in order, the marks key last.
         XCTAssertEqual(groups.map(\.title), ["Headings", "Emphasis", "Lists", "Links & images", "Blocks", "What the marks mean"])
         XCTAssertEqual(groups.dropLast().map { $0.rows.map(BasicsSection.name(for:)) }, [
-            ["Title", "Section"],
+            ["Heading 1", "Heading 2"],
             ["Bold", "Italic", "Strikethrough", "Code"],
             ["Bullets", "Numbers", "Checkbox"],
             ["Link", "Image"],

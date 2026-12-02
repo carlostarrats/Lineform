@@ -764,7 +764,7 @@ final class SelectionController: NSObject, ObservableObject {
         }
     }
 
-    /// Heading's second row: Title, Section, Heading 3–6, or Body (`nil`), the Mac's Format ▸
+    /// Heading's second row: Heading 1–6, or Body (`nil`), the Mac's Format ▸
     /// Heading items. Applies the level (one undo step), then the row returns to its buttons.
     func setHeading(_ level: Int?) {
         runCommand { $0.setHeadingLevel(level) }
@@ -780,8 +780,8 @@ final class SelectionController: NSObject, ObservableObject {
     /// The heading levels, in the Mac's order, with Body (`nil`) last.
     static var headingLevels: [(level: Int?, title: String)] {
         [
-            (1, String(localized: "Title")),
-            (2, String(localized: "Section")),
+            (1, String(localized: "Heading 1")),
+            (2, String(localized: "Heading 2")),
             (3, String(localized: "Heading 3")),
             (4, String(localized: "Heading 4")),
             (5, String(localized: "Heading 5")),
