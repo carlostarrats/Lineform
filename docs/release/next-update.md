@@ -4,7 +4,7 @@ Decided 2026-12-02. Lineform 2.0 is in App Review, released MANUAL. Release both
 
 - **iPhone 2.0 = build 61.** The approved build 58 was swapped for 61 on 2026-12-02, so iPhone
   2.0 already has everything below (PRs #39, #40, #41).
-- **Mac 2.0 = build 58.** The Mac picks up the #39 changes in the next update.
+- **Mac 2.0 = build 58.** The next update brings the Mac only the #39 speed work (typing, statistics, outline, save status). Keyboard-on-launch is iPhone only; the Mac always has a keyboard.
 
 ## In `main` but not in 2.0 (build 58)
 
