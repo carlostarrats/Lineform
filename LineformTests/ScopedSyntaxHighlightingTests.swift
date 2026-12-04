@@ -139,7 +139,19 @@ final class ScopedSyntaxHighlightingTests: XCTestCase {
             // Added after the move, on purpose (build 47): the quote bar's depth on a `>` run.
             if token.kind == .blockquoteMarker {
                 let depth = text.substring(with: range).filter { $0 == ">" }.count
-                if depth > 0 { storage.addAttribute(.quoteDepth, value: depth, range: range) }
+                if depth > 0 {
+                    storage.addAttribute(.quoteDepth, value: depth, range: range)
+                    // Added on purpose (owner, 2026-12-03): the Mac indents a quoted paragraph so
+                    // its bar sits under a list's `-`.
+                    let paragraph = NSIntersectionRange(text.paragraphRange(for: NSRange(location: range.location, length: 0)), scope)
+                    if paragraph.length > 0 {
+                        let base = MarkdownSyntaxHighlighter.baseAttributes(for: profile)[.paragraphStyle] as? NSParagraphStyle ?? .default
+                        let style = base.mutableCopy() as! NSMutableParagraphStyle
+                        style.firstLineHeadIndent = base.firstLineHeadIndent + CGFloat(depth) * 14
+                        style.headIndent = base.headIndent + CGFloat(depth) * 14
+                        storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
+                    }
+                }
             }
         }
     }
