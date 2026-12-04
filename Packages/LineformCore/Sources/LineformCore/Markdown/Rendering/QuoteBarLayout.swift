@@ -35,6 +35,9 @@ public enum QuoteBarLayout {
     public static let writeWidth: CGFloat = 1.5
     public static let writeInkAlpha: CGFloat = 0.28
     public static let writeIndent: CGFloat = 14
+    /// Mac Write: the bar's distance right of the text's leading edge, so it is centred under a
+    /// list's `-` (measured from the screen, 2026-12-03).
+    public static let writeBarOffset: CGFloat = 3.25
     public static func writeBarX(level: Int) -> CGFloat { CGFloat(level) * writeIndent }
     /// Read: where depth `level` (0-based) draws its bar, from the line's leading edge. Quotes are
     /// indented 22 pt a level (`MarkdownPreviewRenderer`), so the bar sits in that indent.
