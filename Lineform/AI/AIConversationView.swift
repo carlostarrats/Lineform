@@ -418,8 +418,10 @@ private struct AIGlassControl: ViewModifier {
     }
 }
 
-/// A floating surface (the input, the options card): Liquid Glass on iOS 26 / macOS 26; before,
-/// the drawn fill, hairline and shadow.
+/// A floating surface (the input, the options card). Mac: the solid fill, hairline and shadow on
+/// every macOS; Liquid Glass (2026-11-25) was removed as on the selection toolbar (owner,
+/// 2026-12-03: the writing showed through it). iPhone: unchanged, Liquid Glass on iOS 26 (owner,
+/// 2026-12-03: "iPhone was perfect").
 private struct AIGlassSurface: ViewModifier {
     let cornerRadius: CGFloat
     let fill: Color
@@ -430,14 +432,22 @@ private struct AIGlassSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        if #available(macOS 26, iOS 26, *) {
+        #if os(iOS)
+        if #available(iOS 26, *) {
             content.glassEffect(.regular, in: shape)
         } else {
-            content
-                .background(shape.fill(fill))
-                .overlay(shape.strokeBorder(line))
-                .shadow(color: shadow, radius: shadowRadius, y: shadowY)
+            solid(content, shape: shape)
         }
+        #else
+        solid(content, shape: shape)
+        #endif
+    }
+
+    private func solid(_ content: Content, shape: RoundedRectangle) -> some View {
+        content
+            .background(shape.fill(fill))
+            .overlay(shape.strokeBorder(line))
+            .shadow(color: shadow, radius: shadowRadius, y: shadowY)
     }
 }
 

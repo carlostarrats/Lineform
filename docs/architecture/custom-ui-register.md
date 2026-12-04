@@ -16,6 +16,19 @@ Rules:
   Contrast on.
 - When a piece goes back to the native control, delete its row.
 
+**Mac and iPhone can differ on purpose (owner, 2026-12-03).** The two apps have different UI and
+are used differently, so a detail can be right on one and wrong on the other. Usability decides,
+not matching. Examples:
+
+- **Glass:** the iPhone's glass reads well and looks great, so it stays. On the Mac, our custom
+  floating surfaces were never native glass: the text showed through and they were hard to read.
+  So the Mac's selection toolbar, comment card and AI input/options card are solid.
+- **Quote bar:** the iPhone keeps its bar (2.5 pt, 10 pt left of the text). The Mac's is thinner
+  (1.5 pt) and centred under the list's `-` in Write and `•` in Read.
+
+A bug reported on one app is fixed on that app only. Never carry it to the other one for parity
+without asking.
+
 Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/LineformCore`).
 
 ## Mac
@@ -35,7 +48,9 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 | Sidebar tab buttons (Outline / Files / Info / History) | A segmented control or toolbar tabs | `SidebarTabButton` in `Lineform/Outline/OutlineSidebarView.swift` | Theme-threaded ink, one icon column (`files-sidebar.md`) | Icon size and selected state vs. Xcode/Finder inspector tabs |
 | Open-folder symbol | An SF Symbol (Apple has none for an open folder) | `Lineform/Resources/Assets.xcassets/folder.open.symbolset`, used in `Lineform/Outline/OutlineSidebarView.swift` | No system open-folder glyph (`files-sidebar.md`) | Match the new `folder` glyph's weight and shape |
 | Main-menu icons | Apple's own iconed menus | `Lineform/App/MainMenuIconDecorator.swift` | AppKit items never pass through SwiftUI, so all rows are set in one place (`app-integration.md`) | Apple's symbol choices per item; whether menus still show icons |
-| Selection toolbar and comment card | A native popover / text-selection menu | `Lineform/Editor/SelectionToolbar.swift`, `Lineform/Editor/LineformTextView+SelectionToolbar.swift` | One-click formatting and the AI comment over a selection | Surface, button style, drag grip |
+| Selection toolbar and comment card | A native popover / text-selection menu | `Lineform/Editor/SelectionToolbar.swift`, `Lineform/Editor/LineformTextView+SelectionToolbar.swift` | One-click formatting and the AI comment over a selection | Surface (solid on every macOS: glass was unreadable over text, owner 2026-12-03), button style, drag grip |
+| AI input and options card | A native text field / popover | `AIGlassSurface` in `Lineform/AI/AIConversationView.swift` | Floats over the AI panel | Solid on the Mac (owner, 2026-12-03); glass on the iPhone |
+| Quote bar | No native control (Markdown) | `drawMarginBars` in `Lineform/Editor/ChangeMarksDrawing.swift`, `QuoteBarLayout` in `Packages/LineformCore` | Marks a quote (owner, 2026-11-28) | Mac: 1.5 pt, centred under the list marker in Write and Read |
 | Highlighter selection | AppKit's selection fill | `Lineform/Editor/HighlighterSelectionDrawing.swift`, `Packages/LineformCore/Sources/LineformCore/Editor/HighlighterSelection.swift` | Calm marker look (system fill made clear) | Selection colour, inactive state, caret colour |
 | Read-mode Copy and Reconnect pills | Buttons (drawn as geometry, hit-tested) | `drawCopyPill`, `drawReconnectPill` in `Lineform/Preview/MarkdownPreviewViewRepresentable.swift` | Live inside the text view and scroll with it | Pill fill, stroke, hover |
 | Preview link button | A toolbar toggle button | `splitScrollLinkButton` in `Lineform/Editor/EditorContainerView.swift` | Floats over the split | Circle, blue wash, struck-through state |

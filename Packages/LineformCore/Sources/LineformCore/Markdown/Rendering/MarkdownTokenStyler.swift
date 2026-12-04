@@ -185,9 +185,29 @@ public enum MarkdownTokenStyler {
             // The quote bar beside the line (`QuoteBarLayout`): one per `>` in the marker run.
             if token.kind == .blockquoteMarker {
                 let depth = text.substring(with: token.range).filter { $0 == ">" }.count
-                if depth > 0 { sink.add([.quoteDepth: depth], range: token.range) }
+                if depth > 0 {
+                    sink.add([.quoteDepth: depth], range: token.range)
+                    #if os(macOS)
+                    // Room for the bars (Mac only): the whole quoted paragraph is indented, so the
+                    // bar sits where a list's `-` sits and the `>` starts after it.
+                    let paragraph = NSIntersectionRange(text.paragraphRange(for: NSRange(location: token.range.location, length: 0)), scope)
+                    if paragraph.length > 0 {
+                        sink.add([.paragraphStyle: quoteParagraphStyle(depth: depth, profile: profile)], range: paragraph)
+                    }
+                    #endif
+                }
             }
         }
+    }
+
+    /// The base paragraph style, indented for a quote `depth` levels deep.
+    static func quoteParagraphStyle(depth: Int, profile: ReadingProfile) -> NSParagraphStyle {
+        let base = MarkdownTextStyle.baseAttributes(for: profile)[.paragraphStyle] as? NSParagraphStyle ?? NSParagraphStyle.default
+        let style = (base.mutableCopy() as? NSMutableParagraphStyle) ?? NSMutableParagraphStyle()
+        let indent = CGFloat(depth) * QuoteBarLayout.writeIndent
+        style.firstLineHeadIndent = base.firstLineHeadIndent + indent
+        style.headIndent = base.headIndent + indent
+        return style
     }
 
     /// The attributes a token of `kind` adds over the base attributes.
