@@ -247,13 +247,13 @@ extension LineformTextView {
 
         let lines = QuoteBarLayout.lines(in: characters, layoutManager: layoutManager)
         if !lines.isEmpty {
-            theme.textColor.withAlphaComponent(QuoteBarLayout.inkAlpha).setFill()
+            theme.textColor.withAlphaComponent(QuoteBarLayout.writeInkAlpha).setFill()
             // At the text's leading edge, where a list's `-` sits; the quoted text is indented past it.
             let leading = origin.x + textContainer.lineFragmentPadding
             for line in lines {
                 for level in 0..<line.depth {
                     NSRect(x: leading + line.rect.minX + QuoteBarLayout.writeBarX(level: level), y: origin.y + line.rect.minY,
-                           width: QuoteBarLayout.width, height: line.rect.height).fill()
+                           width: QuoteBarLayout.writeWidth, height: line.rect.height).fill()
                 }
             }
         }

@@ -24,13 +24,16 @@ public enum QuoteBarLayout {
         public var characterIndex: Int
     }
 
-    /// The bar's width and its ink: the quote's own ink, faint (owner, 2026-12-03: the 2.5 pt bar
-    /// read too thin).
-    public static let width: CGFloat = 3
-    public static let inkAlpha: CGFloat = 0.3
-    /// Write: a quoted line is indented this much a level, and depth `level`'s bar sits at
-    /// `level * writeIndent` from the text's leading edge, so the first bar lines up with a list's
-    /// `-` above it (owner, 2026-12-03: the bar 10 pt left of the text "sits further in").
+    /// The bar's width and its ink: the quote's own ink, faint (Read on both apps, and Write on the
+    /// iPhone).
+    public static let width: CGFloat = 2.5
+    public static let inkAlpha: CGFloat = 0.28
+    /// Write on the Mac only (owner, 2026-12-03): a slightly heavier bar, and a quoted line is
+    /// indented `writeIndent` a level, so depth `level`'s bar sits at `level * writeIndent` from
+    /// the text's leading edge and the first bar lines up with a list's `-` above it. The iPhone
+    /// keeps its bar 10 pt left of the text and no indent.
+    public static let writeWidth: CGFloat = 3
+    public static let writeInkAlpha: CGFloat = 0.3
     public static let writeIndent: CGFloat = 14
     public static func writeBarX(level: Int) -> CGFloat { CGFloat(level) * writeIndent }
     /// Read: where depth `level` (0-based) draws its bar, from the line's leading edge. Quotes are

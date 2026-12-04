@@ -187,12 +187,14 @@ public enum MarkdownTokenStyler {
                 let depth = text.substring(with: token.range).filter { $0 == ">" }.count
                 if depth > 0 {
                     sink.add([.quoteDepth: depth], range: token.range)
-                    // Room for the bars: the whole quoted paragraph is indented, so the bar sits
-                    // where a list's `-` sits and the `>` starts after it.
+                    #if os(macOS)
+                    // Room for the bars (Mac only): the whole quoted paragraph is indented, so the
+                    // bar sits where a list's `-` sits and the `>` starts after it.
                     let paragraph = NSIntersectionRange(text.paragraphRange(for: NSRange(location: token.range.location, length: 0)), scope)
                     if paragraph.length > 0 {
                         sink.add([.paragraphStyle: quoteParagraphStyle(depth: depth, profile: profile)], range: paragraph)
                     }
+                    #endif
                 }
             }
         }
