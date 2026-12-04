@@ -24,9 +24,15 @@ public enum QuoteBarLayout {
         public var characterIndex: Int
     }
 
-    /// The bar's width and its ink: the quote's own ink, faint.
-    public static let width: CGFloat = 2.5
-    public static let inkAlpha: CGFloat = 0.28
+    /// The bar's width and its ink: the quote's own ink, faint (owner, 2026-12-03: the 2.5 pt bar
+    /// read too thin).
+    public static let width: CGFloat = 3
+    public static let inkAlpha: CGFloat = 0.3
+    /// Write: a quoted line is indented this much a level, and depth `level`'s bar sits at
+    /// `level * writeIndent` from the text's leading edge, so the first bar lines up with a list's
+    /// `-` above it (owner, 2026-12-03: the bar 10 pt left of the text "sits further in").
+    public static let writeIndent: CGFloat = 14
+    public static func writeBarX(level: Int) -> CGFloat { CGFloat(level) * writeIndent }
     /// Read: where depth `level` (0-based) draws its bar, from the line's leading edge. Quotes are
     /// indented 22 pt a level (`MarkdownPreviewRenderer`), so the bar sits in that indent.
     public static func readBarX(level: Int) -> CGFloat { CGFloat(level) * 22 + 4 }

@@ -232,14 +232,11 @@ extension MarkdownPreviewTextView: ChangeMarksDisplaying {
 }
 
 /// Margin bars in Write, behind the glyphs (owner, 2026-11-28; iPhone's
-/// `LineformiOSTextView+QuoteBars`): the thin grey bar beside a blockquote's lines (the token pass
+/// `LineformiOSTextView+QuoteBars`): the grey bar beside a blockquote's lines, under a list's `-` (the token pass
 /// marks the `>` markers with `.quoteDepth`). Measured over the dirty rect only; nothing is written
 /// to the text. There is no AI margin bar (owner, 2026-11-28: "why is there a purple vertical
 /// line?"); accepted AI text keeps its lighter ink and the change navigator.
 extension LineformTextView {
-    /// The quote bar's distance left of the line's leading edge.
-    static let quoteBarGap: CGFloat = 10
-
     func drawMarginBars(in rect: NSRect) {
         guard let layoutManager, let textContainer, let storage = textStorage, storage.length > 0 else { return }
         let origin = textContainerOrigin
@@ -251,9 +248,13 @@ extension LineformTextView {
         let lines = QuoteBarLayout.lines(in: characters, layoutManager: layoutManager)
         if !lines.isEmpty {
             theme.textColor.withAlphaComponent(QuoteBarLayout.inkAlpha).setFill()
+            // At the text's leading edge, where a list's `-` sits; the quoted text is indented past it.
+            let leading = origin.x + textContainer.lineFragmentPadding
             for line in lines {
-                NSRect(x: origin.x + line.rect.minX - Self.quoteBarGap, y: origin.y + line.rect.minY,
-                       width: QuoteBarLayout.width, height: line.rect.height).fill()
+                for level in 0..<line.depth {
+                    NSRect(x: leading + line.rect.minX + QuoteBarLayout.writeBarX(level: level), y: origin.y + line.rect.minY,
+                           width: QuoteBarLayout.width, height: line.rect.height).fill()
+                }
             }
         }
     }

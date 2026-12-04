@@ -51,22 +51,19 @@ struct SelectionToolbarRoot: View {
     }
 }
 
-/// The card's material. macOS 26: Liquid Glass in the card's shape. Earlier: the two-variant
-/// fill, its hairline and the shadow.
+/// The card's material: an opaque two-variant fill, its hairline and the shadow, on every macOS.
+/// Liquid Glass (2026-11-25) was removed here (owner, 2026-12-03): over the writing the text
+/// showed through the toolbar and it read as a grey smear.
 private struct SelectionToolbarSurface: ViewModifier {
     let usesDarkChrome: Bool
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: LineformDesign.Radius.floatingCard, style: .continuous)
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: shape)
-        } else {
-            content
-                .background(shape.fill(usesDarkChrome ? Color(white: 0.17) : Color(white: 0.99)))
-                .overlay(shape.strokeBorder(usesDarkChrome ? Color.white.opacity(0.12) : Color.black.opacity(0.08)))
-                .clipShape(shape)
-                .shadow(color: .black.opacity(usesDarkChrome ? 0.45 : 0.16), radius: 12, y: 4)
-        }
+        content
+            .background(shape.fill(usesDarkChrome ? Color(white: 0.17) : Color(white: 0.99)))
+            .overlay(shape.strokeBorder(usesDarkChrome ? Color.white.opacity(0.12) : Color.black.opacity(0.08)))
+            .clipShape(shape)
+            .shadow(color: .black.opacity(usesDarkChrome ? 0.45 : 0.16), radius: 12, y: 4)
     }
 }
 

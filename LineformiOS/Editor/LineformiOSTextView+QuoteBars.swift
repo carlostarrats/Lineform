@@ -1,14 +1,11 @@
 import LineformCore
 import UIKit
 
-/// The thin grey bar beside a blockquote in Write (owner, 2026-11-28), in the left margin next to
-/// the `>` line: the token pass marks the markers (`.quoteDepth`), and this draws a shape layer for
+/// The thin grey bar beside a blockquote in Write (owner, 2026-11-28), under a list's `-`, with the
+/// `>` line indented past it: the token pass marks the markers (`.quoteDepth`), and this draws a shape layer for
 /// the VISIBLE lines only, behind the text. Nothing is written to the file. No AI margin bar
 /// (owner, 2026-11-28): accepted AI text keeps its lighter ink and the change navigator.
 extension LineformTextView {
-    /// The bar's distance left of the text's leading edge.
-    static let quoteBarGap: CGFloat = 10
-
     /// A token pass or a profile change: the next layout redraws the bars.
     func setNeedsQuoteBarsRedraw() {
         state.needsQuoteBarsRedraw = true
@@ -32,9 +29,13 @@ extension LineformTextView {
             return
         }
         let path = CGMutablePath()
+        // At the text's leading edge, where a list's `-` sits; the quoted text is indented past it.
+        let leading = inset.x + textContainer.lineFragmentPadding
         for line in lines {
-            let x = inset.x + line.rect.minX - Self.quoteBarGap
-            path.addRect(CGRect(x: x, y: inset.y + line.rect.minY, width: QuoteBarLayout.width, height: line.rect.height))
+            for level in 0..<line.depth {
+                let x = leading + line.rect.minX + QuoteBarLayout.writeBarX(level: level)
+                path.addRect(CGRect(x: x, y: inset.y + line.rect.minY, width: QuoteBarLayout.width, height: line.rect.height))
+            }
         }
         let theme = Theme.theme(for: profile)
         view.isHidden = false
