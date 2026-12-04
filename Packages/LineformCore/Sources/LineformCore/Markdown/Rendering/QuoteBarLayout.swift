@@ -39,6 +39,9 @@ public enum QuoteBarLayout {
     /// Read: where depth `level` (0-based) draws its bar, from the line's leading edge. Quotes are
     /// indented 22 pt a level (`MarkdownPreviewRenderer`), so the bar sits in that indent.
     public static func readBarX(level: Int) -> CGFloat { CGFloat(level) * 22 + 4 }
+    /// Mac Read: the bar's distance right of the text's leading edge, so it lines up with a
+    /// list's `•` (whose ink starts a little in from the glyph's origin).
+    static let macReadBarOffset: CGFloat = 3
 
     /// Every line fragment of every quoted paragraph meeting `characterRange`.
     public static func lines(in characterRange: NSRange, layoutManager: NSLayoutManager) -> [Line] {
@@ -92,13 +95,25 @@ public enum QuoteBarLayout {
         #endif
         context.saveGState()
         defer { context.restoreGState() }
+        #if os(macOS)
+        // Mac (owner, 2026-12-03): Write's 1.5 pt bar, at the text's leading edge where a list's
+        // bullet sits. The iPhone keeps its bar as it was.
+        let barWidth = writeWidth
+        let leading = (layoutManager.textContainers.first?.lineFragmentPadding ?? 0) + macReadBarOffset
+        #else
+        let barWidth = width
+        #endif
         for line in lines {
             let ink = (storage.attribute(.foregroundColor, at: line.characterIndex, effectiveRange: nil) as? PlatformColor)
                 ?? PlatformColor.gray
             context.setFillColor(ink.withAlphaComponent(inkAlpha).cgColor)
             for level in 0..<line.depth {
+                #if os(macOS)
+                let x = origin.x + line.rect.minX + leading + CGFloat(level) * 22
+                #else
                 let x = origin.x + line.rect.minX + readBarX(level: level)
-                context.fill(CGRect(x: x, y: origin.y + line.rect.minY, width: width, height: line.rect.height))
+                #endif
+                context.fill(CGRect(x: x, y: origin.y + line.rect.minY, width: barWidth, height: line.rect.height))
             }
         }
     }
