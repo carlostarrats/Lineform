@@ -14,6 +14,232 @@ aloud), step 11 (first run) and, from step 12 (polish and release), the performa
 Check for Updates, announcements, the review prompt and App Intents. The rest arrive in later
 steps.
 
+## At a glance
+
+This summary was the "iPhone app (LineformiOS)" section of `AGENTS.md` until 2026-12-09.
+It overlaps the sections below; where they differ, the section below is the detailed record.
+
+Sources are in `LineformiOS/`, tests in `LineformiOSTests/`. Portrait only, except Read and
+slides (owner, 2026-11-27; `OrientationGate`).
+
+- **Scheme and tests.** The shared `LineformiOS` scheme runs `LineformiOS.xctestplan` by default:
+  `xcodebuild test -project Lineform.xcodeproj -scheme LineformiOS -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'`.
+  That everyday plan is the unit tests in English, with no UI tests and no performance suites.
+  `LineformiOSRelease.xctestplan` (`-testPlan LineformiOSRelease`) runs only the slow suites:
+  the UI accessibility audits in German, plus `PhonePerformanceBudgetTests` and
+  `StylingPerformanceTests`. German is used because it is the longest of the six languages: if a
+  label fits in German, it fits in every other language. `PhoneCatalogCompletenessTests` checks all six
+  translations in the everyday plan. Run the release plan only before a TestFlight or App Store
+  build, on a simulator with no leftover test documents.
+  CI only builds these tests (`build-for-testing` for `generic/platform=iOS Simulator`). The Mac
+  scheme and its archive never build the iOS target. Never link `LineformCoreTestSupport` into
+  `LineformiOSTests`.
+- **Debug has no iCloud.** `LineformiOSDebug.entitlements` is empty, the same rule as the Mac's
+  Debug. Debug builds and tests always save to the on-device folder (On My iPhone › Lineform).
+  Only Release carries CloudDocuments for `iCloud.com.lineform.app`. Do not add iCloud to Debug.
+  Tests inject a temporary save folder and never touch the real container.
+- **Autosave.** `AutosavePlanner` decides every save. A new document saves as soon as it has
+  text, named from its first line; an Untitled document with nothing typed creates no file.
+  While the name follows the first line, editing that line renames the file; a user rename or an
+  opened file is never renamed automatically. Saves run 1 s after the last keystroke, at once on
+  `scenePhase` `.inactive` or `.background` inside a background-task assertion, and before another
+  document replaces this one. There is no "Not saved" state and no Save / Don't Save prompt. If
+  that save fails, the current document stays (its text is never replaced) and a small calm notice
+  shows. An open file deleted elsewhere, or moved into a Trash folder, keeps its text on screen and
+  is never written back; the next change saves it as a new document. A new file is created with a
+  non-replacing write. Every open reads off the main thread; a file with no local copy is downloaded
+  first (the current document stays until the new text is in hand; an iCloud download error or 30 s
+  ends the wait with a notice, and every exit of the open clears `downloadingName`), and an outdated
+  local copy opens at once while the newer version downloads. Becoming active re-reads the open file
+  (`reconcileWithDisk`). A reload read that a save overtook is read again, never applied stale. After iOS ends the app, `@SceneStorage` reopens the open file from its
+  bookmark.
+- **TextKit 1.** The editor is `UITextView(usingTextLayoutManager: false)`, matching the Mac
+  editor's TextKit 1 stack. Do not switch it to TextKit 2.
+- **Spell check.** The system checker is off (`spellCheckingType = .no`); `SpellCheckPass` runs
+  `UITextChecker` over `MarkdownSpellCheckRegions.checkableRanges` of the visible window plus
+  2,000 characters, 0.4 s after typing and after a scroll, never during marked text. Underlines
+  are drawn by a shape layer and never stored in the text. Like the Mac's path it must never call
+  `MarkdownWritingToolsProtection.ignoredRanges` or `MarkdownRangeAnalyzer.ranges(in:)`;
+  `SpellCheckTests.testSpellPassIsScopedRatio` guards it. Writing Tools is `.none`, as on the Mac.
+- **No stored property with a default on `LineformTextView`.** UIKit builds it through the
+  `textViewUsingTextLayoutManager:` factory, on which Swift's property initializers never run and
+  memory is zeroed instead (a `let spellCheck = SpellCheckPass()` read as nil and crashed; an
+  optional `CGPoint` read as `(0, 0)`, not nil). Put new state in `LineformTextView.State`, the
+  one object made on first use, behind a computed property. `EditorConstructionTests` reads every
+  value through each init path.
+- **Image paste.** A pasted or dropped image is a PNG (`UIImage.pngData()`) written with a
+  coordinated, never-overwriting write into `images/` beside the document, named by
+  `ImageFileNaming`, with its link on its own line (`ImageInsertionText`). A string on the
+  pasteboard always pastes as text in `paste(_:)`; `paste(itemProviders:)` (paste and drop)
+  decides from its providers only. A document never saved is saved first (`OpenDocument.flush`);
+  if that fails, nothing is inserted. Never write an image outside the document's own folder or
+  the save folder: when that folder is not writable, insert nothing and show the short image
+  notice (no Application Support fallback). An image lands only in the document that was open
+  when its paste or drop started. Image-only lines never name a document (`DocumentNaming`).
+- **Write, Read and Preview.** `ModeSwitch` (the Mac's segmented control, value for value) floats
+  at the top centre with no bar; the mode lives in `@SceneStorage("displayMode")`. A switch keeps
+  the top paragraph (`ModePositionKeeper`, 14 pt top probe). Read is `LineformReadView`, a
+  non-editable TextKit 1 `UITextView` that always renders with real `RenderDisplayMetrics` (the
+  view's `displayScale`, the window's height), never the placeholder default. Read edits the
+  document only through checkboxes and Reconnect, applied by the always-mounted editor as one
+  ranged edit with its own undo, then `OpenDocument.edit(_:)`: ONE undo history in every mode, and
+  ⌘Z or shake undoes a Read edit in Write, Read or Preview. A checkbox toggle or a Reconnect pick is
+  refused when the text changed since the render, and Copy never edits. Preview is the editor over Read; linked scrolling copies the
+  inset-normalised distance from the top, clamped, with an echo guard and no block mapping.
+  Images load only from the document's folder or a Reconnect pick. Details:
+  "Write, Read and Preview".
+- **First run.** On first launch only (`FirstRunGate`, per-device flag
+  `LineformiOSFirstRunCompleted.v1`, set when the writer reaches the document), `FirstRunOverlay`
+  shows the Mac's `FirstLaunchIntro/` wordmark writing itself, a little above centre
+  (`FirstRunLayout.welcomeLiftFraction`, 5 %; referenced, not copied; file URLs only, no network),
+  then Get Started; that shrinks the wordmark to the top and brings in the four points and Start
+  Writing (`FirstRunCopy`, the one place the copy lives), which opens the blank page WITHOUT the
+  keyboard. Nothing advances by itself. iPhone-only page changes go in through `FirstRunLineView.pageAdjustmentScript` and
+  `window.lineformIntro*` values the intro treats as absent on the Mac, so the Mac's intro is
+  unchanged. Scene-storage recovery wins over it, and the launch call site skips it under XCTest.
+  WebKit stays in the iPhone target, never in the package.
+- **Keyboard at launch** (owner, 2026-12-02). A launch onto the blank page in Write raises the
+  keyboard with the caret in the page (`LaunchKeyboard`, decided once per launch); a reopened or
+  opened document, Read or Preview, and a first-run launch never do. What's New and announcements
+  show first. Details: "Launch and scene restoration".
+- **Styling sheet.** The word menu's Themes opens `StylingSheet` (the "Aa" button is gone), the Mac's
+  Reading Experience panel with the same controls, order, ranges and wording
+  (`ReadingExperienceControls` in the package is the one definition both read). It writes only
+  through `ReadingProfileStore` (per device). While a slider is held (`StylingDrag`), the editor
+  skips the reading assists and the Read view skips rendering: on 1 MB they cost about 0.64 s and
+  1.2 s per change. Both catch up once when the drag ends. Details: below,
+  "Styling sheet".
+- **History.** The word menu's History page (listed only when the document has history; tapping a
+  passage opens it) and Replace With… (the selection row, its one entry point) enter History mode: read-only editor, passages on a
+  wash drawn by `CAShapeLayer`s behind the text (never text attributes; the Mac's receded ink is not
+  drawn — phone exception), tap selects the innermost passage, ← / → / Esc on a hardware keyboard,
+  and `HistoryCard` at the bottom: the mockup's one-line bar ("Version 2/2", round ‹ ›, Done as an
+  ink pill), the available levels as tabs above it only when there is more than one, and "Type a
+  replacement" only in a Replace With… session (`offersReplacementField`); no version list, no
+  Delete; the version line is adjustable and carries the passage actions for VoiceOver. The store is
+  the Mac's router, made lazily (`LazyHistoryStore`: nothing at launch). Details:
+  "History".
+- **Word menu.** One ⋯ button (`MoreButton`) opens `WordMenu`, a full-screen overlay (never a
+  sheet) on the Mac's modal field wash (`WordMenuPalette` from `ChromeWash`, the one definition the
+  Mac's ⌘K field uses: the theme's hue and two diagonals in light, one near-black wash for every
+  dark theme; never on the document screen): Files, Outline, Markdown Basics, Themes,
+  Settings, Export & Print, Read Aloud, History (only with history), Connect Your AI, About
+  Lineform. It is a slide-over (owner, 2026-11-26, `mockups/popover-and-split.html`,
+  `MenuSlideOver`): the page card shrinks to 90 % and slides right, leaving an 84 pt strip (tap or
+  drag it to close), the words behind it; a section opens INSIDE the card, which slides back over
+  the words ("page becomes it"); Themes, Read Aloud and History bring the page back first, then
+  act. One fast spring for every move (`MenuSlideOverMotion`, none under Reduce Motion) and a
+  light haptic at an open and a section's choice. Nothing on the open path may walk the document
+  text (`WordMenuTiming`, `WordMenuStatusCounts`, `MarkdownEditor.Coordinator.knownText`). The
+  words have no corner button; in a section ← sits bottom left and the round page button bottom
+  right goes straight back to the document (owner's option A in `mockups/back-to-document.html`).
+  NEVER clip the page card (or the AI split's page): a clip on the document screen breaks the
+  editor's safe-area inset (the text jumps under the mode switch and the switch's glass glitches);
+  corners are COVERED instead (`CornerFillets`, the split's `OutsidePage`); the name in the status line is tappable and offers Rename… (Files' rename, so the document follows and stops naming itself from its first line); and
+  every page keeps `WordMenuMetrics.bottomClearance` below its last item. A card (Recent, folder,
+  search) opens its document INSTANTLY: the menu closes straight to the page, no expansion or
+  fade (owner review 3, 2026-11-24). After a card or search result opens a document, a round
+  ← (`ResumeMenuButton`, ⋯'s twin at the bottom left, "Back to Files") reopens the menu exactly
+  where the writer was (`WordMenuSession`: page, search text and scope, scroll); it fades (0.22 s, glass and
+  arrow as one view) after 4 s or at the first keystroke, and never on a timer while VoiceOver runs. Markdown Basics is the
+  mockup's grouped cards (name · Markdown · copy), exactly its rows (no label rows, Spelling or
+  Search on iPhone); the Themes sheet has no title, says "Reset to Theme", and closes on a tap on
+  its grabber or the page above it; Settings is single-line rows with no visible notes (each note
+  is the VoiceOver hint): three switches, a Files group ("Show iCloud in Files" only when the
+  iCloud container resolves, Show Hidden Folders, Sort folders by, Workspace Folders with its
+  rows and Add Folder… while on) and "Clear Version History" last on its own (same wording on the Mac). Export & Print is exactly the mockup: Export PDF… / HTML… /
+  Markdown…, Share…, Print…, Convert — no icons, no Paper Size, Styled PDF, Rich Text or Save As.
+  Menu rows carry an icon only where the mockup draws one. The small words are 40 pt rows with
+  44 pt targets; an empty, file-less page's status line is just "Untitled". The caret and selection
+  handles are the highlighter's blue (`HighlighterSelection.caretColor`, both apps); the AccentColor
+  asset makes untinted system controls Lineform blue (Preview's link button and the sliders keep
+  system blue).
+  Pages reach the editor only through `EditorCommands`, each command ONE undo step. Files rename,
+  Trash and moves between iCloud and On My iPhone are coordinated (`.forMoving`), never replacing,
+  unlike the Mac (ruling in `docs/architecture/files-sidebar.md`); Trash is `trashItem` only, and
+  nothing is scanned until Files or a file search is on screen. Find & Replace lives in Files'
+  search (never a bar on the page), in option C's one white card (field and replace row inside, a
+  fixed 40 pt field, no clear button): its scope button picks All documents (cards) or the open
+  document by its file name (count, ↑/↓, matches as rows, Replace / All through `EditorCommands`,
+  Replace All one undo step); replace never reaches another file. Files shows only the search, "iCloud", "On My iPhone"
+  and, while Settings › Workspace Folders is on, each Workspace Folder (each with its folders, its own documents as cards and a Lineform-blue round "+" making a document there; an empty root shows no empty-state text), then Recent — no Open from Files…, no New Folder. On My
+  iPhone always shows beside iCloud, and New Document in a folder saves there
+  (`OpenDocument.newDocument(in:)`). Convert to
+  Plain Text / Markdown is the Mac's state machine verbatim (`TextFormatConversion`), through the
+  editor. Check Document Now (Spelling in the Aa Format sheet, `FormatPanel`; no longer in Settings) is the only
+  whole-document spelling pass, and is never scheduled. Settings are per device under the Mac's `Lineform.settings.*` keys (`AppSettings`);
+  Automatic Dark Mode applies the Mac's Quiet mapping from the trait collection's
+  `userInterfaceStyle`. Every menu ink is measured (`WordMenuTests.testPaletteContrast`). Details:
+  "The word menu".
+- **Scan** (iPhone only). Where the document camera works, every Files + is a Document / Scan
+  pop-up; Scan reads the pages on the phone (Vision `RecognizeDocumentsRequest`), never writes a
+  photo, and saves one basic Markdown note in that folder through the New Note path, opened in
+  Read. Details: "Scan (the + pop-up)".
+- **Slides.** ⋯ ▸ Present (after Read Aloud, listed from `SlidesAvailability`'s cached background answer: nothing on the menu's open path walks the text) opens `SlidesView` full screen; it may turn sideways. `OrientationGate` is the one rule for orientation: Read and slides turn, the word menu and all its pages, first run and every other sheet stay upright.
+- **Export, print, share, read aloud.** Same content as the Mac (`ExportContent`); `PhonePageLayout`
+  paginates, and a line taller than the page never ends pagination or drops content (pictures are
+  scaled to the page; any other tall line gets its own scaled page). UIKit calls
+  `PhonePrintRenderer`'s `numberOfPages`/`drawPage` OFF main: never hop to main there; render on
+  main beforehand. `OpenDocument.onDocumentSwap` is the only place read aloud stops on a swap.
+- **Writing bar, the AI sheet and AI.** The selection row is the writing bar (owner, 2026-12-02;
+  `SelectionRow`, `SelectionController`): a floating Liquid Glass pill, as in Notes (52 pt,
+  10 pt from each side, 8 pt above the keyboard), that is the editor's `inputAccessoryView`
+  (`FormatBarAccessoryView`), so it rides the keyboard. Items are spread evenly, every target at
+  least 44 pt, menus are native SwiftUI `Menu`s. It holds Ask (connected only), Aa, then by state:
+  typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a selection:
+  B, I, Link, Replace (Replace With…, Another Word); the caret on a table row: + Row, + Column,
+  Tidy. A settled selection raises it (0.35 s); while the editor has the SOFTWARE keyboard up it
+  shows for a caret too (it goes with the keyboard; a hardware keyboard alone raises none; nothing
+  about it changes while an input method composes). With a caret, Ask opens the AI sheet for the
+  whole document (`askAIForWholeDocument`, `WholeDocumentAIPolicy`); each command is ONE undo
+  step. The ⋯ button and the Read Aloud pill float just above the bar. Aa opens the Format sheet
+  as Notes does (`FormatSheetController`: keyboard and bar go, Apple's sheet with the system ✕, as
+  tall as its contents: Heading 1–6 and Body at their sizes, B I S Code, Quote Link Spelling). It
+  never changes the system edit menu, and the app's own selections never raise it. Ask AI opens
+  the AI split (`AISplit`, owner, 2026-11-26: the page becomes a rounded top card on a black seam,
+  `AISheetView` is the card under it; the keyboard goes down as it grows; a grabber only, drag up
+  to a sheet, down to close; while the writer types to the AI the choices go, the box grows and the
+  card sits on the keyboard with 14 pt around the field; a liquid melt only during the move), the
+  Mac drawer's conversation; the comment field is no longer opened. The card is never gone while
+  its decisions are needed: it cannot be dragged closed while a request runs or a suggestion waits
+  (`AISheetView.locksDismissal`), it is brought back if a request starts without it, and a review
+  ends if it goes by any other path.
+  The review is `AIReviewOverlayTextView`, a read-only overlay with an EMPTY undo manager, and the
+  editor refuses every edit path while `isAIReviewActive`; the decisions are the sheet's. Each
+  accept is ONE undo group through `applyRuleEdit`. The word menu's Connect Your AI ▸ Ask AI… sends
+  the whole document through the shared `WholeDocumentAIPolicy` (confirm above 1,500 words, refuse past
+  `AILimits` before the Keychain is read). History is the document's `PhoneHistoryController`
+  (`AIHistoryRecording`), the one `SelectionController.aiHistory` assignment in `DocumentScreen`:
+  AI is off in History mode, entering History ends a review, and History records once when a review
+  ends (abandoning records nothing), as on the Mac. Details: "The
+  selection row and comment field" and "AI actions and the review", and `editor-behavior.md` § The
+  AI drawer and sheet.
+- **Updates, announcements, review prompt, App Intents** (`LineformiOS/Integration/`). The word
+  menu's About Lineform ▸ Check for Updates… is the Mac's command (`PhoneUpdateCommand`): only on a tap, one at a
+  time, and the lookup reads the iPhone's listing (`entity=software`, `kind` "software" only — the
+  store answers with the Mac entry until an iPhone build is listed, and that is "couldn't check").
+  Announcements are the Mac's store rules (`PhoneAnnouncementStore`: the switch gates the request,
+  once a day, checked when the scene becomes active, NEVER under XCTest at that call site), shown
+  as a small one-time sheet on the plain sheet surface, with no icon, only when the page is idle
+  (never over first run, the word menu, History, an AI review or the keyboard). The review prompt is the Mac's policy
+  (`PhoneReviewPromptStore`, use = `OpenDocument.onConfirmedWrite`; the app's store is inert under
+  XCTest). New Lineform Note and Open in Lineform route through `OpenDocument` (`PhoneIntentRouter`,
+  attached after `prepare`); `AppIntents.framework` stays LINKED in the iPhone target too, and
+  `PhoneAppIntentsTests` asserts `Metadata.appintents`.
+- **Accessibility.** Every quiet chrome ink comes from `PhoneInk` (AA through `Theme.readableInk`,
+  measured by `PhoneInkContrastTests`), or on the word menu's wash from `WordMenuPalette` (the
+  same `readableInk`, measured by `WordMenuTests`), never a bare `.opacity`/`.secondary` on text. Document text
+  follows the reading profile and never tracks Dynamic Type; all chrome does. Anything drawn and
+  hit-tested needs a non-visual path (custom actions or a rotor), and nothing a VoiceOver user
+  needs dismisses itself on a timer. `LineformiOSUITests` runs `performAccessibilityAudit()` in the
+  release plan only (CI only builds it). Details: "Accessibility".
+- **Strings.** iPhone strings live in `LineformiOS/Localizable.xcstrings` (six languages), reusing
+  the Mac's translation for the same English text. `LocalizationSourceSweepTests` scans
+  `LineformiOS/` against that catalog. No iPhone string names a Mac or a sidebar
+  (`SettingsTests.testNoMacOrSidebarWordingInIPhoneStrings`); package text that differs by
+  platform (`MarkdownReference`) uses `#if os(iOS)` with its own keys, and the Mac's text stays
+  byte for byte.
+
 ## Each app stands alone
 
 No iPhone copy mentions or assumes a Mac. There is no account and no sign-in. iCloud being off is
@@ -1256,8 +1482,8 @@ Mac or a sidebar (`SettingsTests.testNoMacOrSidebarWordingInIPhoneStrings`).
   in Debug, which has no iCloud entitlement. It is the first row of the Files group.
 - **Check spelling while typing** (`checksSpellingWhileTyping`).
 - **Lineform announcements** (`checksForAnnouncements`): it gates the announcement request itself.
-- **Check Document Now** left Settings (owner review 2026-11-24): it is the format row's **Check
-  Spelling** (see "The selection row and comment field").
+- **Check Document Now** left Settings (owner review 2026-11-24): it is **Spelling** in the Aa
+  Format sheet (`FormatPanel`; see "The selection row and comment field").
 - **Files:** Show Hidden Folders (`FilesStore.setShowsHidden`, `Lineform.outline.showsHiddenFolders`)
   and Sort folders by (Name, Date Created, Date Modified, the value on the right, no icon; one sort
   for every root, under both Mac keys). The owner keeps both.
@@ -1577,9 +1803,8 @@ format row of 2026-11-24.
   selection's row goes when the keyboard goes down or the editor stops being first responder, and
   the ⋯ button's lift above the row (`selectionRowClearance`) applies only while the keyboard is
   up. The bar adds the home indicator's band only with a hardware keyboard, never under the
-  software one (it jumped 34 pt mid swipe-down). The row starts scrolled to its leading edge only
-  on a fresh show or a writer's switch between a caret and a selection (`rowGeneration`); a
-  command that changes its buttons (Check Spelling, Link, Table) leaves it where it is.
+  software one (it jumped 34 pt mid swipe-down). The bar doesn't scroll: its items are spaced
+  evenly across the capsule. (`rowGeneration` is still counted, but only a test reads it.)
 - **A caret's commands** (one undo step each, through `applyMarkdownEdit`): B, I, S and Code act
   on the word at the caret (`wordRange(at:in:)`) and keep the caret in it, so a second tap removes
   the markers; outside a word they are the Mac's paired markers, caret between. List and Quote

@@ -1,492 +1,259 @@
 # Lineform Agent Guide
 
-This file is for AI coding agents working in the Lineform repo. Read it before making changes. It explains what the app is, what quality means here, and how to verify work.
+Rules and commands for AI coding agents in the Lineform repo. This file loads in every session, so
+it holds only what applies every time. Long-form detail lives in `docs/architecture/`.
 
-## Product Context
+## Product
 
-Lineform is a free native macOS Markdown editor for calm writing, real local files, and readable long-form text. V1.0 is the first public version of the app. The app should feel quiet, native, file-based, and trustworthy. It is not a web editor, not a note-taking database, and not a cloud writing service.
+Lineform is a free native Markdown editor for macOS and iPhone: calm writing, real local files,
+readable long-form text. It is not a web editor, a note database, or a cloud writing service.
+Website `https://lineform.app`; repo `https://github.com/carlostarrats/Lineform`.
 
-Public-facing links:
+- Documents are plain UTF-8 Markdown or text files, portable across Finder, iCloud Drive, Git and
+  other editors. Existing files autosave in place through native document autosave; untitled
+  documents need a user-chosen location first.
+- Local-first: no account, no analytics by default, no document upload. The one exception is the
+  writer's choice of an AI action: the selected passage, or the whole document when they choose Ask
+  AI for it, goes straight to the AI provider they connected, never to Lineform's developer. The
+  file name is never sent. Don't add uploads, accounts, default analytics, or an app-owned document
+  database without an explicit product decision.
+- Distribution is the Mac App Store only. No self-updater, alternate package, command-line helper,
+  or helper installer; don't add a second path. (The optional `lineform` script in
+  `skills/lineform` is installed by the person outside the app.) Runbook:
+  `docs/release/app-store-release.md`.
+- Prefer native SwiftUI, AppKit, TextKit, document-based patterns and system controls. UI should be
+  quiet and task-focused.
 
-- Product website: `https://lineform.app`
-- GitHub repo: `https://github.com/carlostarrats/Lineform`
-- Distribution: the **Mac App Store, and nothing else**. The app has no self-updater, alternate
-  package, command-line helper, or helper installer. Do not add a second distribution path.
-  (The optional `lineform` script in `skills/lineform` is installed by the person, outside the
-  app; it writes plain files and opens them with `open -b com.lineform.app`.) Runbook: `docs/release/app-store-release.md`.
+Feature list, directory map and iCloud-container background:
+`docs/architecture/product-and-features.md`. Read it when you need to know what a feature does or
+where code lives.
 
-Core product principles:
+## Where the detail lives
 
-- Real files: documents are plain UTF-8 Markdown or text files that remain portable across Finder, iCloud Drive, Git, and other editors.
-- Native autosave: existing files use macOS document autosave and are written to their real `.md`, `.markdown`, or `.txt` file as the user writes. Untitled documents still need a user-chosen save location before they can become real files.
-- Local-first privacy: there is no account system, no analytics by default, and no document upload.
-- Native macOS behavior: prefer SwiftUI, AppKit, TextKit, document-based app patterns, system controls, and platform conventions.
-- Calm writing: UI should reduce noise and support long drafting/review sessions.
-
-## Main Features
-
-- Document-based macOS app for Markdown and plain text files.
-- Native macOS autosave for existing files, with Save/Save As still available and untitled files prompting for a destination when needed.
-- Opening Lineform with no document creates a normal untitled editor window. File ▸ Open replaces only a pristine untitled tab; otherwise it adds the selected file as a tab in the current window.
-- After a person has used a Markdown document, Lineform can make itself the default app for `.md` and `.markdown` files through a one-time invitation or the durable Settings action.
-- Files selected from the left Files sidebar switch the CURRENT TAB in place, Apple Notes-style — browsing a workspace does not accumulate tabs. ⌘-click, or the row's context menu, opens in a new tab or a new window instead. A tab holding unsaved work prompts (Save / Cancel / Don't Save) before it is replaced; in practice that is mostly untitled documents, since existing files are already autosaved by the document system — so do not describe the prompt as a guaranteed step before every navigation.
-- Write mode for editing source Markdown.
-- Read mode for rendered, calmer reading.
-- Split/Preview mode for side-by-side writing and preview.
-- Markdown outline navigation from document headings.
-- Markdown formatting commands for common writing actions.
-- Heading levels: ⌘1–⌘6 set the level of the lines a selection touches, ⌘0 returns them to body text, and pressing a line's current level clears it. Title (⌘1) and Section (⌘2) stay on the Format menu; Heading 3–6 and Body are in Format ▸ Heading. List items, blockquotes, code, and front matter are skipped, not converted.
-- List continuation on Return for bullets, numbered items, task checkboxes, and blockquotes; Return on an empty marker ends the construct.
-- Table authoring: Insert Table (⌃⌘T) drops a 3×2 skeleton, Add Row / Add Column (Format menu, no shortcut) add an empty row below or column right of the caret's, Tidy Table (⌃⌘R, formerly Reformat Table) aligns the pipes of the table under the caret, and Tab/Shift-Tab move between cells inside a table only. Reformat declines on escaped pipes and backticks, and is a silent no-op when the table is already aligned.
-- Live spell checking as you type, suppressed inside fenced code, front matter, math, inline code, and link/image destinations; autocorrect is off, grammar checking is unused, and right-click offers one ranked suggestion plus Learn/Ignore.
-- Multi-document tabs, Find & Replace, cross-file search, and ⌘K quick open.
-- Read/Preview rendering of Mermaid diagrams, LaTeX math, GFM tables, task checkboxes, GitHub-style callouts, code-language syntax highlighting with a copy button, and local (never remote) inline images.
-- Save As retargets the Markdown file; File ▸ Export As writes a copy as HTML, PDF, Styled PDF, or Rich Text (.rtf), plus Print (⌘P). Exported HTML is one-to-one with the source — image paths and link URLs are emitted exactly as written.
-- Read-aloud of the rendered text (Edit ▸ Speech), skipping code, math, and diagrams.
-- ⌘E toggles Write ↔ Read; Split stays on the toolbar and View menu.
-- History: per-passage versions (Paragraph · Sentence · Word) in a read-only History mode. Stored in the app container, or for documents in the Lineform iCloud folder in the container's hidden `History/` folder, shared with the user's other devices; never in the file; 30-day cleanup; Settings ▸ Clear Version History removes everything.
-- Reading profiles for type size, line height, block spacing, margins, column width, caret width, focus, ruler, and themes.
-- Apple Books-style reader themes plus accessibility-oriented font and contrast options.
-- Native Writing Tools protection around Markdown regions such as fenced code and front matter.
-- In-app announcements: a once-a-day read of a small static JSON file on the marketing site surfaces at most one dismissible card in the editor. No account, no identifier, no server. The Settings toggle (default on) gates the network request itself, not just the display.
-- Local release/help resources bundled in the app.
-- SF Symbol icons on every main-menu row, matching Apple's iconed menus on macOS 26.
-- Localized interface: Spanish, French, German, Japanese, and Simplified Chinese — app chrome only, including the sidebar's Markdown Basics prose; text that renders document content stays in the document's language. Read-aloud picks its voice from the document's detected language rather than the interface's.
-
-Deep reference lives in `docs/architecture/` — verbatim, not summarized. **Read the file for an area
-before changing anything in it**; each one records decisions that were paid for in regressions.
+Before changing an area, read its file: each records decisions that were paid for in regressions.
+Update it in the same change; new decisions, rejected alternatives and "do not retry" notes belong
+there, not here.
 
 | Area | File |
 |---|---|
-| Multi-document tabs, window/nav chrome, background-tab safety | `docs/architecture/tabs-and-windows.md` |
-| Files sidebar: scanning, watching, virtualization, file ops, visuals | `docs/architecture/files-sidebar.md` |
-| Read/Preview rendering: blocks, mermaid, math, code, callouts, images | `docs/architecture/rendering.md` |
-| Save As, Export As, HTML/PDF/RTF export, print, typography presets | `docs/architecture/export-and-print.md` |
-| Find & Replace, cross-file search, ⌘K quick open | `docs/architecture/search.md` |
-| Live reload, scoped highlighting, save-state, view modes, speech | `docs/architecture/editor-behavior.md` |
-| Settings, App Intents, Quick Look, app identity, distribution | `docs/architecture/app-integration.md` |
+| Tabs, window/nav chrome, background-tab safety | `docs/architecture/tabs-and-windows.md` |
+| Files sidebar: scanning, watching, file ops | `docs/architecture/files-sidebar.md` |
+| Read/Preview rendering: blocks, mermaid, math, code, images | `docs/architecture/rendering.md` |
+| Save As, export, print, typography presets | `docs/architecture/export-and-print.md` |
+| Find & Replace, cross-file search, ⌘K | `docs/architecture/search.md` |
+| Live reload, highlighting, save state, view modes, speech, History, AI, change marks | `docs/architecture/editor-behavior.md` |
+| Settings, App Intents, Quick Look, identity, distribution, AI connection | `docs/architecture/app-integration.md` |
+| Shared package `Packages/LineformCore` | `docs/architecture/shared-package.md` |
+| iPhone app `LineformiOS` | `docs/architecture/iphone-app.md` |
+| Custom UI that imitates native (add a row when you build one) | `docs/architecture/custom-ui-register.md` |
+| Full text and history of every invariant below | `docs/architecture/invariants.md` |
 
 ## Load-Bearing Invariants
 
-Break one of these and something regresses that tests may not catch. Each was a real defect; the
-file named after it carries the full story and the reasoning.
+Each rule was a real defect, and tests may not catch a regression. One line each here; the full
+reasoning is in `docs/architecture/invariants.md` and the area file named in the heading.
 
-**Windows, tabs, and chrome** (`tabs-and-windows.md`)
-- The tab bar lives INSIDE `editorShell`, in the VStack the reading inspector attaches to. Moving it above breaks the drawer's geometry and the toolbar tint.
-- Never lay out a full-width bar at the top of window content — the translucent toolbar samples whatever is beneath it, so any such bar visibly recolors the navigation. Float chrome as an overlay card instead.
-- `WindowChromeReader.dismantleNSView` must NOT clear the window appearance. On macOS 14–26, `ChromeView` must re-assert the themed AppKit appearance on every `viewDidChangeEffectiveAppearance` and heal `window.appearance` drift through KVO. On macOS 27+, SwiftUI is the sole appearance authority: do not pin or observe AppKit appearance there, because `NSHostingView` now writes the window appearance for the root color-scheme override and a KVO write-back creates an unbounded AttributeGraph loop.
-- The macOS 27 theme-authority rule has TWO guards and both are release-blocking: the default-plan `testMacOS27RepeatedThemeChangesNeverInstallAnAppKitAppearanceWriteBack` pins the no-write-back contract, while the hosted-plan `testThemeSwitchStressAcrossEditorSurfacesStaysResponsiveAndResourceBoundedOnMacOS27` exercises 300 real-window transitions across every theme and editor mode with tabs/sidebar/inspector active, enforcing forward progress, bounded resident-memory growth, and return to idle. Do not replace the hosted gate with a mock or infer its result from the unit test.
-- The sidebar toggle is OWNED (`SidebarToggleReplacement`), never `NavigationSplitView`'s automatic one: that item resolves its ink at WINDOW CREATION and never re-resolves, so a window born dark keeps a white glyph on light themes (and the mirror). It is NOT `window.appearance` drift — every appearance layer reads correct while the glyph is wrong. Its flexible space (trailing edge), the tracking separator (stays pinned while the sidebar resizes), and sending AppKit's `toggleSidebar:` (the sidebar ANIMATES) are all load-bearing.
-- `activateSelectedTab` must reconcile a CLEAN incoming tab with disk. Without it, switching to a background tab whose file changed externally shows a stale snapshot and the next keystroke autosaves over the external rewrite (silent data loss). Delayed SwiftUI text/format write-backs must also match the selected tab's document UUID; otherwise an outgoing callback can replace the incoming snapshot and reload baseline.
-- Closing a BACKGROUND tab must not re-run `activateSelectedTab` (guard on `wasSelected`) — it would wipe the still-active tab's search state and undo stack.
-- `EditorTabStore.locate` feeds a handoff that CLOSES the incoming window, so a stale record shows the user the wrong file. A closing window must call `retireIfOwned` (SwiftUI keeps closed scenes' stores alive, so the weak registry does not drop them), and a Finder move of the active file must retarget its tab through `onExternalMove`.
-- `FileIdentity` is the single definition of "already open", shared by tab dedupe, `EditorTabStore.locate`, and the Save As guard. If they disagree, a file slips past dedupe and is then refused at save.
-- "Does this tab hold unsaved work" is `DocumentTab.hasUnsavedWork` and nothing else — the tab-bar dot included. `DocumentSaveStatus.isDirty` alone omits the `fileURL == nil && !text.isEmpty` branch, so an untitled tab with typed content and a tab whose file was trashed from the sidebar (which nils its `fileURL`) drew NO dot while holding the only copy of their content.
-- The Save-All-before-close chain must write each saved tab's new `fileURL` back to the store BEFORE activating the next tab, which clobbers `backingDocument.fileURL`. Without it a tab that was untitled at save time stays `fileURL == nil`: the close alert re-prompts, a second save panel writes a duplicate copy, and the tab is detached from its file for the rest of the session.
-- Save All must start after `windowShouldClose` returns, and save callbacks must unwind before the next tab is activated/saved or the window closes; re-entering AppKit's document serialization from either callback deadlocks. Save-and-close must use the existing `performCloseTab` scene-dismissal path.
-- Untitled-tab saves reached from Save-and-close, Save All, or save-then-sidebar-switch must use the tab-ID-scoped explicit `NSSavePanel` and the `SaveAsConflict` guard. The window shares one `NSDocument`; its implicit panel can retain the outgoing saved tab's filename and put that real file behind Replace even after the untitled tab becomes active.
-- File ▸ Open must keep the system menu item and native `NSDocumentController.beginOpenPanel`, then route authorized URLs through `openSidebarFile`; sending ⌘O through `DocumentGroup` creates a transient second window instead of a tab-native open.
-- Closing the final tab must leave it in `EditorTabStore`, call `WindowCloseController.prepareForTabApprovedClose`, and dismiss the `DocumentGroup` scene with the window-specific `dismissWindow` action. Generic `dismiss` can target the just-unwinding save alert instead, while removing the tab first destroys state needed by the native close; either leaves an empty window that ignores ⌘W.
-- On macOS 27, **Don't Save** for a dirty final tab must finish its sheet before scene dismissal, then use destructive `dismissWindow` only for that explicit discard. Interactive dismissal presented a second native save panel and left the old Untitled document behind. Clean and successfully saved tabs stay interactive; verify the discarded draft's provisional autosave disappears too.
-- An Untitled tab's macOS draft autosave URL must stay with its `DocumentTab` across tab switches. The window shares one `NSDocument`: repointing its `fileURL` loses the outgoing draft URL, while leaving its `isDraft`/`autosavedContentsFileURL` set makes the next clean Markdown tab present a native save panel on ⌘W. Capture the draft URL before repointing, clear native draft state for the incoming tab, and remove only the captured system draft after an explicit **Don't Save** and after the document releases that URL. The installed TestFlight build with iCloud enabled is the acceptance surface; Debug without iCloud missed this regression.
-- The toolbar material is hidden with an explicit `Visibility.hidden` — the bare `.hidden` is ambiguous against `ShapeStyle` and TIMES OUT type-checking (build-blocking, not cosmetic).
+**Windows, tabs, chrome** (`tabs-and-windows.md`)
+- Keep the tab bar inside `editorShell`, in the VStack the reading inspector attaches to; above it breaks the drawer geometry and toolbar tint.
+- Never put a full-width bar at the top of window content: the translucent toolbar samples it and recolors. Float chrome as an overlay card.
+- `WindowChromeReader.dismantleNSView` doesn't clear the window appearance. macOS 14–26: `ChromeView` re-asserts the themed appearance on each `viewDidChangeEffectiveAppearance` and heals drift via KVO. macOS 27+: SwiftUI is the only authority; pinning or observing AppKit appearance causes an unbounded AttributeGraph loop.
+- Both macOS 27 theme guards block release: `testMacOS27RepeatedThemeChangesNeverInstallAnAppKitAppearanceWriteBack` (default plan) and `testThemeSwitchStressAcrossEditorSurfacesStaysResponsiveAndResourceBoundedOnMacOS27` (hosted). Don't mock the hosted one or infer it from the unit test.
+- The sidebar toggle is our own `SidebarToggleReplacement`, not `NavigationSplitView`'s, whose glyph ink is fixed at window creation. Its trailing flexible space, tracking separator and `toggleSidebar:` (animates) all matter.
+- `activateSelectedTab` reconciles a clean incoming tab with disk, or a stale snapshot autosaves over an external rewrite. Delayed SwiftUI text/format write-backs must match the selected tab's document UUID.
+- Closing a background tab doesn't re-run `activateSelectedTab` (guard `wasSelected`); it would wipe the active tab's search state and undo stack.
+- A closing window calls `retireIfOwned`, and a Finder move retargets its tab via `onExternalMove`; a stale `EditorTabStore.locate` record shows the wrong file.
+- `FileIdentity` is the one definition of "already open" (dedupe, `locate`, Save As guard); disagreement lets a file past dedupe, then refuses it at save.
+- "Holds unsaved work" is `DocumentTab.hasUnsavedWork` only, tab-bar dot included; `isDirty` alone misses untitled-with-text and trashed-file tabs.
+- Save-All-before-close writes each saved tab's new `fileURL` to the store before activating the next tab, or the tab detaches and a duplicate copy is written.
+- File ▸ Open keeps the system item and `NSDocumentController.beginOpenPanel`, then `openSidebarFile`; ⌘O through `DocumentGroup` makes a stray second window.
+- Save All starts after `windowShouldClose` returns, and save callbacks unwind before the next tab activates or the window closes (re-entry deadlocks). Save-and-close uses `performCloseTab`.
+- Untitled-tab saves from Save-and-close, Save All or save-then-switch use the tab-ID-scoped `NSSavePanel` and `SaveAsConflict`; the shared `NSDocument`'s panel can offer the previous tab's real file for Replace.
+- Closing the final tab leaves it in `EditorTabStore`, calls `WindowCloseController.prepareForTabApprovedClose`, and dismisses with window-specific `dismissWindow`; otherwise you get an empty window that ignores ⌘W.
+- macOS 27 Don't Save on a dirty final tab finishes its sheet first, then uses destructive `dismissWindow` for that discard only; check its provisional autosave is gone too.
+- An untitled tab's draft autosave URL stays with its `DocumentTab` across switches (capture before repointing, clear native draft state, delete only after explicit Don't Save). Accept on the installed TestFlight build with iCloud; Debug missed it.
+- Never set `NSApp.appearance`; Automatic Dark Mode reads the system appearance from `NSApp.effectiveAppearance` (`SystemAppearanceMonitor`).
+- Hide the toolbar material with explicit `Visibility.hidden`; bare `.hidden` times out type-checking (build-blocking).
 
 **Editor motion** (`editor-behavior.md`)
-- A NESTED layout-preservation pass must never schedule deferred restores or clear the outer anchor. Doing so reintroduces the live-drag text jump that only reproduces under a real HID drag — every automated test stayed green while users saw it.
-- The cross-mode scroll restore must re-assert its target across several runloop ticks and bypass the clip view's transition lock. A single set is silently clobbered by the fresh view's own restore.
+- A nested layout-preservation pass never schedules deferred restores or clears the outer anchor; that brings back a live-drag jump only a real HID drag shows.
+- The cross-mode scroll restore re-asserts over several runloop ticks and bypasses the clip view's transition lock, or the new view's restore clobbers it.
 
 **Files sidebar and iCloud** (`files-sidebar.md`)
-- Keep the file tree FLAT and LAZY (`visibleFileRows` + `LazyVStack`). Recursive `VStack`/`ForEach` froze large workspaces — the scan was never the bottleneck, view layout was.
-- Every sidebar sub-view takes `usesDarkChrome` THREADED from the theme. Reading `@Environment(\.colorScheme)` in a nested control renders invisible text after a tab/inspector transition. A dynamic `NSColor` (the selection grey and its blue label) is the same rule for AppKit: resolve it inside `performAsCurrentDrawingAppearance` for that appearance, or it silently follows the SYSTEM light/dark instead of the theme.
-- `directoryRescanDebounceInterval` MUST exceed `DirectoryEventMonitor.coalescingLatency`, or autosave churn hitches typing.
-- EVERY write to `workspaceURL` must call `retargetWorkspaceWatcher()`. `DirectoryEventMonitor` binds FSEvents to a path string with no `kFSEventStreamCreateFlagWatchRoot`, so a stream on a moved or renamed folder is silently dead — `setWorkspaceURL` retargeted and the bookmark-re-resolution branch did not, so renaming the workspace in Finder killed live refresh for the session while the tree still looked correct.
-- The expensive iCloud scan runs ONLY when the Files tab appears — never at launch or view construction. Preserve this laziness.
-- Never add an iCloud entitlement to Debug: it cannot be satisfied under ad-hoc signing and the test host stops launching (CI red).
-- `@Published` didSet observers DO fire for assignments in `OutlineFileBrowserStore.init`, so persisted prefs must load via `Published(initialValue:)` backing storage — a plain assignment runs the init-forbidden iCloud scan.
-- Sidebar rename/trash are deliberately UNCOORDINATED. A main-thread `NSFileCoordinator` write against the open document's own presenters can deadlock, and a presenter-observed trash makes `NSDocument` follow the file into the Trash where autosave resurrects it.
-- The workspace chooser stays a native, asynchronous `NSOpenPanel` sheet attached to the key Lineform document window, with Lineform-specific title/message copy. Do not return to detached `runModal()` presentation or perform a scan before the user accepts a folder.
+- Keep the file tree flat and lazy (`visibleFileRows` + `LazyVStack`); recursive views froze large workspaces.
+- Sidebar sub-views take `usesDarkChrome` from the theme, not `@Environment(\.colorScheme)`; resolve dynamic `NSColor`s inside `performAsCurrentDrawingAppearance`, or they follow the system instead of the theme.
+- `directoryRescanDebounceInterval` exceeds `DirectoryEventMonitor.coalescingLatency`, or autosave churn hitches typing.
+- Every write to a workspace's URL goes through `setURL(_:for:)`, which calls `retargetWorkspaceWatcher(_:)`; FSEvents on a moved folder go silently dead. Each workspace scope is held, released only when no tab in the window uses it.
+- The iCloud scan runs only when the Files tab appears, never at launch or view construction.
+- No iCloud entitlement in Debug: ad-hoc signing can't satisfy it and the test host won't launch.
+- `OutlineFileBrowserStore.init` loads prefs via `Published(initialValue:)`; a plain assignment fires didSet and runs the forbidden iCloud scan.
+- Sidebar rename/trash stay uncoordinated: coordination can deadlock against the open document, and a presenter-observed trash lets autosave resurrect the file.
+- The workspace chooser is an async `NSOpenPanel` sheet on the key document window, with Lineform copy; no `runModal()`, no scan before the user accepts.
 
 **Privacy** (`rendering.md`, `app-integration.md`)
-- Remote `http(s)`/`data:` image URLs are NEVER fetched — always a placeholder. The app's network-free invariant is a product promise, not an optimization.
-- Spell checking routes through the system `NSSpellChecker` and nothing else — no bundled dictionary, no third-party service, no network-backed suggestions.
-- The announcements setting gates the REQUEST, not the display: `AnnouncementStore.checkIfNeeded(isEnabled:)` must return before the fetcher is touched, so "off" means no outbound call at all. The feed is remote input and is treated as hostile — single-scheme (`https`) allowlist for links, control characters and over-length strings REJECTED rather than stripped, byte ceiling enforced as bytes arrive (never from `expectedContentLength`), and title/body rendered as plain `Text`, never Markdown or HTML. Dismissed ids are never pruned against the live feed, or an announcement the user dismissed eventually comes back. `AnnouncementFetching.fetch` must keep nil (the check LEARNED NOTHING) distinct from [] (read fine, publisher shows nothing): nil leaves the cache and the screen alone, [] retracts. Collapsing them lets one offline launch or one malformed deploy pull a live announcement off every screen. The throttle gates the NETWORK CALL only — `visible` is restored from the cached feed in `init`, or an undismissed card vanishes for a day after relaunch — and `AnnouncementFeed.encode`/`decode` are one wire format written twice, so they must round-trip (asserted at maximum feed size).
+- Remote `http(s)` images are never fetched (placeholder); the network-free promise is product, not optimization. Embedded `data:image` decodes on device (ImageIO or system SVG decoder, never a web view), capped at 20 MB / 100 MP.
+- The opted-in AI request never justifies fetching anything else; the reply is plain text, never rendered as Markdown or HTML.
+- Spell checking uses system `NSSpellChecker` only: no bundled dictionary, third-party service, or network suggestions.
+- Announcements: the setting gates the request itself (`checkIfNeeded(isEnabled:)` returns before the fetcher). The feed is hostile input: https-only links, reject (don't strip) control chars and over-length strings, byte cap as bytes arrive, plain `Text`. Keep fetch `nil` (learned nothing) distinct from `[]` (retract); never prune dismissed ids; throttle only the network call; encode/decode round-trip.
+- Check for Updates runs only on the writer's choice (never at launch or on a timer), looks up fixed `com.lineform.app`, treats no answer as "couldn't check", offers only a strictly newer version.
 
 **Accessibility** (`app-integration.md`)
-- Every reader ink goes through `Theme.readableInk` (AA against the page). The two that did not were the two that were never theme-derived: link/image text used the system `NSColor.linkColor` (3.70:1 on Quiet) and the diagram/math fallback caption used a flat 0.6 alpha (below AA on four of five themes, at a size SMALLER than body text). `Theme.contrastRatio` is the one definition, in production, so a test cannot assert a rule the app does not use.
-- Any window that BLOCKS the app must be operable without a mouse. The first-launch intro was not: a `.borderless` `NSWindow` cannot become key (so no key event reaches it) and its hand-drawn button had no AX identity — first launch was a dead end for VoiceOver, keyboard-only, and Switch Control users.
-- Never put SwiftUI accessibility modifiers on `MarkdownTextViewRepresentable`. The `NSTextView` under it already carries label/role/help, and a text area's AX VALUE is its text — overriding it with a search summary replaces what the user is reading. Announce transient status instead.
-- An affordance drawn as geometry and activated by hit-testing exists for assistive tech only via `accessibilityCustomActions` (Read-mode copy/Reconnect/checkbox) or `.accessibilityActions` (sidebar rows). Adding one means adding its mirror.
+- Every reader ink goes through `Theme.readableInk` (AA on the page); `Theme.contrastRatio` is the one production definition.
+- A window that blocks the app works without a mouse; the borderless first-launch intro once couldn't become key and stranded VoiceOver and keyboard users.
+- No SwiftUI accessibility modifiers on `MarkdownTextViewRepresentable`; its AX value is the document text. Announce transient status instead.
+- A hit-tested drawn affordance needs an `accessibilityCustomActions` / `.accessibilityActions` mirror.
 
 **Editor** (`editor-behavior.md`)
-- `MarkdownRangeAnalyzer` must stay strictly LINE-LOCAL. Visible-window-scoped highlighting is only correct because of it; a cross-line construct silently breaks scoping.
-- Only real writes flash "Saved"/"Autosaved". Load and external reload call `markSaved`, never `recordWrite`.
-- App-review ENGAGEMENT is stricter than the save-status flash: `fileWrapper(configuration:)` only serialized a candidate. Count engagement from a successful `NSDocument` completion or an exact file-presenter readback, never directly from `DocumentSaveStatus.recordWrite`, because the later safe write can still fail.
-- `LineformDocument.data(for:)` and `recordsSourceSave(for:)` MUST both derive from `writesSourceVerbatim(for:)`. Written separately they disagreed for a `.md` document left in `.plainText` by Convert to Plain Text: that write emitted the source verbatim yet recorded nothing, so the status bar stuck on amber, the dirty hash froze, and `lastSyncedText` stopped updating — which disables live reload AND the background-tab disk reconcile.
-- Decode document bytes by VALIDATING with `String(data:encoding:.utf8)` and then decoding with `String(decoding:as:)`. The validating initializer also strips a leading U+FEFF on Darwin, so the BOM never reached `text`, could not be re-emitted, and the first write silently rewrote the head of every Notepad-authored file. The loader and `FileSystemDiskReader` must use the same pair.
-- Stat for live reload through `FileManager.attributesOfItem`, NEVER `url.resourceValues(forKeys:)`. `URL` caches resource values per instance and the reload controller re-uses one `URL`, so the modification date froze and live reload fired at most once per file — every later external rewrite produced no reload while the editor kept showing, and autosaving, the stale snapshot.
-- The spell-check path must never call `MarkdownWritingToolsProtection.ignoredRanges` or `MarkdownRangeAnalyzer.ranges(in:)` — both are whole-document (18 ms at 730 KB) and it runs as the user types. Use `MarkdownSpellCheckRegions`, guarded by `MarkdownSpellCheckPerformanceTests`; that test runs in Debug, which measures ~3.6× slower than the build that ships.
-- `LineformAppNotification.activeWindowPayload` casts to `LineformTextView`, NEVER the general `NSTextView`. Its `selectedRange` is used to substring `document.text` (read aloud, Convert to Plain Text), and the wide cast also matched a search field's FIELD EDITOR and the Split preview pane — whose ranges are in rendered coordinates, the thing the `.read` guard exists to prevent but could not catch for `.split`.
-- `speechController.stop()` belongs in `resetTransientDocumentState()`, the choke point every document swap goes through. Wired only to `willCloseNotification`, read-aloud kept reading the PREVIOUS document after a tab switch or sidebar selection, with Pause/Stop acting on a document no longer on screen.
-- Never infer cancel-vs-finish from which `AVSpeechSynthesizer` delegate method fires. A stopped utterance reports `didFinish`, not `didCancel` — `SystemSpeechSynthesizer` filters by utterance identity. `FakeSynthesizer` must model the SHIPPING behaviour (stop delivers finish; pause is deferred to a word boundary) or it certifies the bug instead of catching it.
-- Read-aloud must NEVER set `utterance.voice` when the detected document language agrees with `AVSpeechSynthesisVoice.currentLanguageCode()` — nil voice IS the user's Spoken Content selection, and `AVSpeechSynthesisVoice(language:)` picks an arbitrary region (`fr` → fr-CA with fr-FR installed, `en` → en-US), so overriding on agreement forced every en-GB/en-AU user onto Samantha. `SpeechVoiceResolver` owns that decision and prefers an installed region-matched voice by identifier; its zh script inference (region → Hans/Hant) is what keeps a Traditional document off a Simplified voice.
-- SwiftUI builds NO Spelling and Grammar menu and this app replaces the Edit menu, so the submenu in `AppCommands` is the only off switch; `menu(for:)` likewise replaces AppKit's context menu, so spelling guesses/Learn/Ignore only exist because they are added there by hand. Deleting either strands the feature with no way to control it.
-- Keyboard intercepts in the text view hook `insertNewline`/`insertTab`/`insertBacktab`/`doCommandBy`, NEVER `keyDown` — `keyDown` fires before input-method handling and swallows Return during IME composition. Per-keystroke edits must use the localized `replaceCharacters` path, never `applyWholeTextReplacement` (it rewrites the whole document), and must not force a synchronous re-highlight (`didChangeText` already schedules the debounced one).
-- `MarkdownHeadingEditing` must NOT detect headings with `MarkdownHeadingParser.heading(in:)`. That parser requires a non-empty title, so it reports `nil` for `"## "` and the line is then treated as prose and given a second marker — the `# ## Section` stacking bug, which produces a line the outline sidebar cannot see. It must also never call `isInsideCodeOrFrontMatter` per line: that rescans from the document start, making Select All + a heading key quadratic.
-- `MarkdownFormattingCommand.apply` must align its incoming selection to composed-character boundaries first. Its edits convert through `Range(_:in:)`, which returns `nil` when a selection splits an emoji or a combining mark — the edit was then skipped while the command still returned the selection it *would* have produced, and `setSelectedRange` raises on that. Align at the entry point, not per edit site.
-- Table Reformat pads by APPENDING spaces, never `String.padding(toLength:)` — that measures in UTF-16 while the widths measure in Characters, so it silently truncated emoji and decomposed-accent cells and wrote the loss to disk.
-- `MarkdownHeadingEditing.classify` and `MarkdownHeadingParser` must accept the SAME heading shape (≤3 columns of indent; space, tab, or end of line after the hashes). A disagreement is the stacking bug from the other side.
-- Ordered-list continuation must cap the marker at NINE ASCII digits, matching `MarkdownBlockGrouping`'s `[0-9]{1,9}`. Unbounded, `Int.max` overflowed `number + 1` and Return on that line CRASHED the app, and a 10-digit marker drew as a paragraph while Return continued it as a list.
-- Table Reformat must REFUSE on `\|` and on backticks. It rewrites the file through `MarkdownTableParser.cells(in:)`, which splits on every pipe — harmless while rendering, permanent data loss when written back. It must also re-emit delimiter colons read from the ORIGINAL row, not from `table.alignments`, which collapses `:--` into `---`.
+- `MarkdownRangeAnalyzer` stays line-local; visible-window highlighting depends on it.
+- Only real writes flash "Saved"/"Autosaved"; load and reload call `markSaved`, never `recordWrite`.
+- Count app-review engagement from a successful `NSDocument` completion or exact file-presenter readback, never `DocumentSaveStatus.recordWrite`, since the safe write can still fail.
+- `LineformDocument.data(for:)` and `recordsSourceSave(for:)` both derive from `writesSourceVerbatim(for:)`; when they disagreed, live reload and background reconcile stopped.
+- Decode bytes by validating with `String(data:encoding:.utf8)` then `String(decoding:as:)` (loader and `FileSystemDiskReader` alike), or the BOM is lost on first write.
+- Stat for live reload with `FileManager.attributesOfItem`, never `url.resourceValues`, which caches per `URL` and froze reload.
+- The spell-check path never calls whole-document `ignoredRanges` or `ranges(in:)`; use `MarkdownSpellCheckRegions` (guarded by `MarkdownSpellCheckPerformanceTests`, run in Debug ~3.6× slower than shipping).
+- `activeWindowPayload` casts to `LineformTextView`, not `NSTextView`, or it picks up field editors and the Split preview in rendered coordinates.
+- `speechController.stop()` lives in `resetTransientDocumentState()`, so read-aloud stops on every document swap.
+- Never infer cancel vs finish from the `AVSpeechSynthesizer` delegate (stop reports finish); `SystemSpeechSynthesizer` filters by utterance, and `FakeSynthesizer` models shipping behaviour.
+- Read-aloud leaves `utterance.voice` nil when document language matches `currentLanguageCode()` (nil is the user's choice); `SpeechVoiceResolver` decides, including zh script. iPhone exception (2026-11-24): `prefersBestQualityVoice: true` picks the best installed voice; the Mac never sets it.
+- The Spelling and Grammar submenu in `AppCommands` and the hand-added guesses in `menu(for:)` are the only controls; SwiftUI builds neither.
+- Text-view key intercepts hook `insertNewline`/`insertTab`/`insertBacktab`/`doCommandBy`, never `keyDown` (breaks IME). Per-keystroke edits use localized `replaceCharacters`, never `applyWholeTextReplacement` or a synchronous re-highlight.
+- `MarkdownHeadingEditing` doesn't use `MarkdownHeadingParser.heading(in:)` (nil for `"## "`, causes `# ##` stacking) or per-line `isInsideCodeOrFrontMatter` (quadratic).
+- `MarkdownFormattingCommand.apply` aligns its selection to composed-character boundaries at entry, or a split emoji makes `setSelectedRange` raise.
+- Table Reformat pads by appending spaces, never `String.padding(toLength:)` (UTF-16 vs Characters truncated cells on disk).
+- `MarkdownHeadingEditing.classify` and `MarkdownHeadingParser` accept the same heading shape (≤3 indent; space, tab or EOL after hashes).
+- Ordered-list continuation caps markers at nine ASCII digits, matching `MarkdownBlockGrouping`; unbounded, `Int.max + 1` crashed.
+- The selection is a highlighter stroke drawn behind text over visible lines only (`HighlighterSelection`), never a text attribute; Select All on 1 MB costs one screenful.
+- Table Reformat refuses on `\|` and backticks (it splits on every pipe when writing back) and re-emits delimiter colons from the original row.
 
 **History** (`editor-behavior.md` § History)
-- History in iCloud is one record per device per document, merged on read (`HistoryMerge`); a device writes only its own record, a missing passage never deletes another device's versions, and only an explicit Delete Version writes a tombstone (`noteVersionDeleted`, called by Delete Version with the history from before the delete — the engine removes a two-version passage whole, which alone writes none).
+- History never writes into the document; the store is in Application Support, empty until a version is kept.
+- Normal writing draws no history markers; History mode's receded ink is a temporary attribute, never text storage.
+- History-mode steps are undo-disabled (stand-in `UndoManager`) and collapse into one undoable edit on exit plus a version-restore action.
+- User edits reach History only via `shouldChangeText(in:replacementString:)`, trimmed by `HistoryUndoCollapse.unambiguousEdit` (iPhone uses the same helper); History's edits run in `performHistoryEdit {}`; binding writes call `noteWholeTextReplacement()`. Untrimmed, one ⌘Z dropped every passage.
+- `PassageHistoryText.locate` returns nil without a clear margin (`max(4, 25%)`) between identical occurrences: history may vanish, wrong text is never replaced.
+- Prune deletes history only on positive evidence (file in Trash, or folder listable and file absent), off main; a missing volume is not evidence.
+- `reloadFromStore()` (Clear History) replaces the engine before leaving History mode, or leaving writes the old history back.
+- iCloud History is one record per device per document, merged on read (`HistoryMerge`); only explicit Delete Version writes a tombstone (`noteVersionDeleted`).
 - Every History file access goes through `CoordinatedFileAccess`.
-- Never fold another device's History record into your own: a move or former-path retire MOVES each record file under its own name, and document absence never deletes another device's record (only its 30-day `writtenAt` does). This device's engine drops passages it cannot locate, so a record it writes may lack them — add-wins holds only while every record stays separate. Shared writes run on the shared store's queue; `load` never reads a record that is not downloaded.
+- Never fold another device's record into yours; moves move each record under its own name; absence never deletes another's record (only its 30-day `writtenAt`). Moving out of the container reads every record first (`loadForMove`) and keeps the shared folder if any read fails.
+
+**Change marks** (`editor-behavior.md`, `files-sidebar.md` § Amber dots, `iphone-app.md`)
+- Marks (orange, AI ink, amber dots) are display state only: never text storage, undo, or file. Mac `DocumentChangeMarks` in the window's `ChangeMarksStore`; iPhone `OpenDocument.changeMarks`. Drawn only for the length they describe.
+- Edits reach marks only through the editor's one edit hook, trimmed by `DocumentChangeMarks.minimalEdit`; untrimmed, Find & Replace wipes every mark.
+- A reload's diff runs off main and lands only if no newer reload started and the text still matches exactly. Orange draws under the selection, visible lines only; History and AI review suppress marks.
+- Every Lineform write records its bytes (`noteWrite`) after success, or the writer's own save shows a dot; new write paths must call it.
+- Records are made lazily, never at launch; the iCloud key-value store is Release-only and off under XCTest; dots computed off main while Files is visible. The kvstore entitlement is Release-only on both apps (regenerate both profiles).
+
+**AI actions** (`editor-behavior.md` § AI, `app-integration.md` § Bring your own AI)
+- AI never changes Markdown structure: only `MarkdownStructureMap` prose is sent, every revision and every accept passes `MarkdownStructureGuard`. A new `MarkdownTokenKind`/`MarkdownBlock` case needs a deliberate protection rule (`MarkdownStructureInventoryTests`).
+- No network unless connected and the writer chose an action. The exception is the Connect tap: `AIConnectionCheck.verify` sends one fixed prompt before storing the key. `resolvedConnection()` is the only Keychain read, only inside `AIActionController.run`.
+- Suggestions stay out of text storage until accepted (`AIReviewTextView` overlay; editor refuses edits while `isAIReviewActive`). Each accept is one undo group via `replaceCharacters`, never `applyWholeTextReplacement`.
+- Leaving `.reviewing` by any path collapses the selection to the passage's text end (`collapseSelectionForAI`), or the next keystroke replaces the passage.
+- One AI action records History once when the review ends (per changed paragraph); abandon records nothing; a late reply after the text changed is discarded.
+- API keys live only in the Keychain (`SystemAIKeychain`, not synchronizable); never UserDefaults, files, or logs.
+- Mac drawer and iPhone sheet share `AIConversation` and `AIConversationView`; memory only, gone on close; it only drives `AIActionController`. Prompt words match on device; re-entry only via `restoreReview` / `applyAssumption`.
+- Whole-document AI goes through `WholeDocumentAIPolicy` (run ≤1,500 words, confirm above, refuse past `AILimits` before the Keychain read). Wording about what is sent names both cases: selected passage, or the whole document when chosen.
 
 **Rendering** (`rendering.md`)
-- Every INSERTION path (Return, list continuation, Insert Table, Tab's appended row, Reformat, image drop/paste) writes `MarkdownLineEnding.inForce(at:in:)`, never a bare `\n` — the document's endings are preserved, never normalised. It reads the caret's own line, never the whole document (per-keystroke). `ImageInsertionText` was outside this sweep and left a lone LF in Windows-authored files.
-- Anything tracking fenced-code state across lines uses `MermaidFence.openingMarker`/`isClosingFence` (same delimiter character, closing run at least as long) — never a flag toggled on "starts with ``` or ~~~". A toggle disagrees with the renderer on any note *about* Markdown: it closed on an inner fence, so `MarkdownOutlineParser` listed headings that only exist inside code AND dropped every real heading after them.
-- Code reading RAW document text (where offsets matter and `markdownSourceLines` can't be used) trims with `markdownLineTrimCharacters` = whitespace + `\r` + U+FEFF. `MarkdownWritingToolsProtection` must apply it in BOTH the whole-document passes and the scoped `isWhitespace` walk, which have to stay in agreement. Never split Markdown on `CharacterSet.newlines` — it splits `\r` and `\n` separately, so every CRLF yields an empty line (this doubled the document in Convert to Plain Text).
-- `markdownSourceLines(in:)` is the ONE splitter every renderer uses. It strips a CRLF file's `\r` (without it no code fence ever closes and the document collapses into one code block) while reporting each line's range in the ORIGINAL text (the stripped `\r` still occupies a UTF-16 unit, so recomputed offsets drift and misaim checkbox toggle, Reconnect, copy, and scroll restore). Never fix CRLF by normalising the document text — that rewrites the user's file.
-- A leading UTF-8 BOM is stripped like the `\r` — but it PRECEDES the line's text, so `markdownSourceLines` moves the range's `location` past it rather than only growing its length. `MarkdownHeadingParser`, `MarkdownHeadingEditing.classify`, `LinePrefix`, and `frontMatterRange` skip it too: had only the reader learned about it, ⌘1 on a BOM'd heading would stack a second marker. Never strip it from the document text.
-- `MarkdownRangeAnalyzer` is the FOURTH implementation of code spans and links (with the renderer, the HTML emitter, and the appex) and must carry the same `(?<!\\)` and BOM handling. Without them the editor coloured escaped text as code — which also switched live spell checking OFF over prose, since `MarkdownSpellCheckRegions` suppresses those kinds.
-- Anything comparing against a line-anchored construct in RAW document text splits on `"\n"` only. `NSString.getLineStart` also breaks on a lone `\r`, U+2028 and U+0085, so `isInsideCodeOrFrontMatter` saw line boundaries the renderer does not and reported "inside code" for prose.
-- The mermaid orientation flip and the supported-type routing are coupled to the pinned BeautifulMermaid version. Re-check both if the pin moves, or diagrams render upside down or as garbage flowcharts. `uprightForMacOS` returns nil rather than the un-flipped image when its context allocation fails — handing back the input would put a MIRRORED diagram on screen.
-- `MermaidSource` is the ONE definition of "what part of a mermaid block is the diagram". Front matter must be stripped AT THE SEAM before BeautifulMermaid, which reads `---` as the first line and throws. The classifier looked past front matter while the library did not, so a valid `title:`-prefixed diagram took the `.failed` path: no diagram, and 2,000 characters of the user's document written to the on-disk log — the path reserved for genuine library bugs.
-- A number parsed out of document text must be BOUNDED before any `Int` conversion. This is the ordered-list `Int.max` rule generalized: `MermaidPieChart` accepted any positive `Double`, and the legend's `String(Int(v))` trapped on `inf` and on any value above `Double(Int.max)` — a hard crash in Read, Split, Export, and Print.
-- A source range recorded for a rendered block takes BOTH endpoints from `lineRanges`, never a length recomputed from the rendered body. The body is joined from CR-stripped lines while `lineRanges` measures the original text, so on a CRLF file the code-block copy pill put truncated code on the pasteboard, losing one character per body line.
-- Math images must stay CGImage-backed, or block math exports upside down in PDFs.
-- Convert to Plain Text must leave CODE verbatim: fenced bodies tracked with `MermaidFence`, and the inline strips + `unescape` applied only to the runs BETWEEN code spans. It rewrites and autosaves the user's file, and a whole-document unescape halved every doubled backslash in their code (`r"\\d+"` → `r"\d+"`). Its link/image patterns exclude `\n` for the same reason `MarkdownInlineSyntax` does — without it an unclosed `](` paired with a `)` on a later line and DELETED the line between.
-- `LinePrefix` skips a BOM for matching but must NEVER copy it into the continuation; and a list marker requires a following space or tab, matching `MarkdownBlockGrouping`'s `[ \t]+` — accepting a bare `-` made Return ERASE the character the writer just typed.
-- `MarkdownInlineSyntax` is the ONE emphasis definition — screen, HTML export, read-aloud, and Convert to Plain Text all read it. Underscore emphasis must NEVER fire inside a word (`make_test_file` rendered as "maketestfile", everywhere, including the file that conversion rewrites) and asterisk emphasis must never fire when flanked by spaces (`2 * 3`). `__bold__` stays unsupported on purpose: in prose it is nearly always a dunder. The Quick Look appex mirrors these by hand — it cannot import the file — including an `.image` pattern ordered BEFORE `.link`, or the link rule claims an image's `[alt](path)` and strands the `!` in the Finder preview.
-- Every inline walk that appends plain runs between tokens must `unescape` them — `inlineMarkdown`, `inlineWithMath`, and `MarkdownHTMLRenderer.inlineHTML` are three implementations of one loop, and `inlineWithMath` had the lookbehind without the unescape, so adding one `$x$` to a line turned off escape processing for the whole line.
-- Every `MarkdownInlineSyntax` opener carries `(?<!\\)` AND `unescape(_:)` runs on the plain runs between tokens. They are one feature: without the lookbehind `` \`x\` `` opened a code span and ate the backticks; without the unescape, declining to open left a bare `\*` on screen. Never unescape a code span's contents or a link/image DESTINATION.
-- A path written into `![](…)` goes through `ImageLinkRewrite.markdownDestination(for:)` — a bare `)` ends the destination, so `photo (1).png` produced a link the app could not parse back. `ImageResolver` resolves the literal path FIRST, then its percent-decoded form (never the other way round).
-- NEVER declare a static CJK `.cascadeList`. CoreText's implicit substitution is locale-informed AND metric-compatible with the primary face (it picks optically-sized UI variants, and a bold conversion resolves CJK to a BOLD face on its own); a hardcoded list can only name the taller public families, which made line heights uneven inside one document and re-paginated exports. This was built, measured and removed — `CJKFontFallbackTests` pins the platform behaviour, including uniform mixed-script line heights for the system-derived faces (SF Pro, Monospaced). Non-system families (New York, Helvetica) have their own CJK metrics and were never uniform — that predates this branch and is not a defect to fix.
+- Every insertion path writes `MarkdownLineEnding.inForce(at:in:)`, never bare `\n`; it reads only the caret's line.
+- Fenced-code tracking uses `MermaidFence.openingMarker`/`isClosingFence`, never a toggle, which misreads notes about Markdown.
+- Raw-text trims use `markdownLineTrimCharacters` (whitespace, `\r`, U+FEFF), in both `MarkdownWritingToolsProtection` passes. Never split on `CharacterSet.newlines` (CRLF doubles lines).
+- `markdownSourceLines(in:)` is the one splitter: strips `\r` but reports ranges in the original text. Never normalise the document's line endings.
+- A leading BOM is skipped like `\r` (range `location` moves past it) in `markdownSourceLines`, heading parser/editing, `LinePrefix`, `frontMatterRange`; never strip it from the text.
+- `MarkdownRangeAnalyzer`, the renderer, HTML emitter and appex all carry `(?<!\\)` and BOM handling for code spans and links, or spell checking turns off over prose.
+- Line-anchored comparisons on raw text split on `"\n"` only; `getLineStart` also breaks on `\r`, U+2028, U+0085.
+- Mermaid orientation flip and type routing are tied to the pinned BeautifulMermaid; re-check when the pin moves. `uprightForMacOS` returns nil, never the unflipped image, on allocation failure.
+- `MermaidSource` defines the diagram part; strip front matter at the seam before BeautifulMermaid.
+- Bound any number parsed from document text before converting to `Int` (`MermaidPieChart` crashed on `inf`).
+- A rendered block's source range takes both endpoints from `lineRanges`, never a recomputed body length (CRLF truncation).
+- Math images stay CGImage-backed, or block math exports upside down.
+- `MathDelimiters.inlineSpans` and `backslashContentIsMath` are the one detector for `\(…\)`/`\[…\]`; `\]` closes only `\[`. The Quick Look appex mirrors it (`mathRanges`); `BackslashMathDelimiterTests` checks agreement.
+- Convert to Plain Text leaves code verbatim (unescape only between code spans) and its link patterns exclude `\n`; it rewrites the user's file.
+- `LinePrefix` never copies a BOM into continuation, and a list marker needs a following space or tab.
+- `MarkdownInlineSyntax` is the one emphasis definition (screen, HTML, read-aloud, conversion): no intra-word underscore, no space-flanked asterisk, no `__bold__`. The appex mirrors it, with `.image` before `.link`.
+- Every inline walk unescapes plain runs between tokens (`inlineMarkdown`, `inlineWithMath`, `inlineHTML`).
+- Every inline opener has `(?<!\\)` and plain runs get `unescape(_:)`; never unescape code-span contents or link/image destinations.
+- Paths written into `![](…)` go through `ImageLinkRewrite.markdownDestination(for:)`; `ImageResolver` tries the literal path before the percent-decoded one.
+- Embedded pictures never rewrite the file: Write folds `data:image` into a layout-only chip (`EmbeddedImageFoldIndex`). Linked ⇄ Embedded only on the writer's choice, one undo step, refused if the line changed.
+- Never declare a static CJK `.cascadeList`; CoreText's implicit substitution keeps line heights uniform (`CJKFontFallbackTests`).
 
 **Export** (`export-and-print.md`)
-- `com.apple.security.print` must stay in BOTH entitlements files or printing fails outright.
-- Save As → Markdown must drive `NSDocument.save(to:ofType:for:.saveAsOperation)`. A raw `Data.write` leaves the in-app document detached from the file.
-- HTML export drops `javascript:`/`vbscript:`/`data:text/html` LINK destinations (text still renders). That is a closed set of executable schemes, not a URL policy — never grow it into a sanitizer, and leave image `src` alone (`data:image` is legitimate).
-- HTML export is ONE-TO-ONE with the source: image paths, link URLs, and remote URLs are emitted exactly as written — never resolved, rewritten, or inlined. Only generated math/mermaid images embed. Special cases accumulating here mean a non-one-to-one default crept back in.
-- PDF export must go through `writePDFAtomically`. `NSPrintOperation` writes straight into its target, so a direct write truncates the file being overwritten.
+- `com.apple.security.print` stays in both entitlements files, or printing fails.
+- Save As → Markdown drives `NSDocument.save(to:ofType:for:.saveAsOperation)`; a raw write detaches the document.
+- HTML export drops only `javascript:`/`vbscript:`/`data:text/html` link destinations; never grow it into a sanitizer, leave image `src` alone.
+- HTML export is one-to-one with the source: paths and URLs emitted as written; only generated math/mermaid images embed. Special cases mean a non-one-to-one default crept in.
+- PDF export goes through `writePDFAtomically`; `NSPrintOperation` truncates the target in place.
 
 **Build config and app shell** (`app-integration.md`)
-- `AppIntents.framework` must stay LINKED in the app target's Frameworks phase. `import AppIntents` alone is not enough: without the link no `Metadata.appintents` is emitted and the Shortcuts/Spotlight/Siri actions silently never register. **This already shipped broken once.** Verify `Contents/Resources/Metadata.appintents` exists after any build-config change.
-- No updater, external helper, or unsandboxed nested executable may be added. A `com.apple.security.temporary-exception.*` entitlement is a review flag by itself. `ReleaseResourceTests` asserts the absence of updater metadata and the mach-lookup exception, and asserts `LSApplicationCategoryType` + `ITSAppUsesNonExemptEncryption` are present — submission is rejected without the first.
-- Every nested bundle must be signed correctly, and the Quick Look appex keeps its OWN sandbox entitlements. Xcode signs nested bundles from the App Store archive, and **Organizer's Validate App is the gate that catches a wrong or unsandboxed one**. Adding an app extension or embedded binary means re-validating before upload.
-- `MainMenuIconDecorator` observes every `NSMenu` in the process (a detached SwiftUI `CommandMenu` has no supermenu to test), so any menu it must not touch carries `MainMenuIconDecorator.excludedMenuIdentifier`. Without it the editor's right-click menu came up wearing main-menu SF Symbols.
-- Main-menu icons must be applied to the menu that POSTS the notification, never by walking `NSApp.mainMenu` on a tracking hook. SwiftUI builds `CommandMenu` replacements DETACHED and swaps them in, so the walk decorates the outgoing menu while the bare one is drawn. `didAddItem` is not enough on its own: SwiftUI updates a `CommandMenu`'s EXISTING items in place when it opens, clearing `image` with no insertion to observe, which is why `didChangeItem` is observed too — the `isDecorating` guard is what keeps our own `image` writes from feeding back.
-- Cold launch and Dock reopen create an untitled document only when there are no visible windows, no open documents, and no first-launch intro to present. Removing any guard can duplicate a file-open document or cover the intro.
-- Changing the default Markdown handler is always an explicit user action through `NSWorkspace.setDefaultApplication`; keep `LSHandlerRank` at `Alternate`, exclude `.txt`, and never add a helper, installer, entitlement, or Finder automation for it. The one-time invitation becomes eligible only on a launch after the first Markdown use; Settings remains the durable action.
+- `AppIntents.framework` stays linked in the app target (shipped broken once). After build-config changes, check `Contents/Resources/Metadata.appintents` exists.
+- No updater, external helper, unsandboxed nested executable, or `temporary-exception` entitlement. `ReleaseResourceTests` checks this and the required Info.plist keys.
+- Every nested bundle is signed correctly and the Quick Look appex keeps its own sandbox entitlements; Organizer's Validate App is the gate. Re-validate after adding an extension or binary.
+- Menus `MainMenuIconDecorator` must not touch carry `excludedMenuIdentifier`.
+- Main-menu icons are applied to the menu that posts the notification (SwiftUI swaps detached menus); observe both `didAddItem` and `didChangeItem`, guarded by `isDecorating`.
+- Document windows stay non-restorable (`isRestorable = false` in `ChromeView.viewWillMove(toWindow:)`); `applicationShouldRestoreApplicationState` does nothing on macOS.
+- Launch and Dock reopen create an untitled document only with no visible windows, no open documents, and no intro to show.
+- Default Markdown handler changes only by explicit user action via `NSWorkspace.setDefaultApplication`; `LSHandlerRank` stays `Alternate`, `.txt` excluded.
+- Development and QA builds must not pile up duplicate Lineform Quick Look entries in Login Items & Extensions: reuse a stable build location, record the baseline, clean up only task-created copies and registrations, never blanket-reset, and report gaps.
 
 **Localization** (`app-integration.md`)
-- Text that renders DOCUMENT CONTENT (callout labels, Markdown syntax) is never localized — HTML export is one-to-one with the source and the Quick Look appex mirrors the renderers by hand. Only app chrome localizes.
-- UI strings route through `String(localized:)` with the English text as the catalog key. A bare literal at an AppKit call site silently ships English in every other language — nothing fails, it just doesn't translate.
-- Never localize an enum `rawValue` — it is persisted identity (UserDefaults, file contents, test fixtures). Add a `title` property instead.
-- `MainMenuIconDecorator` resolves its title-keyed icons (all but the four rows exempted in `MainMenuIconDecoratorTests`) by localized menu title, so its runtime language must come from `Bundle.main.preferredLocalizations`, never `Locale.language.languageCode` — the latter collapses `zh-Hans` to `zh`, matching nothing and silently losing every title-keyed icon in Chinese.
-- Catalog membership is NOT localization. `Button(someString)` / `.alert(someString,…)` pick SwiftUI's VERBATIM overload, so a `String` constant ships English however complete the catalog is — localize at the DEFINITION site. `LocalizationSourceSweepTests` scans the source for this; its allowlist needs a reason per entry.
-- `String(localized:…locale:)` selects a value FORMAT, never an `.lproj`. Per-language assertions resolve through `Bundle(path: "<lang>.lproj")` — which is why `MarkdownReference.sections(in:)` and `Row.accessibilityLabel(in:)` take a bundle at all. The reference's 90-character sidebar ceiling then holds in EVERY language: the column does not get wider in German, so shorten the ENGLISH rather than raise the cap.
+- Text that renders document content (callout labels, Markdown syntax) is never localized; only chrome is.
+- UI strings use `String(localized:)` with English as the key; a bare AppKit literal silently ships English.
+- Never localize an enum `rawValue` (persisted identity); add a `title`.
+- `MainMenuIconDecorator` gets its language from `Bundle.main.preferredLocalizations`, not `Locale.language.languageCode` (loses `zh-Hans`).
+- `Button(someString)` uses the verbatim overload; localize at the definition. `LocalizationSourceSweepTests` checks; allowlist entries need a reason.
+- `String(localized:…locale:)` picks a format, not an `.lproj`; per-language tests load `Bundle(path: "<lang>.lproj")`. The 90-character sidebar ceiling holds in every language: shorten the English.
 
-- A perf gate's fixture must sit at the WORST case, not a convenient one. `MarkdownSpellCheckPerformanceTests` pinned the caret to the document midpoint while the prefix walk runs from offset 0 to the scope's end — so it measured exactly half the real per-keystroke cost, and the headroom above its floor was half what the numbers claimed.
+**Tests and verification**
+- Put perf-gate fixtures at the worst case, not a convenient one.
+- Keep the two test plans' quarantine lists in lockstep (`TestPlanGuardTests`).
+- Include `LocalizationSourceSweepTests` and `LocalizationCatalogTests` in every scoped `-only-testing` run; any added string can trip them.
+- Never construct an `NSWindow` in the default test plan (crashes the host); use `LineformHosted`.
+- The test host is the app, so `applicationDidFinishLaunching` runs every test run: guard outbound calls at the launch call site with `AnnouncementStore.isRunningUnderTests`.
+- For manual QA, open files with `open -a "$BUILT_PRODUCTS_DIR/Lineform.app" file.md`; bare `open` may launch an installed release.
+- Don't set `applicationIconImage` at runtime.
 
-**Verification**
-- The two test plans' quarantine lists must stay in lockstep (`TestPlanGuardTests`).
-- Three invariants above are now asserted rather than remembered: the print entitlement in both
-  configurations and the emitted `Metadata.appintents` (`ReleaseResourceTests`), and the rescan
-  debounce exceeding the FSEvents coalescing latency (`OutlineSidebarViewTests`). Each had already
-  shipped broken or could only be caught by hand.
-- The repo-wide gates (`LocalizationSourceSweepTests`, `LocalizationCatalogTests`) belong in EVERY scoped `-only-testing` run, not only runs whose feature is localization. Any change that merely ADDS a hard-coded string trips the sweep, so scoping a run to the feature's own suites left that gate red across three tasks undetected.
-- Never construct an `NSWindow` in the DEFAULT test plan — it crashes the test host. Window-hosting tests belong in `LineformHosted`.
-- The test host IS the app, so `applicationDidFinishLaunching` runs on EVERY `xcodebuild test`. Anything wired there that calls out — network, XPC, a daemon — fires once per test run unless it is guarded by `AnnouncementStore.isRunningUnderTests` (`XCTestConfigurationFilePath`). The announcement check shipped without that guard and made the suite issue a live request to the production feed. Guard at the LAUNCH CALL SITE, never inside the method under test, or the tests for it become silent no-ops that still pass.
-- When QA'ing a build by hand, open files with `open -a "$BUILT_PRODUCTS_DIR/Lineform.app" file.md`. A bare `open file.md` hands the file to whatever Lineform Launch Services prefers — usually an installed release — and reads exactly like your fix failing.
-- Development and QA builds must not accumulate duplicate Lineform Quick Look entries in macOS System Settings ▸ General ▸ Login Items & Extensions. Temporary test app copies have been reported as the cause: minimize disposable `.app` copies and reuse a stable build location where possible. Record the pre-task entries and their app paths; after build/QA work, clean up task-created temporary artifacts and their extension registrations, then verify that no additional duplicates remain compared with that baseline. Scope cleanup to confirmed task-created artifacts and registrations, preserve installed apps, user data, and required release archives, and follow the iCloud safety rules below. Never use blanket registration resets. Report any verification gaps, including unavailable baseline or UI checks and cleanup that could not be completed safely. This is a standing workflow rule only: this note does not implement automatic prevention or clean existing duplicates.
-- Do not set `applicationIconImage` at runtime.
+## iPhone app and shared package
 
-## Architecture Map
+- `LineformiOS` (iPhone only, iOS 26+, portrait except Read and slides) shares the Mac's listing, bundle id and build, and links `LineformCore`. Before changing it, read `docs/architecture/iphone-app.md` (start with § At a glance).
+- `Packages/LineformCore` is shared by both apps. It never imports SwiftUI, Cocoa or WebKit, uses AppKit/UIKit only under `Platform/` or `Markdown/Rendering/` inside `#if os(macOS)`, and never depends on the app (`PackagePurityTests`). Rules for access control, strings, render golden and gates: `docs/architecture/shared-package.md`.
+- Never link `LineformCoreTestSupport` into `LineformTests` or `LineformiOSTests`.
+- iPhone Debug has no iCloud (same as Mac); don't add it. The iPhone editor stays TextKit 1.
 
-Important directories:
+## iCloud storage
 
-- `Lineform/App`: app entry point, menu commands, notifications, and update-check wiring.
-- `Lineform/Documents`: document model, UTF-8 Markdown/text file read/write, save status.
-- `Lineform/Editor`: editing container, TextKit bridge, syntax highlighting, formatting commands, writing tools protections.
-- `Lineform/Preview`: Markdown preview rendering and preview view bridge.
-- `Lineform/Outline`: Markdown heading parser and outline sidebar UI.
-- `Lineform/ReadingExperience`: reading profiles, presets, themes, fonts, and reading experience controls.
-- `Lineform/Resources`: bundled privacy/help/release/accessibility docs.
-- `LineformTests`: XCTest coverage for app behavior, editor behavior, reading experience, and Markdown handling.
-- `docs`: deeper project docs, including implementation specs and plans.
-
-Prefer existing module boundaries. Do not move responsibilities across directories unless the change clearly improves maintainability and is directly needed.
-
-`docs/architecture/` mirrors these areas in prose. It is the long-form half of this file: the same
-load-bearing detail, moved out so this one stays scannable and cheap to load every session. When you
-touch an area, read its file first and update it in the same change — that is where new decisions,
-rejected alternatives, and "do not retry this" notes belong. Keep only rules that apply *always* in
-this file.
-
-## Shared package (LineformCore)
-
-`Packages/LineformCore` is a local Swift package (macOS 14 / iOS 26, Swift 6) that
-the app links statically. Its only dependencies are BeautifulMermaid 1.0.4 and SwiftMath 1.7.3, pinned
-exactly as the app pins them (the package commits its own `Package.resolved`; the app target no
-longer links the two products directly). It holds Markdown parsing and HTML rendering
-(`Markdown/`), the Read/Preview attributed-string renderer, its image, Mermaid, pie and math
-providers and the export content (`ExportContent`) (`Markdown/Rendering/`), editing commands (`Editor/`), search and the file tree model (`Search/`), reading
-profiles, speech, themes, fonts, palettes, export paper sizes (`ExportPaperSize`) and `LineformDesign` (`ReadingExperience/`), History, save status, the Markdown file codec, the live-reload file watcher, and the file pieces the iPhone app uses (document naming, the save folder, the folder monitor and the autosave planner) (`Documents/`), the AI model,
-clients and Keychain (`AI/`), announcements and the update check (`App/`). Its tests live in
-`Packages/LineformCore/Tests/LineformCoreTests`. The editor logic both apps share is in the package too:
-token scoping (`MarkdownTokenScope`), token styling (`MarkdownTokenStyler`, in `Markdown/Rendering/`
-because it writes to `NSTextStorage`), `MarkdownSpellCheckRegions`, `MarkdownStructureMap`,
-`EditorReadingLayout`, `TypewriterScroll` and `ImageFileNaming`. The Files pieces both apps use are package code too: the tree scan
-(`OutlineFileScanner`), the rename rule (`FileRenaming`), the outline tree (`MarkdownOutlineTree`),
-the persisted key names and defaults (`LineformSettingKeys`) and the save-state and count wording
-(`DocumentStatusText`); the Mac keeps `items(in:)`, `SidebarFileRenaming`, `outlineTree(from:)`,
-the `…Key` constants and `EditorStatusFormatter` as forwarders. The iPhone editor also calls the
-package editing commands both apps already shared (`MarkdownListContinuation`,
-`MarkdownTableEditing`, `MarkdownHeadingEditing`, `MarkdownFormattingCommand`,
-`MarkdownWritingToolsProtection`, `ImageInsertionText`, `ImageLinkRewrite.markdownDestination`),
-so its edits, protected ranges and image links match the Mac. The Mac keeps its old names
-(`MarkdownSyntaxHighlighter.highlight`/`refreshTokens`/`scopedTokenRange`/`tokens(in:scope:)`,
-`LineformTextView.typewriterScrollOrigin`, …) as one-line forwarders, so Mac output is unchanged.
-A few pure-looking files still stay in the app (`AIActionController`, `AISentenceSplitter`,
-`DocumentHistoryController`); the list and the reasons are in
-`docs/notes/shared-package-baseline.md`.
-
-- **Purity.** The package never imports SwiftUI, Cocoa or WebKit, and never uses an app type.
-  AppKit and UIKit are allowed only inside an `#if os(macOS)` / `#else` branch, and only in files
-  under `Sources/LineformCore/Platform/` or `Sources/LineformCore/Markdown/Rendering/` (exact path
-  prefixes, subfolders included). Every other file is platform-neutral. `PackagePurityTests`
-  enforces this for `LineformCore` and `LineformCoreTestSupport`. If a file needs an app type,
-  split the pure part out. Never add a dependency from the package to the app.
-- **Platform seam.** `Sources/LineformCore/Platform/` holds the typealiases `PlatformColor`,
-  `PlatformFont`, `PlatformImage`, `PlatformEdgeInsets` and `PlatformMutableParagraphStyle`
-  (`NSColor`/`UIColor` and so on: typealiases, never wrappers) and the helpers that branch for
-  you (`lineformSRGB`, `lineformCalibratedWhite`, `lineformSRGBComponents`, `lineformLink`,
-  `lineformText`, `lineformTextBackground`, `lineformFont(_:adding:)`). Branch only on
-  `#if os(macOS)` / `#else` (iOS); no other platforms. The macOS branch is always the exact
-  AppKit call the app made before the move (`NSColor(calibratedWhite:)` stays calibrated,
-  `NSFontManager` trait conversion stays, `NSScreen.main` is read at each render through the
-  computed `RenderDisplayMetrics.current`), so Mac output does not change. iPhone-side choices
-  and limits are in `docs/architecture/rendering.md`.
-- **Render golden.** `LineformTests/RenderGoldenTests` pins the Mac renderer's attributes and
-  pixels for `LineformTests/Fixtures/render-golden/corpus.md` against `golden.txt`, which records
-  the macOS version and the main screen's scale (both tests skip on a mismatch). Re-record it
-  only for a deliberate visual change, in its own commit, with before and after screenshots;
-  never to make a refactor pass. Recording: run with `RECORD_RENDER_GOLDEN=1`
-  (`TEST_RUNNER_RECORD_RENDER_GOLDEN=1` from `xcodebuild`). The Debug test host is sandboxed, so
-  the file is written to the app container's `tmp` folder; copy it into the repo by hand.
-- **Golden after a macOS update.** When the local macOS version changes, `RenderGoldenTests`
-  skips. Re-record the golden in its own commit, on the new OS, from a commit where the Mac
-  output is known good, and include before and after screenshots.
-- **Access control.** Make `public` only what the app uses. That includes an explicit `public init`
-  for every struct the app constructs, because memberwise inits are internal. A public type loses
-  its implicit `Sendable`, so add it where Swift 6 needs it. No `@_exported`, `@_spi` or `open`.
-- **Strings.** In the package, `String(localized:)` takes `bundle: .module`. A public default
-  argument uses `Bundle.lineformCore`, because it cannot name the internal `.module`. Package keys live in
-  the package catalog (`Sources/LineformCore/Resources/Localizable.xcstrings`, all six languages).
-  Move keys with `scripts/move-strings.py`. Use `--keep-in-app` when app code still uses the key:
-  it then stays in both catalogs, and `LocalizationCatalogTests` requires the two entries to be
-  identical. Per-language tests for package strings read `.lproj` folders from
-  `Bundle.lineformCore`.
-- **Gates.** `xcodebuild test -scheme LineformCore -destination 'platform=macOS'` from
-  `Packages/LineformCore` (not `swift test`: some toolchains' command-line SwiftPM does not
-  compile the `.xcstrings` catalog, so the per-language tests fail), then the same package on iOS,
-  `xcodebuild test -scheme LineformCore -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'`
-  from `Packages/LineformCore` (CI only builds the iOS tests), then the default plan (it also runs
-  `LineformCoreTests`), then the hosted plan when the change calls for it (see Verification
-  Commands). Run `xcodebuild clean` after changing the package catalog, or the app tests can read
-  a stale bundle.
-- Do not link `LineformCoreTestSupport` into `LineformTests`. It makes Xcode build `LineformCore`
-  as a dynamic framework, and the package's resource-bundle lookup breaks. `LineformTests`
-  compiles `AITestDoubles.swift` through a file reference instead.
-- The app's Debug build compiles at `-O`, because the target sets no `SWIFT_OPTIMIZATION_LEVEL`.
-  SwiftPM builds the package's Debug at `-Onone`. So moved code is slower in Debug only, and
-  `MarkdownSpellCheckPerformanceTests`' Debug ratio reads differently from an optimised build.
-  Measure performance with Release optimiser settings (method in the baseline note, § Task 4).
-
-## iPhone app (LineformiOS)
-
-The iPhone app is the `LineformiOS` target in `Lineform.xcodeproj`, with its sources in
-`LineformiOS/` and tests in `LineformiOSTests/`. It shares the Mac's App Store listing, bundle
-identifier (`com.lineform.app`), version and build, and links `LineformCore`. Minimum iOS 26.0,
-iPhone only. Details: `docs/architecture/iphone-app.md`.
-
-- **Scheme and tests.** The shared `LineformiOS` scheme runs `LineformiOS.xctestplan`:
-  `xcodebuild test -project Lineform.xcodeproj -scheme LineformiOS -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'`.
-  CI only builds these tests (`build-for-testing` for `generic/platform=iOS Simulator`). The Mac
-  scheme and its archive never build the iOS target. Never link `LineformCoreTestSupport` into
-  `LineformiOSTests`.
-- **Debug has no iCloud.** `LineformiOSDebug.entitlements` is empty, the same rule as the Mac's
-  Debug. Debug builds and tests always save to the on-device folder (On My iPhone › Lineform).
-  Only Release carries CloudDocuments for `iCloud.com.lineform.app`. Do not add iCloud to Debug.
-  Tests inject a temporary save folder and never touch the real container.
-- **Autosave.** `AutosavePlanner` decides every save. A new document saves as soon as it has
-  text, named from its first line; an Untitled document with nothing typed creates no file.
-  While the name follows the first line, editing that line renames the file; a user rename or an
-  opened file is never renamed automatically. Saves run 1 s after the last keystroke, at once on
-  `scenePhase` `.inactive` or `.background` inside a background-task assertion, and before another
-  document replaces this one. There is no "Not saved" state and no Save / Don't Save prompt. If
-  that save fails, the current document stays (its text is never replaced) and a small calm notice
-  shows. An open file deleted elsewhere, or moved into a Trash folder, keeps its text on screen and
-  is never written back; the next change saves it as a new document. A new file is created with a
-  non-replacing write. Every open reads off the main thread; a file with no local copy is downloaded
-  first, and an outdated local copy opens at once while the newer version downloads. A reload read that a save overtook is read again, never applied stale. After iOS ends the app, `@SceneStorage` reopens the open file from its
-  bookmark.
-- **TextKit 1.** The editor is `UITextView(usingTextLayoutManager: false)`, matching the Mac
-  editor's TextKit 1 stack. Do not switch it to TextKit 2.
-- **Spell check.** The system checker is off (`spellCheckingType = .no`); `SpellCheckPass` runs
-  `UITextChecker` over `MarkdownSpellCheckRegions.checkableRanges` of the visible window plus
-  2,000 characters, 0.4 s after typing and after a scroll, never during marked text. Underlines
-  are drawn by a shape layer and never stored in the text. Like the Mac's path it must never call
-  `MarkdownWritingToolsProtection.ignoredRanges` or `MarkdownRangeAnalyzer.ranges(in:)`;
-  `SpellCheckTests.testSpellPassIsScopedRatio` guards it. Writing Tools is `.none`, as on the Mac.
-- **No stored property with a default on `LineformTextView`.** UIKit builds it through the
-  `textViewUsingTextLayoutManager:` factory, on which Swift's property initializers never run and
-  memory is zeroed instead (a `let spellCheck = SpellCheckPass()` read as nil and crashed; an
-  optional `CGPoint` read as `(0, 0)`, not nil). Put new state in `LineformTextView.State`, the
-  one object made on first use, behind a computed property. `EditorConstructionTests` reads every
-  value through each init path.
-- **Image paste.** A pasted or dropped image is a PNG (`UIImage.pngData()`) written with a
-  coordinated, never-overwriting write into `images/` beside the document, named by
-  `ImageFileNaming`, with its link on its own line (`ImageInsertionText`). A string on the
-  pasteboard always pastes as text in `paste(_:)`; `paste(itemProviders:)` (paste and drop)
-  decides from its providers only. A document never saved is saved first (`OpenDocument.flush`);
-  if that fails, nothing is inserted. Never write an image outside the document's own folder or
-  the save folder: when that folder is not writable, insert nothing and show the short image
-  notice (no Application Support fallback). An image lands only in the document that was open
-  when its paste or drop started. Image-only lines never name a document (`DocumentNaming`).
-- **Write, Read and Preview.** `ModeSwitch` (the Mac's segmented control, value for value) floats
-  at the top centre with no bar; the mode lives in `@SceneStorage("displayMode")`. A switch keeps
-  the top paragraph (`ModePositionKeeper`, 14 pt top probe). Read is `LineformReadView`, a
-  non-editable TextKit 1 `UITextView` that always renders with real `RenderDisplayMetrics` (the
-  view's `displayScale`, the window's height), never the placeholder default. Read edits the
-  document only through checkboxes and Reconnect, applied by the always-mounted editor as one
-  ranged edit with its own undo, then `OpenDocument.edit(_:)`: ONE undo history in every mode, and
-  ⌘Z or shake undoes a Read edit in Write, Read or Preview. A checkbox toggle or a Reconnect pick is
-  refused when the text changed since the render, and Copy never edits. Preview is the editor over Read; linked scrolling copies the
-  inset-normalised distance from the top, clamped, with an echo guard and no block mapping.
-  Images load only from the document's folder or a Reconnect pick. Details:
-  `docs/architecture/iphone-app.md`, "Write, Read and Preview".
-- **First run.** On first launch only (`FirstRunGate`, per-device flag
-  `LineformiOSFirstRunCompleted.v1`, set when the writer reaches the document), `FirstRunOverlay`
-  shows the Mac's `FirstLaunchIntro/` wordmark writing itself, centred (referenced, not copied; file
-  URLs only, no network), then Get Started; that shrinks the wordmark to the top and brings in the
-  four points and Start Writing (`FirstRunCopy`, the one place the copy lives). Nothing advances by
-  itself. iPhone-only page changes go in through `FirstRunLineView.pageAdjustmentScript` and
-  `window.lineformIntro*` values the intro treats as absent on the Mac, so the Mac's intro is
-  unchanged. Scene-storage recovery wins over it, and the launch call site skips it under XCTest.
-  WebKit stays in the iPhone target, never in the package.
-- **Styling sheet.** The word menu's Themes opens `StylingSheet` (the "Aa" button is gone), the Mac's
-  Reading Experience panel with the same controls, order, ranges and wording
-  (`ReadingExperienceControls` in the package is the one definition both read). It writes only
-  through `ReadingProfileStore` (per device). While a slider is held (`StylingDrag`), the editor
-  skips the reading assists and the Read view skips rendering: on 1 MB they cost about 0.64 s and
-  1.2 s per change. Both catch up once when the drag ends. Details: `docs/architecture/iphone-app.md`,
-  "Styling sheet".
-- **History.** The word menu's History page (listed only when the document has history; tapping a
-  passage opens it) and Replace With… (the selection row, its one entry point) enter History mode: read-only editor, passages on a
-  wash drawn by `CAShapeLayer`s behind the text (never text attributes; the Mac's receded ink is not
-  drawn — phone exception), tap selects the innermost passage, ← / → / Esc on a hardware keyboard,
-  and `HistoryCard` at the bottom (levels, versions, Delete, "Type a replacement", Done). The store is
-  the Mac's router, made lazily (`LazyHistoryStore`: nothing at launch). Details:
-  `docs/architecture/iphone-app.md`, "History".
-- **Word menu.** One ⋯ button (`MoreButton`) opens `WordMenu`, a full-screen overlay (never a
-  sheet) on the Mac Settings wash (`WordMenuPalette`: white → #F1F1F1, or #2A2A2A → #1C1C1C for
-  every dark theme; never on the document screen): Files, Outline, Markdown Basics, Themes,
-  Settings, Export & Print, Read Aloud, History (only with history), Connect Your AI, About
-  Lineform. Navigation is INSTANT (no motion); the corner button is ✕ on the words and ← in a page.
-  Pages reach the editor only through `EditorCommands`, each command ONE undo step. Files rename,
-  Trash and moves between iCloud and On My iPhone are coordinated (`.forMoving`), never replacing,
-  unlike the Mac (ruling in `docs/architecture/files-sidebar.md`); Trash is `trashItem` only, and
-  nothing is scanned until Files or a file search is on screen. On My iPhone always shows beside
-  iCloud, and New Document in a folder saves there (`OpenDocument.newDocument(in:)`). Convert to
-  Plain Text / Markdown is the Mac's state machine verbatim (`TextFormatConversion`), through the
-  editor. Check Document Now (Settings) is the only whole-document spelling pass, and is never
-  scheduled. Settings are per device under the Mac's `Lineform.settings.*` keys (`AppSettings`);
-  Automatic Dark Mode applies the Mac's Quiet mapping from the trait collection's
-  `userInterfaceStyle`. Every menu ink is measured (`WordMenuTests.testPaletteContrast`). Details:
-  `docs/architecture/iphone-app.md`, "The word menu".
-- **Export, print, share, read aloud.** Same content as the Mac (`ExportContent`); `PhonePageLayout`
-  paginates, and a line taller than the page never ends pagination or drops content (pictures are
-  scaled to the page; any other tall line gets its own scaled page). UIKit calls
-  `PhonePrintRenderer`'s `numberOfPages`/`drawPage` OFF main: never hop to main there; render on
-  main beforehand. `OpenDocument.onDocumentSwap` is the only place read aloud stops on a swap.
-- **Selection row, comment field and AI.** A settled selection raises `SelectionRow` above the
-  keyboard or home indicator (`SelectionController`, 0.35 s): Ask AI (connected only), Heading,
-  Bold, Italic, Strikethrough, Code, List, Link, Blockquote, Replace With… (History's, where it
-  can keep the selection) and Another Word. It
-  never changes the system edit menu, and the app's own selections never raise it. Ask AI opens
-  the comment field (note, Action menu, Send; nothing is sent while marked text is composing).
-  The review is `AIReviewOverlayTextView`, a read-only overlay with an EMPTY undo manager, and the
-  editor refuses every edit path while `isAIReviewActive`; cards sit above the keyboard. Each
-  accept is ONE undo group through `applyRuleEdit`. The word menu's Connect Your AI ▸ Ask AI… sends
-  the whole document through the shared `WholeDocumentAIPolicy` (confirm above 1,500 words, refuse past
-  `AILimits` before the Keychain is read). History is the document's `PhoneHistoryController`
-  (`AIHistoryRecording`), the one `SelectionController.aiHistory` assignment in `DocumentScreen`:
-  AI is off in History mode, entering History ends a review, and History records once when a review
-  ends (abandoning records nothing), as on the Mac. Details: `docs/architecture/iphone-app.md`, "The
-  selection row and comment field" and "AI actions and the review".
-- **Updates, announcements, review prompt, App Intents** (`LineformiOS/Integration/`). The word
-  menu's About Lineform ▸ Check for Updates… is the Mac's command (`PhoneUpdateCommand`): only on a tap, one at a
-  time, and the lookup reads the iPhone's listing (`entity=software`, `kind` "software" only — the
-  store answers with the Mac entry until an iPhone build is listed, and that is "couldn't check").
-  Announcements are the Mac's store rules (`PhoneAnnouncementStore`: the switch gates the request,
-  once a day, checked when the scene becomes active, NEVER under XCTest at that call site), shown
-  as a small one-time sheet only when the page is idle (never over first run, the word menu,
-  History, an AI review or the keyboard). The review prompt is the Mac's policy
-  (`PhoneReviewPromptStore`, use = `OpenDocument.onConfirmedWrite`; the app's store is inert under
-  XCTest). New Lineform Note and Open in Lineform route through `OpenDocument` (`PhoneIntentRouter`,
-  attached after `prepare`); `AppIntents.framework` stays LINKED in the iPhone target too, and
-  `PhoneAppIntentsTests` asserts `Metadata.appintents`. Details: `docs/architecture/iphone-app.md`.
-- **Strings.** iPhone strings live in `LineformiOS/Localizable.xcstrings` (six languages), reusing
-  the Mac's translation for the same English text. `LocalizationSourceSweepTests` scans
-  `LineformiOS/` against that catalog. No iPhone string names a Mac or a sidebar
-  (`SettingsTests.testNoMacOrSidebarWordingInIPhoneStrings`); package text that differs by
-  platform (`MarkdownReference`) uses `#if os(iOS)` with its own keys, and the Mac's text stays
-  byte for byte.
-
-## iCloud Storage
-
-The Files sidebar's iCloud root is an app-owned iCloud Drive container (`NSUbiquitousContainers`,
-public document scope), owned by `OutlineFileBrowserStore`. Two rules are load-bearing and listed
-above; the rest — Debug/Release entitlement split, dimmed-vs-hidden root states, `ensureDownloaded`
-materialization, purge protection — is in `docs/architecture/files-sidebar.md`.
-
-App-owned containers are still subject to iCloud purge when macOS believes the app was uninstalled.
-The durable protections are operational, not code: ship updates through the App Store, which
-replaces the app in place (never instruct users to delete the old app and drag a new one), and do
-not run-then-delete locally built Release/Export copies of `com.lineform.app` while signed into the
-production iCloud account. TestFlight builds count as locally installed copies for this purpose.
+Ship updates only through the App Store, which replaces the app in place (never tell users to delete and re-drag). Don't run-then-delete local Release/Export or TestFlight copies of `com.lineform.app` while signed into the production iCloud account: macOS may treat it as an uninstall and purge the app-owned container. Details: `docs/architecture/files-sidebar.md`.
 
 ## Release Verification Gates (do not weaken)
 
-A historical signing incident and a workspace-bookmark defect both shipped despite green tests.
-Read `docs/postmortems/2026-07-02-launch-brick-and-file-access.md` before touching signing,
-certificates, provisioning profiles, or sandbox/bookmark code. Current release steps live in
+A signing incident and a workspace-bookmark defect both shipped despite green tests. Before
+touching signing, certificates, profiles, or sandbox/bookmark code, read
+`docs/postmortems/2026-07-02-launch-brick-and-file-access.md`. Release steps:
 `docs/release/app-store-release.md`.
 
-- The signing cert MUST be embedded in the app's provisioning profile. A mismatch passes
-  every static check but AMFI SIGKILLs the app at launch on every machine (this shipped
-  as 1.1.0 build 14). The same mismatch happened again on 2026-07-29 when Xcode reused a cached
-  profile after a capability change. After any cert or
-  capability change, dump the profile's whole `Entitlements` dict and read it; do not trust a
-  `plutil -extract` of a single dotted key, which silently returns nothing.
-- "It launches" is not "it works": before calling a release done, open a real document
-  from a workspace folder after a relaunch (the sandbox-bookmark path; a same-session
-  NSOpenPanel grant hides bookmark bugs). The workspace security scope is HELD by
-  `OutlineFileBrowserStore` for its lifetime — never revert to transient
-  start/stopAccessingSecurityScopedResource around the directory scan (that was the
-  1.1.1 file-access bug).
+- The signing cert has to be embedded in the app's provisioning profile; a mismatch passes static
+  checks but AMFI kills the app at launch (shipped as 1.1.0 build 14; recurred 2026-07-29 from a
+  cached profile). After a cert or capability change, dump and read the whole `Entitlements` dict;
+  `plutil -extract` on one dotted key silently returns nothing.
+- "It launches" is not "it works": before calling a release done, open a real document from a
+  workspace folder after a relaunch (a same-session grant hides bookmark bugs). The workspace
+  security scope is held by `OutlineFileBrowserStore` for its lifetime; never go back to transient
+  start/stop around the scan (the 1.1.1 bug).
 
 ## Verification Commands
 
-Two test plans (`Lineform.xctestplan`, `LineformHosted.xctestplan`). The split exists because a few
-tests host a real `NSWindow` + `NSHostingView`: load-sensitive and prone to test-host crashes.
-Background, failure modes, and the "is this a real regression or machine state?" recipe:
-`docs/notes/hosted-test-plan.md`.
+**What to test (owner, 2026-11-26).** The real failure points are losing or corrupting the
+writer's text: save, autosave, reload, files and folders, History, AI edits landing on the right
+text, odd input (CRLF, BOM, CJK, NFD), and export. Test those. Don't add tests that pin a design
+value (spacing, size, radius, colour, icon, animation end point) or grep app source; design changes
+are caught in the owner's simulator review. Thresholds that protect people (AA contrast, 44 pt
+targets, Reduce Motion) are fine. Every plan has a 60-second per-test timeout. While building, run
+the suites that cover the change; run the everyday plans once before a PR; run release plans only
+before a TestFlight or App Store build.
 
-**Default gate — the everyday command** (~1100 tests, seconds, crash-free; what CI and ⌘U run):
+Mac has two plans, `Lineform.xctestplan` and `LineformHosted.xctestplan`; the hosted one holds
+tests that host a real `NSWindow` and are load-sensitive. Background and the "regression or
+machine state?" recipe: `docs/notes/hosted-test-plan.md`.
+
+Default gate (~1100 tests, what CI and ⌘U run):
 
 ```sh
 xcodebuild test \
@@ -496,71 +263,83 @@ xcodebuild test \
   -parallel-testing-enabled NO
 ```
 
-**Hosted plan — opt-in**, before releases touching editor motion, drawer/inspector presentation,
-reload scroll behavior, or PDF export/print. Add `-testPlan LineformHosted`. **Quit Xcode first**:
-these measure sub-second animations and fail spuriously under load.
+Hosted plan: add `-testPlan LineformHosted` before releases touching editor motion,
+drawer/inspector presentation, theme or window appearance, reload scroll, or PDF export/print.
+Quit Xcode first, since these time sub-second animations and fail under load.
 
-- Keep `-parallel-testing-enabled NO`: AppKit state contaminates across parallel runners.
-- No signing flags needed — Debug ships no iCloud entitlement, so the host signs ad-hoc.
-- Do not weaken, delete, or fold the hosted tests back into the default plan. Their placement was the
+- Keep `-parallel-testing-enabled NO`: AppKit state leaks across parallel runners.
+- No signing flags needed; Debug has no iCloud entitlement, so the host signs ad-hoc.
+- Don't weaken, delete, or fold hosted tests back into the default plan; their placement was the
   problem, not their existence.
-- A hosted failure on a busy or long-uptime machine is usually machine state. Re-run the same test at
-  a known-good commit before calling it a regression.
-- TCC caveat for ANY CLI test run: the re-signed host can prompt for Documents access and block the
-  run. Warn the user first; never run the suite unattended and assume it finished.
+- A hosted failure on a busy or long-running machine is usually machine state; re-run at a
+  known-good commit before calling it a regression.
+- Any CLI test run can trigger a TCC prompt for Documents access that blocks it. Warn the user
+  first, and don't assume an unattended run finished.
+
+iPhone (everyday plan, English unit tests, no UI or perf suites):
+
+```sh
+xcodebuild test -project Lineform.xcodeproj -scheme LineformiOS \
+  -destination 'platform=iOS Simulator,name=iPhone 16 Pro,OS=26.5'
+```
+
+Add `-testPlan LineformiOSRelease` for the slow suites (German UI accessibility audits,
+`PhonePerformanceBudgetTests`, `StylingPerformanceTests`) only before a TestFlight or App Store
+build, on a simulator with no leftover test documents. CI only builds iOS tests.
+
+LineformCore (from `Packages/LineformCore`; use `xcodebuild`, not `swift test`, which may not
+compile the `.xcstrings` catalog), then the iOS variant with the simulator destination above, then
+the default Mac plan. Run `xcodebuild clean` after changing the package catalog.
+
+```sh
+xcodebuild test -scheme LineformCore -destination 'platform=macOS'
+```
 
 ## Quality Bar
 
-Before claiming a change is complete:
-
-- Run the commands that prove the claim.
-- Read the output and report exact pass/fail counts.
-- Do not hide residual risk. If a manual UI state was not exercised, say so.
+Before calling a change complete, run the commands that prove the claim, read the output, and
+report exact pass/fail counts. Say plainly if a manual UI state wasn't exercised.
 
 ## Coding Guidelines
 
-- Follow existing patterns before introducing new abstractions.
-- Keep edits scoped to the feature or bug being handled.
-- Prefer structured parsing/helpers over ad hoc string manipulation when reasonable.
-- Keep Markdown handling structure-preserving.
-- Keep UI native, restrained, and task-focused.
-- Keep app identity surfaces consistent: Finder, Dock, Cmd-Tab, About, the App Store Connect record, and release docs should all point to the same versioned build. (The README is NOT one of these surfaces — see the no-download-links rule below.)
-- Public updates ship through the App Store and nowhere else. The app has no self-update mechanism and must not grow one.
-- Avoid unrelated refactors and metadata churn.
-- Preserve user work in the git tree. Do not revert changes you did not make.
+- Follow existing patterns and module boundaries; move responsibilities across directories only
+  when directly needed.
+- Keep edits scoped; avoid unrelated refactors and metadata churn. Don't revert changes you didn't
+  make.
+- Prefer structured parsing/helpers over ad hoc string manipulation; keep Markdown handling
+  structure-preserving.
+- Keep app identity surfaces (Finder, Dock, Cmd-Tab, About, App Store Connect, release docs) on
+  the same versioned build. The README is not one of them.
 - Use focused tests for narrow changes and broader tests for shared behavior.
 
-## Privacy And Safety
+## Credits
 
-Lineform is local-first. Do not add behavior that uploads document contents, requires an account, collects analytics by default, or converts user documents into an app-owned database without an explicit product decision.
+When changing fonts, bundled resources, README copy, metadata or release docs, keep attribution
+accurate. Atkinson Hyperlegible Next (SIL OFL 1.1, Braille Institute of America, Inc.; copyright
+line "The Atkinson Hyperlegible Next Project Authors") and OpenDyslexic (SIL OFL 1.1, Abbie
+Gonzalez, Reserved Font Name OpenDyslexic) are the only bundled fonts. Their license files stay in
+`Lineform/Resources/Fonts`, and `Lineform/Resources/FontLicenseReview.md` tracks the bundled set.
 
-## Credits And Third-Party Materials
+## Documentation
 
-Keep attribution accurate when changing fonts, bundled resources, README copy, app metadata, or release docs:
+Update docs when behavior, workflows or quality gates change.
 
-- Atkinson Hyperlegible Next is bundled under the SIL Open Font License 1.1 and is credited to Braille Institute of America, Inc. (copyright line: The Atkinson Hyperlegible Next Project Authors).
-- OpenDyslexic is bundled under the SIL Open Font License 1.1 and is credited to Abbie Gonzalez, with Reserved Font Name OpenDyslexic.
-- The bundled font license files must remain in `Lineform/Resources/Fonts`.
-- `Lineform/Resources/FontLicenseReview.md` should stay in sync with the bundled font set.
+- `README.md` is user-facing: website, privacy, about, credits, a compact source-build section.
+  It carries no download links or badges (the owner's standing decision); a version bump doesn't
+  touch it.
+- This file holds only always-applicable rules and commands. New feature narrative goes in
+  `docs/architecture/*.md`; add a line here only for a new rule that can never be broken.
+- `docs/release/app-store-release.md` is the only release runbook. `Lineform/Resources/*.md` holds
+  user-facing bundled docs.
+- Update the agent skill `skills/lineform` when you change Markdown rendering, change marks/live
+  reload, the notes folder, the `lineform` command, or the Shortcuts actions;
+  `scripts/check-lineform-skill.sh` (CI) catches drift. The command only adds options, never
+  renames or removes.
 
-## Documentation Expectations
+## Public copy
 
-Update docs when behavior, workflows, or quality gates change:
-
-- Keep `README.md` user-facing: website, privacy, about, credits, and only a compact source-build section.
-- **The GitHub README carries NO download links — this is the owner's standing decision, not an omission.** Do not add a package URL, download badge, or release badge to `README.md`; the product website and the Mac App Store are where downloads live. A release version bump therefore does NOT touch the README.
-- Use this file for AI coding agent context and repo operating rules — product context, invariants, verification, and policy. It is loaded in full every session, so keep it lean.
-- Use `docs/architecture/*.md` for per-area implementation detail. New feature narrative goes there, not here; add at most a one-line feature entry and, if the change creates a rule that can never be broken, one line under Load-Bearing Invariants.
-- Use `docs/release/app-store-release.md` for App Store submission, signing, and TestFlight. It is the only release runbook.
-- Use `Lineform/Resources/*.md` for user-facing bundled app/help/release docs.
-- The Lineform agent skill (`skills/lineform`) must be updated when you change: Markdown rendering, change marks/live reload, the notes folder, the `lineform` command, or the Shortcuts actions. `scripts/check-lineform-skill.sh` (CI) catches drift; the command only adds options, never renames/removes.
-- Custom UI that imitates native must be listed in `docs/architecture/custom-ui-register.md` (add a row when you build one).
-
-## PR / Marketing / Positioning Reference
-
-For any PR, marketing, positioning, audience, or public-copy question ("how do I describe Lineform," "who is it for," "what's the one-liner," "is this claim safe to publish"), consult `POSITIONING_AND_MARKETING.md` at the repo root. It holds the verified positioning, target audience, plain-language feature list, differentiation vs. competitors, honesty constraints, launch-surface copy (Show HN / X / App Store / website), and a fact sheet (version, platform, license, privacy).
-
-- It is a **local, untracked** working doc (in `.gitignore`) — it does not get committed or auto-updated by release tooling, so treat its facts as a dated snapshot. Its verification stamp names the app version it was checked against; if a question turns on a specific capability and the build has moved on, re-verify against the current code before making any public claim. Never publish a capability the shipped build can't demonstrate.
-- Load-bearing rules from that doc: say "free" and "source-available" (never "open source" — PolyForm Shield 1.0.0); "No AI built in. Connect your own if you want it." (never "No AI inside" — bring-your-own AI shipped); only Atkinson Hyperlegible Next + OpenDyslexic are bundled fonts; and distribution is Mac App Store-only.
-
-Keep this file current when major features, architecture, or verification gates change.
+For PR, marketing or positioning questions, read `POSITIONING_AND_MARKETING.md` (repo root,
+untracked, a dated snapshot; re-verify capabilities against current code). Say "free" and
+"source-available", never "open source" (PolyForm Shield 1.0.0); say "No AI built in. Connect your
+own if you want it.", never "No AI inside"; distribution is Mac App Store only. Never publish a
+capability the shipped build can't demonstrate. More: `docs/architecture/product-and-features.md`.
