@@ -511,19 +511,18 @@ struct DocumentScreen: View {
             // The display theme for the inks too, so they always match the surface.
             stylingSheet
         }
-        .fileImporter(
+        .modifier(ReconnectImagePicker(
             isPresented: $isPickingReconnectImage,
-            allowedContentTypes: Self.reconnectImageTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            defer { endReconnect() }
-            guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
-            document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
-        } onCancellation: {
+            types: Self.reconnectImageTypes,
+            onPicked: { result in
+                defer { endReconnect() }
+                guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
+                document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
+            },
             // A cancel ends the Reconnect too. Left set, it blocked What's New, announcements and
             // the review prompt for the rest of the session (2026-12-11 audit).
-            endReconnect()
-        }
+            onCancel: { endReconnect() }
+        ))
         .fullScreenCover(isPresented: Binding(get: { slides != nil }, set: { if !$0 { slides = nil } })) {
             if let slides {
                 SlidesView(presentation: slides, profile: profile, documentDirectory: document.documentDirectory) {
@@ -1492,3 +1491,21 @@ enum PageFindEnd {
     }
 }
 
+/// The image picker for Reconnect, as its own modifier: written inline in `DocumentScreen.body`,
+/// the long modifier chain took the compiler too long to type-check on CI.
+private struct ReconnectImagePicker: ViewModifier {
+    @Binding var isPresented: Bool
+    let types: [UTType]
+    let onPicked: (Result<[URL], Error>) -> Void
+    let onCancel: () -> Void
+
+    func body(content: Content) -> some View {
+        content.fileImporter(
+            isPresented: $isPresented,
+            allowedContentTypes: types,
+            allowsMultipleSelection: false,
+            onCompletion: onPicked,
+            onCancellation: onCancel
+        )
+    }
+}
