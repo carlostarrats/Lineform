@@ -1018,3 +1018,57 @@ enum QuickLookFrontMatter {
             .trimmingCharacters(in: .whitespaces)
     }
 }
+
+/// What the preview reads from a file. Nothing caps a Markdown file's size, and the renderer runs
+/// on the main actor, so a 50 MB log stalled the Finder preview: a file over
+/// `maximumRenderedBytes` is read only up to the cap and shown as plain text (2026-12-11 audit).
+enum QuickLookPreviewText {
+    /// The same cap cross-file search reads up to.
+    static let maximumRenderedBytes = 1_000_000
+
+    struct File: Equatable {
+        var text: String
+        /// True when the file was longer than the cap: `text` is its beginning only.
+        var isTruncated: Bool
+    }
+
+    /// Reads a Markdown/text file, tolerating non-UTF-8 encodings. UTF-8 is the app's canonical
+    /// format and by far the common case, so it is tried first; a file saved in another editor
+    /// with a legacy encoding falls back to a sniffed encoding, then Latin-1 (which never fails)
+    /// so Quick Look shows a preview instead of an error.
+    static func load(at url: URL, maximumBytes: Int = maximumRenderedBytes) throws -> File {
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
+        guard size > maximumBytes else { return File(text: try readText(at: url), isTruncated: false) }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maximumBytes) ?? Data()
+        return File(text: decodePrefix(data), isTruncated: true)
+    }
+
+    /// The beginning of a file: UTF-8 with a character cut at the end dropped, else Latin-1.
+    static func decodePrefix(_ data: Data) -> String {
+        for drop in 0...3 where data.count >= drop {
+            if let text = String(data: data.dropLast(drop), encoding: .utf8) { return text }
+        }
+        return String(data: data, encoding: .isoLatin1) ?? String(decoding: data, as: UTF8.self)
+    }
+
+    private static func readText(at url: URL) throws -> String {
+        if let utf8 = try? String(contentsOf: url, encoding: .utf8) {
+            return utf8
+        }
+        var sniffed: String.Encoding = .utf8
+        if let detected = try? String(contentsOf: url, usedEncoding: &sniffed) {
+            return detected
+        }
+        return try String(contentsOf: url, encoding: .isoLatin1)
+    }
+
+    /// The text as it is, in the body font: no Markdown pass.
+    static func plain(_ text: String) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 17),
+            .foregroundColor: NSColor.labelColor,
+        ])
+    }
+}

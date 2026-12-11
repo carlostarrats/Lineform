@@ -140,4 +140,23 @@ final class QuickLookMarkdownRendererTests: XCTestCase {
         let s = QuickLookMarkdownRenderer.applyInlineFormatting(to: "See ![](data:image/png;base64,ab/cd/ef) here", baseAttributes: base())
         XCTAssertEqual(s.string, "See 🖼 Image here")
     }
+
+    // MARK: Size cap (2026-12-11 audit)
+
+    /// A file over the cap is read only up to it and shown as plain text, so a huge log never
+    /// stalls the Finder preview; a cut multi-byte character is dropped, never shown as garbage.
+    func testAFileOverTheCapIsReadOnlyUpToIt() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ql-cap-\(UUID().uuidString).md")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data("# Big\n\nlog line é".utf8).write(to: url)
+
+        let whole = try QuickLookPreviewText.load(at: url, maximumBytes: 100)
+        XCTAssertEqual(whole, .init(text: "# Big\n\nlog line é", isTruncated: false))
+
+        // 18 bytes in all; a 17-byte cut falls inside the two-byte "é".
+        let start = try QuickLookPreviewText.load(at: url, maximumBytes: 17)
+        XCTAssertTrue(start.isTruncated)
+        XCTAssertEqual(start.text, "# Big\n\nlog line ")
+        XCTAssertEqual(QuickLookPreviewText.plain(start.text).string, "# Big\n\nlog line ", "no Markdown pass above the cap")
+    }
 }
