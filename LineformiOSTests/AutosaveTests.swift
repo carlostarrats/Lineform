@@ -247,6 +247,27 @@ final class AutosaveTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: newURL), Data("Kept text, continued".utf8))
     }
 
+    /// Keystrokes still waiting for their autosave when the file is deleted elsewhere are not
+    /// marked saved: leaving the foreground writes them to a new file (2026-12-11 audit: they were
+    /// marked synced, and lost when iOS ended the app).
+    func testKeystrokesPendingAtADeleteAreSavedOnTheWayToTheBackground() async throws {
+        let document = await preparedDocument()
+        document.edit("Draft")
+        await document.flush()
+        let url = folder.appendingPathComponent("Draft.md")
+        document.edit("Draft with a new sentence")
+
+        try coordinatedDelete(url)
+        try await waitUntil { document.url == nil }
+        XCTAssertNotEqual(document.lastSyncedText, document.text, "the pending sentence is still unsaved work")
+
+        document.flushForBackground(using: RecordingBackgroundTasks())
+        let rescued = folder.appendingPathComponent("Draft with a new sentence.md")
+        XCTAssertEqual(try String(contentsOf: rescued, encoding: .utf8), "Draft with a new sentence")
+        XCTAssertEqual(document.url, rescued)
+        XCTAssertNotEqual(document.storedBookmark, "")
+    }
+
     // MARK: - New Document
 
     func testNewDocumentStartsBlankAndCreatesNoFile() async throws {
@@ -720,3 +741,4 @@ final class CollidingWriter: DocumentFileWriting, @unchecked Sendable {
         try FileSystemDocumentWriter().write(data, to: url, replaceExisting: replaceExisting)
     }
 }
+

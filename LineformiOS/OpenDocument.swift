@@ -1219,8 +1219,11 @@ final class OpenDocument: ImageInsertionHost {
     }
 
     /// The file was deleted by someone else. Keep the text on screen, but never write to that path
-    /// again: the document becomes new, and nothing is saved until the text changes, when it gets
-    /// a file named from its first line.
+    /// again: the document becomes new. Text that had reached the file is not saved again until it
+    /// changes. Keystrokes still waiting for their autosave stay unsaved work, so the next flush
+    /// (the next keystroke's autosave, or leaving the foreground) gives them a new file named from
+    /// the first line, as the Mac keeps a trashed file's text as unsaved work. Until 2026-12-11
+    /// they were marked synced here and lost when iOS ended the app.
     private func detachFromDeletedFile() {
         // The text stays, but it is no longer that file: History lets go of it too.
         history?.close(text: text)
@@ -1229,7 +1232,8 @@ final class OpenDocument: ImageInsertionHost {
         stopWatching()
         releaseSecurityScope()
         url = nil
-        setLastSyncedText(text)
+        // A new generation either way, so a reload of the deleted file still in flight is dropped.
+        setLastSyncedText(lastSyncedText)
         planner = AutosavePlanner(existingFileName: nil, isNamedFromFirstLine: true)
     }
 
