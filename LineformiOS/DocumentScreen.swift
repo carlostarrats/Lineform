@@ -263,7 +263,9 @@ struct DocumentScreen: View {
     /// The image types Reconnect offers, as on the Mac.
     static let reconnectImageTypes: [UTType] = [.png, .jpeg, .gif, .heic, .tiff, .bmp, .image]
 
-    var body: some View {
+    /// The page with its overlays, slide-overs and background. Split out of `body` so each
+    /// half of the long modifier chain type-checks in reasonable time on CI.
+    private var decoratedPage: some View {
         page
         .modifier(KeyboardClearance(keyboard: selection.keyboard))
         .filesItemAlerts(pageFileActions, store: files)
@@ -448,6 +450,10 @@ struct DocumentScreen: View {
             .disabled(presentsFirstRun || isShowingMenu)
             .hidden()
         }
+    }
+
+    var body: some View {
+        decoratedPage
         // An announcement is a small one-time sheet, shown only when the page is idle (never over
         // first run, the menu, History, an AI review or the keyboard); it waits until then.
         .onChange(of: canPresentAnnouncement, initial: true) { _, can in
