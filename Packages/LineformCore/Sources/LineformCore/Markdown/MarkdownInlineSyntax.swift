@@ -12,8 +12,8 @@ import Foundation
 /// `unescape(_:)` removes that backslash from the text the reader sees. The two halves are one
 /// feature: without the lookbehind, `` \`not code\` `` opened a code span and ATE the backticks;
 /// without the unescape, declining to open the construct left a bare `\*` on screen, so the only
-/// way to write a literal `*` looked wrong. The Quick Look appex — which cannot import this file
-/// — has always done both, so Finder was rendering these lines correctly while the app was not.
+/// way to write a literal `*` looked wrong. The Quick Look appex reads these patterns too (it links
+/// the package since 2026-12-11).
 public enum MarkdownInlineSyntax {
     public static let bold = try! NSRegularExpression(pattern: #"(?<!\\)\*\*([^*\n]+)\*\*"#)
 
@@ -39,7 +39,7 @@ public enum MarkdownInlineSyntax {
 
     /// The markers a backslash may escape — exactly the ones the patterns above consume, so an
     /// escape never removes a backslash that meant something else (a Windows path, a regex in
-    /// prose). Mirrors the appex's `unescapeInline`.
+    /// prose).
     public static let escapedMarker = try! NSRegularExpression(pattern: #"\\([*_`~\[\]()!\\])"#)
 
     /// Drops the backslash from an escaped marker. Applied ONLY to the plain runs between tokens:

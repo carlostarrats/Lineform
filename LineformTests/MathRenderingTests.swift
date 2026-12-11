@@ -249,34 +249,7 @@ final class BackslashMathDelimiterTests: XCTestCase {
         }
     }
 
-    // MARK: Quick Look appex hand-mirror
-
-    private func appSpans(_ line: String) -> [QuickLookMarkdownRenderer.MathRange] {
-        MathDelimiters.inlineSpans(in: line).map { .init(range: $0.range, isDisplay: $0.style == .display) }
-    }
-
-    func testAppexMirrorAgreesOnCorpus() {
-        let extra = [#"costs $5 to $10"#, #"$$x$$ and $$y$$"#, #"$x$ \$y$ $$z$$"#, #"$ x$ and $x $"#, "$$", "$$$$"]
-        for line in corpus.map(\.line) + extra {
-            XCTAssertEqual(QuickLookMarkdownRenderer.mathRanges(in: line), appSpans(line), line)
-        }
-    }
-
-    /// Seeded fuzz over every character the two detectors branch on, `$` included.
-    func testAppexMirrorAgreesUnderFuzz() {
-        let alphabet = ["\\", "\\", "$", "$", "(", ")", "[", "]", "x", "note", " ", "^", "5", "é", "👍🏽", "ab"]
-        var state: UInt64 = 0x2026_1112
-        func next() -> Int {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return Int(state >> 33)
-        }
-        for _ in 0..<5000 {
-            let line = (0..<(next() % 24)).map { _ in alphabet[next() % alphabet.count] }.joined()
-            XCTAssertEqual(QuickLookMarkdownRenderer.mathRanges(in: line), appSpans(line), line)
-            XCTAssertEqual(QuickLookMarkdownRenderer.isSingleLineMathBlock(line.trimmingCharacters(in: .whitespaces)),
-                           MathBlockFence.singleLineBlock(line) != nil, line)
-        }
-    }
+    // MARK: Quick Look appex (renders through `MathDelimiters` since 2026-12-11)
 
     func testAppexShowsMathSourceVerbatimAndUnescapesProse() {
         let plain = QuickLookMarkdownRenderer.render("where \\(a*b*c\\) and \\(note\\)\n\n\\[\nx_1 *y*\n\\]\n\ntail").string

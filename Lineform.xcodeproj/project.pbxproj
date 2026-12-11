@@ -362,6 +362,7 @@
 		1F00F3000000000000000013 /* LineformShareMac.appex in Embed Extensions */ = {isa = PBXBuildFile; fileRef = 1F00F3000000000000000005 /* LineformShareMac.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1F00F3000000000000000014 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000310000000000000001 /* Localizable.xcstrings */; };
 		1F00F3000000000000000015 /* LineformCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1F00F3000000000000000045 /* LineformCore */; };
+		1F00F4000000000000000015 /* LineformCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1F00F4000000000000000045 /* LineformCore */; };
 		1F00F4000000000000000011 /* MacSharedNotePickup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F4000000000000000001 /* MacSharedNotePickup.swift */; };
 		1F00F4000000000000000012 /* PhoneSharedNotePickup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F4000000000000000002 /* PhoneSharedNotePickup.swift */; };
 /* End PBXBuildFile section */
@@ -824,6 +825,7 @@
  			isa = PBXFrameworksBuildPhase;
  			buildActionMask = 2147483647;
  			files = (
+				1F00F4000000000000000015 /* LineformCore in Frameworks */,
  			);
  			runOnlyForDeploymentPostprocessing = 0;
  		};
@@ -1593,6 +1595,9 @@
  			dependencies = (
  			);
  			name = LineformQuickLook;
+			packageProductDependencies = (
+				1F00F4000000000000000045 /* LineformCore */,
+			);
  			productName = LineformQuickLook;
  			productReference = 1F00000200000000000004A3 /* LineformQuickLook.appex */;
  			productType = "com.apple.product-type.app-extension";
@@ -2939,6 +2944,10 @@
 			productName = LineformCore;
 		};
 		1F0000490000000000000001 /* LineformCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LineformCore;
+		};
+		1F00F4000000000000000045 /* LineformCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LineformCore;
 		};

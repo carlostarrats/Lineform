@@ -3,8 +3,7 @@ import Foundation
 /// A leading YAML front matter block, the ONE definition every consumer reads: Writing Tools
 /// protection and spell check (`range(in:)`, over raw text), the Read renderer, read aloud, the
 /// outline and the AI structure map (`closingLineIndex(in:)`, over `markdownSourceLines` lines),
-/// and Slides. The Quick Look appex cannot import this file and mirrors it by hand
-/// (`QuickLookFrontMatter`); `MarkdownFrontMatterTests` asserts they agree.
+/// Slides and the Quick Look appex.
 ///
 /// The shape: `---` alone on line 1 (after an optional BOM), LF or CRLF, closed by the first
 /// later line that begins with `---`. A block that never closes is not front matter.

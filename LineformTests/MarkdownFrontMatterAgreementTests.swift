@@ -3,10 +3,9 @@ import LineformCore
 import XCTest
 @testable import Lineform
 
-/// The Quick Look appex mirrors the front matter header by hand (`QuickLookFrontMatter`); it
-/// must agree with the app's one rule (`MarkdownFrontMatter`) on the block, the shown keys, the
-/// header line and the title-equals-first-heading rule, as `BackslashMathDelimiterTests` does for
-/// math.
+/// Quick Look shows the front matter header as Read does: the appex reads it through the app's one
+/// rule (`MarkdownFrontMatter`, linked since 2026-12-11), so this checks what each SHOWS — no YAML
+/// line, the title once.
 @MainActor
 final class MarkdownFrontMatterAgreementTests: XCTestCase {
     private static let corpus: [String] = [
@@ -20,20 +19,6 @@ final class MarkdownFrontMatterAgreementTests: XCTestCase {
         "Intro\n---\ntitle: no\n---",
         "---\ntitle: [list]\nnested:\n  title: inner\n---\nBody",
     ]
-
-    func testQuickLookHeaderAgreesWithTheApp() {
-        let english = Locale(identifier: "en")
-        for text in Self.corpus {
-            let lines = markdownSourceLines(in: text).lines
-            let app = MarkdownFrontMatter.closingLineIndex(in: lines).map { closing in
-                (closing, MarkdownFrontMatter.parse(lines: lines, closingIndex: closing))
-            }
-            let quickLook = QuickLookFrontMatter.header(lines: lines, locale: english)
-            XCTAssertEqual(app?.0, quickLook?.closingIndex, text.debugDescription)
-            XCTAssertEqual(app?.1.title, quickLook?.title, text.debugDescription)
-            XCTAssertEqual(app?.1.headerLine(locale: english), quickLook?.kicker, text.debugDescription)
-        }
-    }
 
     func testQuickLookShowsTheHeaderOnceAsReadDoes() {
         for text in Self.corpus {

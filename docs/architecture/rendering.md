@@ -197,9 +197,11 @@ spellings: **read-aloud** skips inline math (it already skipped block math; spok
 delimiters included — the strips and the unescape would otherwise rewrite LaTeX in the user's file
 (`\[` → `[`, `a*b*c` → `abc`). Code spans still beat math by position everywhere.
 
-**The Quick Look appex** cannot import `MathDelimiters` (that file links SwiftMath), so
-`QuickLookMarkdownRenderer.mathRanges` hand-mirrors the WHOLE detector — the `$` rules, the
-backslash prose rule, and the memoization — and the block rules (`$$`/`\[` fenced blocks checked
+**The Quick Look appex** (2026-12-11: it now links `LineformCore` and calls `MathDelimiters` and
+`MathBlockFence` directly; the hand-mirror described next and its agreement fuzz were removed)
+used to say it could not import `MathDelimiters`, so `QuickLookMarkdownRenderer.mathRanges`
+hand-mirrored the WHOLE detector — the `$` rules, the backslash prose rule, and the memoization —
+and the block rules (`$$`/`\[` fenced blocks checked
 before code fences, own-kind closing, unclosed-runs-to-end, one-line display blocks). It has no
 typesetter, so it shows math SOURCE verbatim: no emphasis inside `$a*b*c$`, no unescape inside
 `\(…\)`, and a block stays its own lines instead of being merged into the paragraph. Before this,
@@ -257,7 +259,9 @@ inside code. The outline now trims exactly as the renderer does.
 empty link/image destination, the fence run-length and trailing-content rules, an unterminated fence
 swallowing the rest of the document, the BOM, and the nine-digit ordered-marker cap. It is a
 hand-copy that cannot import the app's rules, which is exactly why every claim that it "now agrees"
-has to be asserted by a test rather than believed.
+has to be asserted by a test rather than believed. (2026-12-11: the appex now links `LineformCore`
+and reads lines, fences, math, inline syntax, front matter and reference definitions from it, which
+retired that class of drift. Don't reintroduce hand-copies.)
 
 ## Atkinson Hyperlegible Next and the weight step (next round, Build 1)
 
@@ -294,8 +298,9 @@ the window when it starts inside the laid-out prefix, and positions are never es
   repeats it). The new `MarkdownBlock.frontMatter` case is classified as protected structure
   (`MarkdownStructureInventoryTests`). The outline skips the YAML lines and lists the title first
   unless a heading repeats it. HTML export does not ask for the case, so it stays one-to-one. The
-  Quick Look appex mirrors the rule by hand (`QuickLookFrontMatter`);
-  `MarkdownFrontMatterAgreementTests` asserts they agree.
+  Quick Look appex reads the same rule (`MarkdownFrontMatter`, linked since 2026-12-11; it was a
+  hand mirror, `QuickLookFrontMatter`, until then); `MarkdownFrontMatterAgreementTests` checks
+  both show the header once and never the YAML.
 - **Checkboxes (2.4).** A task box is an `NSTextAttachment` holding an SF Symbol and carrying
   `.checkboxSourceRange` (toggle, stale refusal and undo unchanged). Open is `square` in secondary
   ink; done is `checkmark.square.fill` with the page colour on `readableInk(textColor)`, and the
@@ -416,8 +421,8 @@ reference picture's definition line is removed only when no other reference uses
 an AI can never add, change or receive a picture (`MarkdownStructureGuard` refuses structure
 changes, and the payload is never a prose segment).
 
-**Quick Look.** The appex draws no pictures. It mirrors the definition parser by hand
-(`QuickLookMarkdownRenderer.referenceDefinition`), hides `data:image` definition lines, and draws a
+**Quick Look.** The appex draws no pictures. It reads definitions with the package's parser
+(`MarkdownReferenceDefinition`, `MarkdownReferenceImageLine`; a hand mirror until 2026-12-11), hides `data:image` definition lines, and draws a
 defined own-line `![alt][id]` as the `🖼` placeholder; an inline `data:` image's label is "Image",
 never base64 noise.
 

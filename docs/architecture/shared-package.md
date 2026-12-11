@@ -4,7 +4,7 @@ Moved from `AGENTS.md` on 2026-12-09 (it was the "Shared package (LineformCore)"
 
 
 `Packages/LineformCore` is a local Swift package (macOS 14 / iOS 26, Swift 6) that
-the app links statically. Its only dependencies are BeautifulMermaid 1.0.4 and SwiftMath 1.7.3, pinned
+both apps, both Share extensions and the Quick Look appex (since 2026-12-11) link statically; the widget extension does not. Its only dependencies are BeautifulMermaid 1.0.4 and SwiftMath 1.7.3, pinned
 exactly as the app pins them (the package commits its own `Package.resolved`; the app target no
 longer links the two products directly). It holds Markdown parsing and HTML rendering
 (`Markdown/`), the Read/Preview attributed-string renderer, its image, Mermaid, pie and math

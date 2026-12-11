@@ -66,7 +66,7 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - "Holds unsaved work" is `DocumentTab.hasUnsavedWork` only, tab-bar dot included; `isDirty` alone misses untitled-with-text and trashed-file tabs.
 - Save-All-before-close writes each saved tab's new `fileURL` to the store before activating the next tab, or the tab detaches and a duplicate copy is written.
 - File ▸ Open keeps the system item and `NSDocumentController.beginOpenPanel`, then `openSidebarFile`; ⌘O through `DocumentGroup` makes a stray second window.
-- Save All starts after `windowShouldClose` returns, and save callbacks unwind before the next tab activates or the window closes (re-entry deadlocks). Save-and-close uses `performCloseTab`.
+- Save All starts after `windowShouldClose` returns, and save callbacks unwind before the next tab activates or the window closes (re-entry deadlocks). Save-and-close uses `performCloseTab`. One save flow per window (`activeSaveFlow`): the flows share one `NSDocument`, so a second is refused while one runs.
 - Untitled-tab saves from Save-and-close, Save All or save-then-switch use the tab-ID-scoped `NSSavePanel` and `SaveAsConflict`; the shared `NSDocument`'s panel can offer the previous tab's real file for Replace.
 - Closing the final tab leaves it in `EditorTabStore`, calls `WindowCloseController.prepareForTabApprovedClose`, and dismisses with window-specific `dismissWindow`; otherwise you get an empty window that ignores ⌘W.
 - macOS 27 Don't Save on a dirty final tab finishes its sheet first, then uses destructive `dismissWindow` for that discard only; check its provisional autosave is gone too.
@@ -159,17 +159,17 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - Raw-text trims use `markdownLineTrimCharacters` (whitespace, `\r`, U+FEFF), in both `MarkdownWritingToolsProtection` passes. Never split on `CharacterSet.newlines` (CRLF doubles lines).
 - `markdownSourceLines(in:)` is the one splitter: strips `\r` but reports ranges in the original text. Never normalise the document's line endings.
 - A leading BOM is skipped like `\r` (range `location` moves past it) in `markdownSourceLines`, heading parser/editing, `LinePrefix`, `frontMatterRange`; never strip it from the text.
-- `MarkdownRangeAnalyzer`, the renderer, HTML emitter and appex all carry `(?<!\\)` and BOM handling for code spans and links, or spell checking turns off over prose.
+- `MarkdownRangeAnalyzer`, the renderer and HTML emitter all carry `(?<!\\)` and BOM handling for code spans and links, or spell checking turns off over prose.
 - Line-anchored comparisons on raw text split on `"\n"` only; `getLineStart` also breaks on `\r`, U+2028, U+0085.
 - Mermaid orientation flip and type routing are tied to the pinned BeautifulMermaid; re-check when the pin moves. `uprightForMacOS` returns nil, never the unflipped image, on allocation failure.
 - `MermaidSource` defines the diagram part; strip front matter at the seam before BeautifulMermaid.
 - Bound any number parsed from document text before converting to `Int` (`MermaidPieChart` crashed on `inf`).
 - A rendered block's source range takes both endpoints from `lineRanges`, never a recomputed body length (CRLF truncation).
 - Math images stay CGImage-backed, or block math exports upside down.
-- `MathDelimiters.inlineSpans` and `backslashContentIsMath` are the one detector for `\(…\)`/`\[…\]`; `\]` closes only `\[`. The Quick Look appex mirrors it (`mathRanges`); `BackslashMathDelimiterTests` checks agreement.
+- `MathDelimiters.inlineSpans` and `backslashContentIsMath` are the one detector for `\(…\)`/`\[…\]`; `\]` closes only `\[`.
 - Convert to Plain Text leaves code verbatim (unescape only between code spans) and its link patterns exclude `\n`; it rewrites the user's file.
 - `LinePrefix` never copies a BOM into continuation, and a list marker needs a following space or tab.
-- `MarkdownInlineSyntax` is the one emphasis definition (screen, HTML, read-aloud, conversion): no intra-word underscore, no space-flanked asterisk, no `__bold__`. The appex mirrors it, with `.image` before `.link`.
+- `MarkdownInlineSyntax` is the one emphasis definition (screen, HTML, read-aloud, conversion, Quick Look): no intra-word underscore, no space-flanked asterisk, no `__bold__`. Consumers try `.image` before `.link`.
 - Every inline walk unescapes plain runs between tokens (`inlineMarkdown`, `inlineWithMath`, `inlineHTML`).
 - Every inline opener has `(?<!\\)` and plain runs get `unescape(_:)`; never unescape code-span contents or link/image destinations.
 - Paths written into `![](…)` go through `ImageLinkRewrite.markdownDestination(for:)`; `ImageResolver` tries the literal path before the percent-decoded one.
@@ -186,10 +186,12 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 **Build config and app shell** (`app-integration.md`)
 - `AppIntents.framework` stays linked in the app target (shipped broken once). After build-config changes, check `Contents/Resources/Metadata.appintents` exists.
 - No updater, external helper, unsandboxed nested executable, or `temporary-exception` entitlement. `ReleaseResourceTests` checks this and the required Info.plist keys.
-- Every nested bundle is signed correctly and the Quick Look appex keeps its own sandbox entitlements; Organizer's Validate App is the gate. Re-validate after adding an extension or binary.
+- Every nested bundle is signed correctly and the Quick Look appex keeps its own sandbox entitlements; Organizer's Validate App is the gate. Re-validate after adding an extension or binary, or after linking a package into one (Quick Look links `LineformCore` since 2026-12-11).
+- The Quick Look appex renders through `LineformCore`'s parsers; don't copy package rules into it. It keeps only its own styling, verbatim math, picture placeholders and the `http`/`https`/`mailto` link restriction.
 - Menus `MainMenuIconDecorator` must not touch carry `excludedMenuIdentifier`.
 - Main-menu icons are applied to the menu that posts the notification (SwiftUI swaps detached menus); observe both `didAddItem` and `didChangeItem`, guarded by `isDecorating`.
 - Document windows stay non-restorable (`isRestorable = false` in `ChromeView.viewWillMove(toWindow:)`); `applicationShouldRestoreApplicationState` does nothing on macOS.
+- Mac shared-note pickup keeps notes in `Application Support/Lineform/Shared Notes/`, never the New Lineform Note staging folder, which prunes; once the extension says "Saved to Lineform" the note is the writer's. Staging pruning trashes, never deletes (access dates update lazily).
 - Launch and Dock reopen create an untitled document only with no visible windows, no open documents, and no intro to show.
 - Default Markdown handler changes only by explicit user action via `NSWorkspace.setDefaultApplication`; `LSHandlerRank` stays `Alternate`, `.txt` excluded.
 - Development and QA builds must not pile up duplicate Lineform Quick Look entries in Login Items & Extensions: reuse a stable build location, record the baseline, clean up only task-created copies and registrations, never blanket-reset, and report gaps.

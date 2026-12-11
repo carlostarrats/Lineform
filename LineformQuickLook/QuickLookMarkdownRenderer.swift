@@ -1,7 +1,16 @@
 import AppKit
+import LineformCore
 
 // Extracted from QuickLookPreviewProvider.swift so the renderer is a pure, AppKit-only type
 // that compiles into LineformTests (PreviewViewController stays behind, importing QuickLookUI).
+//
+// The appex links `LineformCore` (since 2026-12-11; until then it hand-mirrored ~400 lines of
+// it): lines come from `markdownSourceLines`, fences from `MermaidFence`, math from
+// `MathDelimiters`/`MathBlockFence`, inline syntax from `MarkdownInlineSyntax`, front matter from
+// `MarkdownFrontMatter` and reference definitions from `MarkdownReferenceDefinition`, so Finder
+// reads a document by the app's rules. What stays here is Quick Look's own: its styling, the
+// verbatim math and picture placeholders (no typesetter, no file access), and the link-scheme
+// restriction.
 
 enum QuickLookMarkdownRenderer {
     // Matches the app's ReadingProfile.original defaults
@@ -12,6 +21,8 @@ enum QuickLookMarkdownRenderer {
     private static let listIndentStep: CGFloat = 24
     private static let listMarkerColumn: CGFloat = 22
     private static let blockquoteIndentStep: CGFloat = 22
+    /// The front matter "date · author" line, relative to the body size.
+    private static let frontMatterLineScale: CGFloat = 0.82
 
     // Heading size boosts matching MarkdownPreviewRenderer
     private static let headingSizeBoosts: [Int: CGFloat] = [
@@ -20,28 +31,14 @@ enum QuickLookMarkdownRenderer {
 
     static func render(_ text: String) -> NSAttributedString {
         let output = NSMutableAttributedString(string: "")
-        // CRLF endings are stripped here for the same reason the app strips them in
-        // `markdownSourceLines(in:)` — this appex cannot import that file, so it mirrors it by
-        // hand. Without it a Windows-authored file's closing ``` reads as "```\r", no fence ever
-        // closes, and Finder previews the rest of the document as one code block. No source
-        // offsets are kept here, so a plain strip is enough.
-        var lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
-        // A leading UTF-8 BOM is stripped like the `\r`, mirroring `markdownSourceLines`. Without
-        // it the first line of a Notepad-authored file has an invisible U+FEFF before its marker,
-        // so its heading, front matter, list marker, and opening fence all fail to match — Finder
-        // previewed the whole document differently from the app for every BOM'd file.
-        if let first = lines.first, first.unicodeScalars.first == "\u{FEFF}" {
-            lines[0] = String(first.unicodeScalars.dropFirst())
-        }
+        // The app's one splitter: CRLF `\r` and a leading BOM removed, so a Windows- or
+        // Notepad-authored file's fences, headings and front matter match as in the app.
+        let lines = markdownSourceLines(in: text).lines
         let bodyFont = NSFont.systemFont(ofSize: bodyFontSize)
         let themeTextColor = NSColor.labelColor
 
-        var inCodeBlock = false
-        /// The delimiter character of the open fence, so a `~~~` block is not closed by an inner
-        /// ` ``` ` line (and vice versa) — the app matches fences per CommonMark and this file is a
-        /// hand-copy of the app's rules, which is exactly why it has to be checked rather than
-        /// assumed. `~~~` was previously not recognised as a fence at all, so a `~~~` code block
-        /// rendered in the Finder preview as prose with its delimiters showing.
+        /// The open fence's marker (`MermaidFence`): only the same character, at least as long, with
+        /// nothing after it, closes it.
         var openFence: (character: Character, length: Int)?
         var codeBlockLines: [String] = []
         var listStack: [(type: String, indent: Int)] = []
@@ -50,8 +47,17 @@ enum QuickLookMarkdownRenderer {
         var inTable = false
         var tableRows: [[String]] = []
         var paragraphBuffer: [String] = []
-        var openMathClosing: String?
+        var openMath: MathBlockFence.Delimiter?
         var mathBlockLines: [String] = []
+
+        func appendCodeBlock(_ source: [String]) {
+            var attrs: [NSAttributedString.Key: Any] = [
+                .font: NSFont.monospacedSystemFont(ofSize: bodyFontSize, weight: .regular),
+                .foregroundColor: themeTextColor
+            ]
+            attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: paragraphSpacing)
+            output.append(NSAttributedString(string: source.joined(separator: "\n") + "\n", attributes: attrs))
+        }
 
         func appendVerbatimMath(_ source: [String]) {
             let attrs = bodyAttributes()
@@ -106,16 +112,17 @@ enum QuickLookMarkdownRenderer {
             return candidate.allSatisfy { $0 == "-" || $0 == ":" || $0 == "|" || $0 == " " }
         }
 
-        // Front matter as the app's Read shows it (`MarkdownFrontMatter`, mirrored by hand in
-        // `QuickLookFrontMatter`): a small "date · author" line, then the title as the heading;
-        // the YAML never shows. A first heading that repeats the title shows once.
+        // Front matter as the app's Read shows it (`MarkdownFrontMatter`): a small "date · author"
+        // line, then the title as the heading; the YAML never shows. A first heading that repeats
+        // the title shows once.
         var firstBodyLine = 0
-        var titleToSkip: String?
-        if let header = QuickLookFrontMatter.header(lines: lines) {
-            firstBodyLine = header.closingIndex + 1
-            if let kicker = header.kicker {
+        var titleToSkip: MarkdownFrontMatter?
+        if let closing = MarkdownFrontMatter.closingLineIndex(in: lines) {
+            let header = MarkdownFrontMatter.parse(lines: lines, closingIndex: closing)
+            firstBodyLine = closing + 1
+            if let kicker = header.headerLine() {
                 var attrs = bodyAttributes()
-                attrs[.font] = NSFont.systemFont(ofSize: max(11, bodyFontSize * QuickLookFrontMatter.lineScale))
+                attrs[.font] = NSFont.systemFont(ofSize: max(11, bodyFontSize * frontMatterLineScale))
                 attrs[.foregroundColor] = NSColor.secondaryLabelColor
                 attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: header.title == nil ? paragraphSpacing : 2)
                 output.append(NSAttributedString(string: kicker + "\n", attributes: attrs))
@@ -127,60 +134,39 @@ enum QuickLookMarkdownRenderer {
                 attrs[.kern] = letterSpacing
                 output.append(applyInlineFormatting(to: title, baseAttributes: attrs))
                 output.append(NSAttributedString(string: "\n", attributes: attrs))
-                titleToSkip = QuickLookFrontMatter.comparable(title)
+                titleToSkip = header
             }
         }
 
-        // Labels of every reference definition outside code fences, mirroring
-        // `MarkdownReferenceDefinition.collect` (the appex cannot import it): an own-line
-        // `![alt][label]` is a picture only when its label is defined, exactly as in the app.
-        let definedLabels = referenceDefinitionLabels(in: lines)
+        // An own-line `![alt][label]` is a picture only when its label is defined, as in the app.
+        let definedLabels = Set(MarkdownReferenceDefinition.collect(lines: lines).keys)
 
         for (index, line) in lines.enumerated() {
             if index < firstBodyLine { continue }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
-            // Code blocks, per CommonMark and mirroring `MermaidFence` in the app: a fence is 3+
-            // of the same ` or ~, and a CLOSING fence must use the same character, a run at least
-            // as long as the opener's, and nothing but whitespace after the run. Matching only the
-            // character meant a ``` ` ``` inside a ```` ```` ```` block closed it early and the rest
-            // of the block rendered as prose, and an info string on a closing line ("```swift")
-            // was treated as a close.
-            let fence: (character: Character, length: Int)? = {
-                guard let first = trimmed.first, first == "`" || first == "~" else { return nil }
-                let length = trimmed.prefix { $0 == first }.count
-                return length >= 3 ? (first, length) : nil
-            }()
-            let closesOpenFence: Bool = {
-                guard let fence, inCodeBlock, let open = openFence else { return false }
-                guard fence.character == open.character, fence.length >= open.length else { return false }
-                return trimmed.dropFirst(fence.length).allSatisfy { $0 == " " || $0 == "\t" }
-            }()
-
-            // Display math, mirroring `markdownBlocks`, which checks math BEFORE code fences:
-            // a fence-shaped line inside `$$`/`\[` is math body, not a code block. A block is
-            // `$$ … $$` or `\[ … \]` on their own lines (a `\]` never closes `$$`, nor the reverse;
-            // an unclosed opener runs to the end of the document), or one line that is exactly one
-            // display span. The appex has no math typesetter, so it shows the LaTeX SOURCE
-            // verbatim, delimiters included — never unescaped and never run through emphasis.
-            if !inCodeBlock {
-                if let closing = openMathClosing {
+            // Display math, as `markdownBlocks` checks it, BEFORE code fences: a fence-shaped line
+            // inside `$$`/`\[` is math body. A `\]` never closes `$$`, nor the reverse; an
+            // unclosed opener runs to the end of the document. The appex has no typesetter, so it
+            // shows the LaTeX SOURCE verbatim, delimiters included, never unescaped or emphasised.
+            if openFence == nil {
+                if let open = openMath {
                     mathBlockLines.append(line)
-                    if trimmed == closing {
+                    if MathBlockFence.isClosing(trimmed, of: open) {
                         appendVerbatimMath(mathBlockLines)
-                        openMathClosing = nil
+                        openMath = nil
                         mathBlockLines = []
                     }
                     continue
                 }
-                if trimmed == "$$" || trimmed == "\\[" {
+                if let delimiter = MathBlockFence.opening(trimmed) {
                     flushParagraph()
                     closeAllLists()
-                    openMathClosing = trimmed == "$$" ? "$$" : "\\]"
+                    openMath = delimiter
                     mathBlockLines = [line]
                     continue
                 }
-                if isSingleLineMathBlock(trimmed) {
+                if MathBlockFence.singleLineBlock(trimmed) != nil {
                     flushParagraph()
                     closeAllLists()
                     appendVerbatimMath([trimmed])
@@ -188,30 +174,22 @@ enum QuickLookMarkdownRenderer {
                 }
             }
 
-            if let fence, !inCodeBlock || closesOpenFence {
-                if inCodeBlock {
-                    let codeText = codeBlockLines.joined(separator: "\n") + "\n"
-                    let codeFont = NSFont.monospacedSystemFont(ofSize: bodyFontSize, weight: .regular)
-                    var attrs: [NSAttributedString.Key: Any] = [
-                        .font: codeFont,
-                        .foregroundColor: themeTextColor
-                    ]
-                    attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: paragraphSpacing)
-                    output.append(NSAttributedString(string: codeText, attributes: attrs))
-                    inCodeBlock = false
+            // Code blocks (`MermaidFence`, CommonMark): a ``` ` ``` inside a ```` ```` ```` block
+            // or a closing line with an info string does not close it.
+            if let open = openFence {
+                if MermaidFence.isClosingFence(trimmed, matching: open) {
+                    appendCodeBlock(codeBlockLines)
                     openFence = nil
                     codeBlockLines = []
                 } else {
-                    flushParagraph()
-                    closeAllLists()
-                    inCodeBlock = true
-                    openFence = fence
+                    codeBlockLines.append(line)
                 }
                 continue
             }
-
-            if inCodeBlock {
-                codeBlockLines.append(line)
+            if let marker = MermaidFence.openingMarker(trimmed) {
+                flushParagraph()
+                closeAllLists()
+                openFence = marker
                 continue
             }
 
@@ -232,12 +210,12 @@ enum QuickLookMarkdownRenderer {
             // A picture embedded as base64 (`[image1]: data:image/png;base64,…`, Codex / Google
             // Docs exports): its definition line is never shown — the app hides it too — and the
             // appex draws no pictures, so its use below reads as the 🖼 placeholder.
-            if let definition = referenceDefinition(line),
+            if let definition = MarkdownReferenceDefinition.parse(line),
                definition.destination.lowercased().hasPrefix("data:image/"),
-               index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty || referenceDefinition(lines[index - 1]) != nil {
+               MarkdownReferenceDefinition.canStartDefinition(previousLine: index > 0 ? lines[index - 1] : nil) {
                 continue
             }
-            if let reference = ownLineReferenceImage(trimmed), definedLabels.contains(reference.label) {
+            if let reference = MarkdownReferenceImageLine.parse(trimmed), definedLabels.contains(reference.label) {
                 flushParagraph()
                 closeAllLists()
                 let label = reference.alt.isEmpty ? "Image" : reference.alt
@@ -281,9 +259,9 @@ enum QuickLookMarkdownRenderer {
                     closeAllLists()
                     let content = String(trimmed.dropFirst(prefix.count))
                     // Only the document's first heading can repeat the front matter title.
-                    if let title = titleToSkip {
+                    if let frontMatter = titleToSkip {
                         titleToSkip = nil
-                        if QuickLookFrontMatter.comparable(content) == title {
+                        if frontMatter.titleMatches(heading: content) {
                             handledAsHeading = true
                             break
                         }
@@ -404,17 +382,11 @@ enum QuickLookMarkdownRenderer {
         // `codeBlockLines` when a CLOSING fence arrived, so an unterminated block — a note that
         // ends with a code sample, or a file being written — showed everything after the opener as
         // nothing at all in Finder. The app renders it as code; so does this now.
-        if inCodeBlock, !codeBlockLines.isEmpty {
-            let codeFont = NSFont.monospacedSystemFont(ofSize: bodyFontSize, weight: .regular)
-            var attrs: [NSAttributedString.Key: Any] = [
-                .font: codeFont,
-                .foregroundColor: themeTextColor
-            ]
-            attrs[.paragraphStyle] = paragraphStyle(lineHeight: lineHeightMultiple, spacing: paragraphSpacing)
-            output.append(NSAttributedString(string: codeBlockLines.joined(separator: "\n") + "\n", attributes: attrs))
+        if openFence != nil, !codeBlockLines.isEmpty {
+            appendCodeBlock(codeBlockLines)
         }
 
-        if openMathClosing != nil {
+        if openMath != nil {
             appendVerbatimMath(mathBlockLines)
         }
 
@@ -431,135 +403,6 @@ enum QuickLookMarkdownRenderer {
 
     private enum InlineStyle { case code, image, link, bold, italic, strikethrough, math }
 
-    /// One math span: UTF-16 range (delimiters included) and whether it is display-style.
-    struct MathRange: Equatable {
-        let range: NSRange
-        let isDisplay: Bool
-    }
-
-    /// Math spans in one line — `$…$`, `$$…$$`, `\(…\)`, `\[…\]`. A HAND-MIRROR of
-    /// `MathDelimiters.inlineSpans` (pandoc `$` rules, escape-pair stepping, the backslash prose
-    /// rule, and the "no closer remains" memoization that keeps a `$`-dense line linear) — this
-    /// target cannot import the app's file, which links SwiftMath. Agreement on ranges AND style is
-    /// asserted by `BackslashMathDelimiterTests` over a corpus and a seeded fuzz, not believed.
-    static func mathRanges(in line: String) -> [MathRange] {
-        let chars = Array(line)
-        let n = chars.count
-        var utf16At: [Int] = [0]
-        for c in chars { utf16At.append(utf16At.last! + c.utf16.count) }
-        func range(_ start: Int, _ endExclusive: Int) -> NSRange {
-            NSRange(location: utf16At[start], length: utf16At[endExclusive] - utf16At[start])
-        }
-
-        var spans: [MathRange] = []
-        var noInlineCloser = false, noDisplayCloser = false, noParenCloser = false, noBracketCloser = false
-        var i = 0
-        while i < n {
-            let c = chars[i]
-            if c == "\\", i + 1 < n {
-                let next = chars[i + 1]
-                if next == "(" || next == "[" {
-                    let isParen = next == "("
-                    if !(isParen ? noParenCloser : noBracketCloser) {
-                        if let close = backslashClose(chars, from: i + 2, closing: isParen ? ")" : "]") {
-                            if contentIsMath(chars[(i + 2)..<close]) {
-                                spans.append(MathRange(range: range(i, close + 2), isDisplay: !isParen))
-                                i = close + 2
-                                continue
-                            }
-                        } else if isParen {
-                            noParenCloser = true
-                        } else {
-                            noBracketCloser = true
-                        }
-                    }
-                }
-                i += 2
-                continue
-            }
-            if c == "$" {
-                if i + 1 < n, chars[i + 1] == "$" {
-                    if !noDisplayCloser, let close = displayClose(chars, from: i + 2) {
-                        spans.append(MathRange(range: range(i, close + 2), isDisplay: true))
-                        i = close + 2
-                        continue
-                    }
-                    noDisplayCloser = true
-                    i += 2
-                    continue
-                } else if !noInlineCloser, let close = inlineClose(chars, openAt: i) {
-                    spans.append(MathRange(range: range(i, close + 1), isDisplay: false))
-                    i = close + 1
-                    continue
-                } else if !noInlineCloser, i + 1 < n, !chars[i + 1].isWhitespace {
-                    noInlineCloser = true
-                }
-            }
-            i += 1
-        }
-        return spans
-    }
-
-    private static func inlineClose(_ chars: [Character], openAt open: Int) -> Int? {
-        let next = open + 1
-        guard next < chars.count, !chars[next].isWhitespace else { return nil }
-        var j = next
-        while j < chars.count {
-            if chars[j] == "\\", j + 1 < chars.count { j += 2; continue }
-            if chars[j] == "$" {
-                let followedByDigit = j + 1 < chars.count && chars[j + 1].isNumber
-                if !chars[j - 1].isWhitespace && !followedByDigit { return j }
-            }
-            j += 1
-        }
-        return nil
-    }
-
-    private static func displayClose(_ chars: [Character], from start: Int) -> Int? {
-        var j = start
-        while j + 1 < chars.count {
-            if chars[j] == "\\" { j += 2; continue }
-            if chars[j] == "$", chars[j + 1] == "$" { return j > start ? j : nil }
-            j += 1
-        }
-        return nil
-    }
-
-    private static func backslashClose(_ chars: [Character], from start: Int, closing: Character) -> Int? {
-        var j = start
-        while j + 1 < chars.count {
-            if chars[j] == "\\" {
-                if chars[j + 1] == closing { return j }
-                j += 2
-                continue
-            }
-            j += 1
-        }
-        return nil
-    }
-
-    /// Mirror of `MathBlockFence.singleLineBlock`: the trimmed line is exactly one display span.
-    /// `$$a$$ and $$b$$`-style lines are excluded by the same "one span covering the line" test,
-    /// which for `$$` agrees with the app's `!inner.contains("$$")` guard.
-    static func isSingleLineMathBlock(_ trimmed: String) -> Bool {
-        let spans = mathRanges(in: trimmed)
-        return spans.count == 1 && spans[0].isDisplay
-            && spans[0].range == NSRange(location: 0, length: (trimmed as NSString).length)
-    }
-
-    /// Mirror of `MathDelimiters.backslashContentIsMath`: math unless the content reads as prose.
-    private static func contentIsMath(_ content: ArraySlice<Character>) -> Bool {
-        let trimmed = String(content).trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return false }
-        if trimmed.contains(where: { "\\^_{}=".contains($0) }) { return true }
-        var run = 0
-        for c in trimmed {
-            run = c.isLetter ? run + 1 : 0
-            if run >= 3 { return false }
-        }
-        return true
-    }
-
     private struct InlineMatch {
         let range: NSRange           // full token incl. markers, in the source string
         let style: InlineStyle
@@ -568,36 +411,18 @@ enum QuickLookMarkdownRenderer {
     }
 
     // Ordered by precedence: earlier patterns win a tie at the same start location, so a
-    // `**` is claimed as bold, not italic, and a delimiter inside code stays literal.
-    // `(?<!\\)` on each opener lets a backslash-escaped marker fall through to plain text.
-    private static let inlinePatterns: [(InlineStyle, NSRegularExpression)] = {
-        func rx(_ p: String) -> NSRegularExpression {
-            // swiftlint:disable:next force_try
-            try! NSRegularExpression(pattern: p)
-        }
-        return [
-            (.code,          rx(#"(?<!\\)`([^`]+)`"#)),
-            // Before `.link`, and mirroring `MarkdownInlineSyntax.image` for the same reason the
-            // app considers images first: an image's `[alt](path)` is a link as far as the link
-            // pattern can tell, so without this the pattern claimed it and left the `!` behind as
-            // literal text — Finder showed "!a picture", underlined and accent-coloured as a link,
-            // for a line the app draws as a picture.
-            (.image,         rx(#"(?<!\\)!\[([^\]\n]*)\]\(([^)\n]+)\)"#)),
-            // Link TEXT must be non-empty, mirroring `MarkdownInlineSyntax.link`. Allowing an
-            // empty one made `[](url)` a link with nothing in it, so the appex CONSUMED the
-            // whole construct and Finder showed a blank where the app shows the literal text.
-            // Destination non-empty too, mirroring `MarkdownInlineSyntax`. Accepting an empty one
-            // made `[text]()` a link in Finder and literal text in the app.
-            (.link,          rx(#"(?<!\\)\[([^\]\n]+)\]\(([^)\n]+)\)"#)),
-            (.bold,          rx(#"(?<!\\)\*\*([^*]+)\*\*"#)),
-            // Deliberately no `__bold__`: the app does not render it, and reading it here made
-            // Finder show a Python `__init__` as bold "init" while the app showed the real word.
-            // Emphasis rules are mirrored from `MarkdownInlineSyntax` so the two surfaces agree.
-            (.italic,        rx(#"(?<!\\)\*([^*\s][^*]*[^*\s]|[^*\s])\*"#)),
-            (.italic,        rx(#"(?<![\w\\])_([^_]+)_(?![\w])"#)),
-            (.strikethrough, rx(#"(?<!\\)~~([^~]+)~~"#)),
-        ]
-    }()
+    // `**` is claimed as bold, not italic, and a delimiter inside code stays literal. The patterns
+    // are the app's (`MarkdownInlineSyntax`), with `.image` before `.link`: an image's
+    // `[alt](path)` is also a link, and without that order Finder showed "!alt" as a link.
+    private static let inlinePatterns: [(InlineStyle, NSRegularExpression)] = [
+        (.code, MarkdownInlineSyntax.code),
+        (.image, MarkdownInlineSyntax.image),
+        (.link, MarkdownInlineSyntax.link),
+        (.bold, MarkdownInlineSyntax.bold),
+        (.italic, MarkdownInlineSyntax.italicAsterisk),
+        (.italic, MarkdownInlineSyntax.italic),
+        (.strikethrough, MarkdownInlineSyntax.strikethrough),
+    ]
 
     /// Applies inline Markdown over `plain`, removing markers and layering inline attributes
     /// onto `baseAttributes` (which carry the block's font/color/paragraph style). Line-local:
@@ -610,7 +435,7 @@ enum QuickLookMarkdownRenderer {
         let ns = plain as NSString
         let result = NSMutableAttributedString()
         var cursor = 0
-        let mathRanges = Self.mathRanges(in: plain).map(\.range)
+        let mathRanges = MathDelimiters.inlineSpans(in: plain).map(\.range)
 
         while cursor < ns.length {
             var found = earliestInlineMatch(in: ns, from: cursor)
@@ -622,14 +447,14 @@ enum QuickLookMarkdownRenderer {
             guard let match = found else { break }
             if match.range.location > cursor {
                 let pre = ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
-                result.append(NSAttributedString(string: unescapeInline(pre), attributes: baseAttributes))
+                result.append(NSAttributedString(string: MarkdownInlineSyntax.unescape(pre), attributes: baseAttributes))
             }
             result.append(styledToken(match, baseAttributes: baseAttributes))
             cursor = match.range.location + match.range.length
         }
         if cursor < ns.length {
             let rest = ns.substring(with: NSRange(location: cursor, length: ns.length - cursor))
-            result.append(NSAttributedString(string: unescapeInline(rest), attributes: baseAttributes))
+            result.append(NSAttributedString(string: MarkdownInlineSyntax.unescape(rest), attributes: baseAttributes))
         }
         return result
     }
@@ -725,83 +550,12 @@ enum QuickLookMarkdownRenderer {
         return applyInlineFormatting(to: inner, baseAttributes: childBase)
     }
 
-    // MARK: Reference definitions (mirror of `MarkdownReferenceDefinition`)
-
-    private static let definitionPattern = try! NSRegularExpression(
-        pattern: #"^ {0,3}\[((?:[^\]\\\n]|\\.){1,999})\]:[ \t]*(?:<([^<>\n]*)>|([^\s<][^\s]*))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$"#
-    )
-    private static let referenceImagePattern = try! NSRegularExpression(pattern: #"^!\[([^\]\n]*)\](?:\[([^\]\n]*)\])?$"#)
-
-    static func normalizedLabel(_ label: String) -> String {
-        label.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").lowercased()
-    }
-
-    static func referenceDefinition(_ line: String) -> (label: String, destination: String)? {
-        guard line.trimmingCharacters(in: .whitespaces).hasPrefix("[") else { return nil }
-        let ns = line as NSString
-        guard let match = definitionPattern.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        let label = ns.substring(with: match.range(at: 1))
-        guard !label.hasPrefix("^"), !normalizedLabel(label).isEmpty else { return nil }
-        let bracketed = match.range(at: 2)
-        let destination = bracketed.location != NSNotFound ? ns.substring(with: bracketed) : ns.substring(with: match.range(at: 3))
-        return (label, destination)
-    }
-
-    static func ownLineReferenceImage(_ trimmed: String) -> (alt: String, label: String)? {
-        guard trimmed.hasPrefix("![") else { return nil }
-        let ns = trimmed as NSString
-        guard let match = referenceImagePattern.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else { return nil }
-        let alt = ns.substring(with: match.range(at: 1))
-        let labelRange = match.range(at: 2)
-        let raw = (labelRange.location == NSNotFound || labelRange.length == 0) ? alt : ns.substring(with: labelRange)
-        let label = normalizedLabel(raw)
-        return label.isEmpty ? nil : (alt, label)
-    }
-
-    static func referenceDefinitionLabels(in lines: [String]) -> Set<String> {
-        var labels: Set<String> = []
-        var open: (character: Character, length: Int)?
-        for (index, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let first = trimmed.first, first == "`" || first == "~" {
-                let run = trimmed.prefix { $0 == first }.count
-                if run >= 3 {
-                    if let fence = open {
-                        if fence.character == first, run >= fence.length, trimmed.dropFirst(run).allSatisfy({ $0 == " " || $0 == "\t" }) { open = nil }
-                    } else {
-                        open = (first, run)
-                    }
-                    continue
-                }
-            }
-            if open != nil { continue }
-            guard let definition = referenceDefinition(line) else { continue }
-            let previousOK = index == 0 || lines[index - 1].trimmingCharacters(in: .whitespaces).isEmpty || referenceDefinition(lines[index - 1]) != nil
-            if previousOK { labels.insert(normalizedLabel(definition.label)) }
-        }
-        return labels
-    }
-
     private static func fontAdding(_ trait: NSFontDescriptor.SymbolicTraits, to font: NSFont?) -> NSFont {
         let base = font ?? NSFont.systemFont(ofSize: bodyFontSize)
         let descriptor = base.fontDescriptor.withSymbolicTraits(
             base.fontDescriptor.symbolicTraits.union(trait)
         )
         return NSFont(descriptor: descriptor, size: base.pointSize) ?? base
-    }
-
-    /// Removes a single backslash that escapes a marker this renderer consumes.
-    private static func unescapeInline(_ text: String) -> String {
-        guard text.contains("\\") else { return text }
-        // swiftlint:disable:next force_try
-        // MUST match `MarkdownInlineSyntax.escapedMarker` exactly, including `!` and `\\`. Without
-        // them, `C:\\Users\\me` rendered as `C:\Users\me` in the app and `C:\\Users\\me` in Finder,
-        // and `\!bang` kept its backslash here while the app dropped it.
-        let regex = try! NSRegularExpression(pattern: #"\\([*_`~\[\]()!\\])"#)
-        let ns = text as NSString
-        return regex.stringByReplacingMatches(
-            in: text, options: [], range: NSRange(location: 0, length: ns.length), withTemplate: "$1"
-        )
     }
 
     private static func bodyAttributes() -> [NSAttributedString.Key: Any] {
@@ -933,89 +687,6 @@ enum QuickLookMarkdownRenderer {
         result.append(NSAttributedString(string: "\n", attributes: spaceAttrs))
 
         return result
-    }
-}
-
-/// A hand mirror of the app's `MarkdownFrontMatter` (this appex cannot import the package): the
-/// same range rule over CR- and BOM-stripped lines, the same single-line `key: value` reading of
-/// `title`, `date` and `author`, and the same medium date. `MarkdownFrontMatterAgreementTests`
-/// asserts the two agree.
-enum QuickLookFrontMatter {
-    static let lineScale: CGFloat = 0.82
-
-    struct Header: Equatable {
-        var closingIndex: Int
-        var title: String?
-        var kicker: String?
-    }
-
-    /// The header to show, or nil when the document has no front matter block. A block with no
-    /// shown key returns a header with neither a title nor a kicker (nothing is drawn).
-    static func header(lines: [String], locale: Locale = appLocale) -> Header? {
-        guard lines.count > 1, lines[0] == "---",
-              let closing = (1..<lines.count).first(where: { lines[$0].hasPrefix("---") })
-        else { return nil }
-        var title: String?, date: String?, author: String?
-        for line in lines[1..<closing] {
-            guard let (key, value) = scalar(in: line) else { continue }
-            switch key {
-            case "title" where title == nil: title = value
-            case "date" where date == nil: date = value
-            case "author" where author == nil: author = value
-            default: break
-            }
-        }
-        let parts = [date.map { displayDate($0, locale: locale) }, author].compactMap { $0 }
-        return Header(closingIndex: closing, title: title, kicker: parts.isEmpty ? nil : parts.joined(separator: " · "))
-    }
-
-    static func scalar(in line: String) -> (key: String, value: String)? {
-        guard let first = line.first, !first.isWhitespace, first != "#", first != "-" else { return nil }
-        guard let colon = line.firstIndex(of: ":") else { return nil }
-        let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-        guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
-        if let next = line[line.index(after: colon)...].first, !next.isWhitespace { return nil }
-        var value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        guard !value.isEmpty, let opener = value.first, !"[{|>&*!#".contains(opener) else { return nil }
-        if value.count >= 2, let last = value.last, opener == "\"" || opener == "'", last == opener {
-            value = String(value.dropFirst().dropLast())
-        }
-        value = value.trimmingCharacters(in: .whitespaces)
-        return value.isEmpty ? nil : (key, value)
-    }
-
-    static func displayDate(_ raw: String, locale: Locale) -> String {
-        let pattern = #"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?$"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return raw }
-        let ns = raw as NSString
-        guard let match = regex.firstMatch(in: raw, range: NSRange(location: 0, length: ns.length)),
-              let year = Int(ns.substring(with: match.range(at: 1))),
-              let month = Int(ns.substring(with: match.range(at: 2))),
-              let day = Int(ns.substring(with: match.range(at: 3)))
-        else { return raw }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
-        let components = DateComponents(year: year, month: month, day: day)
-        guard let date = calendar.date(from: components),
-              calendar.dateComponents([.year, .month, .day], from: date) == components
-        else { return raw }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter.string(from: date)
-    }
-
-    static var appLocale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
-    }
-
-    /// A heading's or title's text with inline markers removed, as this preview draws it.
-    static func comparable(_ text: String) -> String {
-        QuickLookMarkdownRenderer.applyInlineFormatting(to: text, baseAttributes: [:]).string
-            .trimmingCharacters(in: .whitespaces)
     }
 }
 

@@ -244,14 +244,15 @@ public struct MarkdownReferenceDefinition: Equatable, Sendable {
 }
 
 /// An own-line reference-style picture: `![alt][label]`, `![alt][]` (collapsed: the alt is the
-/// label) or `![alt]` (shortcut). Resolution needs the document's definitions.
-enum MarkdownReferenceImageLine {
+/// label) or `![alt]` (shortcut). Resolution needs the document's definitions. Public for the Quick
+/// Look appex.
+public enum MarkdownReferenceImageLine {
     private static let pattern = try! NSRegularExpression(
         pattern: #"^!\[([^\]\n]*)\](?:\[([^\]\n]*)\])?$"#
     )
 
     /// `(alt, normalized label)` when the trimmed line is entirely one reference-style image.
-    static func parse(_ line: String) -> (alt: String, label: String)? {
+    public static func parse(_ line: String) -> (alt: String, label: String)? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard trimmed.hasPrefix("![") else { return nil }
         let ns = trimmed as NSString
