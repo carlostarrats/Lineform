@@ -256,8 +256,10 @@ final class WholeDocumentAICommandTests: XCTestCase {
         XCTAssertTrue(help.contains("or of the whole document when you choose Ask AI for the whole document"))
         XCTAssertTrue(help.contains("(for Find, each whole sentence your selection touches, or every sentence of the document)"))
 
-        let claude = try String(contentsOf: repoRoot.appendingPathComponent("Claude.md"), encoding: .utf8)
-        XCTAssertTrue(claude.contains("the passage they select, or the whole document when they choose Ask AI for it"))
+        // The agent guide (Claude.md only imports AGENTS.md now); wrapped lines are joined first.
+        let agents = try String(contentsOf: repoRoot.appendingPathComponent("AGENTS.md"), encoding: .utf8)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(agents.contains("the selected passage, or the whole document when they choose Ask AI for it"))
 
         // Still true with whole-document AI, so unchanged.
         XCTAssertTrue(ConnectAIPresentation.privacyNote.contains("only the text you act on"))

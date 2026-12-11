@@ -49,6 +49,9 @@ jobs:
       # LiveReloadScrollTests) are quarantined into the opt-in LineformHosted plan — they
       # need a quiet machine and are run manually before releases, never in CI.
       - name: Test
+        # Passed to the test process as LINEFORM_CI=1 (xcodebuild strips the TEST_RUNNER_ prefix).
+        env:
+          TEST_RUNNER_LINEFORM_CI: "1"
         run: |
           xcodebuild test \
             -project Lineform.xcodeproj \
