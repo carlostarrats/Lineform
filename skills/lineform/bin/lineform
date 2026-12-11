@@ -9,7 +9,7 @@
 # removed. Source: skills/lineform in https://github.com/carlostarrats/Lineform.
 # scripts/check-lineform-skill.sh (CI) keeps this file, SKILL.md and the app in agreement.
 
-VERSION="1.2.0"
+VERSION="1.2.1"
 BUNDLE_ID="com.lineform.app"
 ICLOUD_FOLDER="$HOME/Library/Mobile Documents/iCloud~com~lineform~app/Documents"
 LOCAL_FOLDER="$HOME/Documents/Lineform"
@@ -66,7 +66,7 @@ EOF
     cat <<'EOF'
 
 What Lineform renders (in Read and Preview; Write shows the Markdown source):
-  # Title                headings; ## Section and more #s for smaller ones
+  # Heading 1            headings; ## Heading 2 and more #s for smaller ones
   **bold**               bold; also _italic_, ~~text~~ and `code`
   - bullet               bulleted list; 1. item for numbered, indent two spaces to nest
   - [ ] to do            task list; - [x] done is checked

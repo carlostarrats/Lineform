@@ -2,7 +2,7 @@
 name: lineform
 description: Send Markdown to Lineform, the native Mac Markdown editor, and write notes that render well there. Use when the user asks to open, send, save or show something "in Lineform", wants a reply or document as a Lineform note, asks you to edit one of their Lineform notes, or wants their Lineform notes used as context. macOS only; needs the `lineform` command (see README.md).
 metadata:
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # Lineform
@@ -31,8 +31,8 @@ If `lineform` is not found, tell the user to install it (README.md); for opening
 
 ## 2. Markdown that renders
 
-Use only what `lineform help` lists under "What Lineform renders". In short: `# Title` and
-`## Section` headings, `**bold**`, `- bullet` lists, `- [ ] to do` task lists, `> [!NOTE]`
+Use only what `lineform help` lists under "What Lineform renders". In short: `# Heading 1` and
+`## Heading 2` headings, `**bold**`, `- bullet` lists, `- [ ] to do` task lists, `> [!NOTE]`
 callouts, `| a | b |` tables, fenced code with a language, Mermaid fences, LaTeX math
 (`$x^2 + y^2$`, `$$…$$`), local images with `![alt](url)`.
 
