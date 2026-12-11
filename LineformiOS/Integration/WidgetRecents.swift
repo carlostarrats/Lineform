@@ -23,7 +23,7 @@ struct WidgetRecentDocument: Codable, Hashable, Sendable {
 
 enum WidgetRecents {
     /// The extension does not link `LineformCore`, so it cannot read
-    /// `SharedNoteLocations.appGroupIdentifier`; `PhoneReleaseResourceTests` checks the two agree
+    /// `SharedNoteLocations.appGroupIdentifier`; `WidgetRecentsTests` checks the two agree
     /// and that every iPhone target's entitlements carry it.
     static let appGroup = "group.com.lineform.app"
     static let fileName = "RecentDocuments.json"

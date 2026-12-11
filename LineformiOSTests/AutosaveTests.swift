@@ -268,6 +268,22 @@ final class AutosaveTests: XCTestCase {
         XCTAssertNotEqual(document.storedBookmark, "")
     }
 
+    func testKeystrokesPendingAtADeleteAreSavedOnTheUsualDelay() async throws {
+        let document = await preparedDocument()
+        document.edit("Draft")
+        await document.flush()
+        let url = folder.appendingPathComponent("Draft.md")
+        document.edit("Draft with a new sentence")
+
+        try coordinatedDelete(url)
+        try await waitUntil { document.url == nil }
+        try await Task.sleep(for: OpenDocument.autosaveDelay + .milliseconds(500))
+
+        let rescued = folder.appendingPathComponent("Draft with a new sentence.md")
+        XCTAssertEqual(try String(contentsOf: rescued, encoding: .utf8), "Draft with a new sentence")
+        XCTAssertEqual(document.url, rescued)
+    }
+
     // MARK: - New Document
 
     func testNewDocumentStartsBlankAndCreatesNoFile() async throws {

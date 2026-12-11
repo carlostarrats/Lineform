@@ -1242,6 +1242,9 @@ final class OpenDocument: ImageInsertionHost {
         // A new generation either way, so a reload of the deleted file still in flight is dropped.
         setLastSyncedText(lastSyncedText)
         planner = AutosavePlanner(existingFileName: nil, isNamedFromFirstLine: true)
+        // Text the deleted file never got is saved as a new note on the usual delay, not only
+        // when the app goes to the background.
+        if !TextIdentity.same(text, lastSyncedText) { scheduleAutosave() }
     }
 
     /// True for a URL inside a Trash folder: a path component `.Trash` or `Trash`, or a place the
