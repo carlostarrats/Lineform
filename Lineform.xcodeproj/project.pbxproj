@@ -285,6 +285,7 @@
 		1F0000410000000000000012 /* OpenDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000012 /* OpenDocumentTests.swift */; };
 		B4C566A84FAE6BCD55A6AA78 /* PhoneChangeMarksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C466A84FAE6BCD55A6AA78 /* PhoneChangeMarksTests.swift */; };
 		1F0000410000000000000013 /* AutosaveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000013 /* AutosaveTests.swift */; };
+		A0D17F00000000000000A310 /* WidgetRecentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D17F00000000000000A301 /* WidgetRecentsTests.swift */; };
 		1F000041000000000000002E /* WordMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000002E /* WordMenu.swift */; };
 		2B5D00000000000000000003 /* WordMenuChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5D00000000000000000002 /* WordMenuChrome.swift */; };
 		1F000041000000000000002F /* WordMenuItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000002F /* WordMenuItem.swift */; };
@@ -698,6 +699,7 @@
 		1F0000400000000000000012 /* OpenDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDocumentTests.swift; sourceTree = "<group>"; };
 		B4C466A84FAE6BCD55A6AA78 /* PhoneChangeMarksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PhoneChangeMarksTests.swift"; sourceTree = "<group>"; };
 		1F0000400000000000000013 /* AutosaveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutosaveTests.swift; sourceTree = "<group>"; };
+		A0D17F00000000000000A301 /* WidgetRecentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetRecentsTests.swift; sourceTree = "<group>"; };
  		1F000040000000000000002E /* WordMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordMenu.swift; sourceTree = "<group>"; };
 		2B5D00000000000000000002 /* WordMenuChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordMenuChrome.swift; sourceTree = "<group>"; };
 		1F000040000000000000002F /* WordMenuItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordMenuItem.swift; sourceTree = "<group>"; };
@@ -1286,6 +1288,7 @@
 				1F0000C00000000000000004 /* HistoryEditReportingTests.swift */,
 				1F0000C00000000000000007 /* HistoryModeTests.swift */,
 				1F0000400000000000000013 /* AutosaveTests.swift */,
+				A0D17F00000000000000A301 /* WidgetRecentsTests.swift */,
 				1F0000B10000000000000005 /* FirstRunTests.swift */,
 				1F0000400000000000000096 /* PhoneExportWriterTests.swift */,
 				1F0000400000000000000093 /* PhoneRasterInk.swift */,
@@ -2209,6 +2212,7 @@
 				1F0000C10000000000000004 /* HistoryEditReportingTests.swift in Sources */,
 				1F0000C10000000000000007 /* HistoryModeTests.swift in Sources */,
 				1F0000410000000000000013 /* AutosaveTests.swift in Sources */,
+				A0D17F00000000000000A310 /* WidgetRecentsTests.swift in Sources */,
 				1F0000B20000000000000005 /* FirstRunTests.swift in Sources */,
 				1F0000F10000000000000001 /* ConnectAITests.swift in Sources */,
 				1F0000F10000000000000002 /* AITestDoubles.swift in Sources */,

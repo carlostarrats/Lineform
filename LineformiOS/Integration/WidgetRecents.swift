@@ -3,6 +3,9 @@ import Foundation
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
+#if !LINEFORM_WIDGET
+import LineformCore
+#endif
 
 // The home-screen widget's data, shared by the app and the widget extension (compiled into both
 // targets; `LINEFORM_WIDGET` is set in the extension). The app writes the newest documents to a
@@ -19,6 +22,9 @@ struct WidgetRecentDocument: Codable, Hashable, Sendable {
 }
 
 enum WidgetRecents {
+    /// The extension does not link `LineformCore`, so it cannot read
+    /// `SharedNoteLocations.appGroupIdentifier`; `PhoneReleaseResourceTests` checks the two agree
+    /// and that every iPhone target's entitlements carry it.
     static let appGroup = "group.com.lineform.app"
     static let fileName = "RecentDocuments.json"
     /// The large widget shows this many; the smaller sizes show fewer.
@@ -83,9 +89,10 @@ enum WidgetRecents {
 
     // MARK: Building the list (app side)
 
+    #if !LINEFORM_WIDGET
     /// The newest Markdown and text documents under `roots` (each with its location label),
     /// newest first. Hidden files are skipped; an iCloud file not downloaded yet (`.name.md.icloud`)
-    /// counts under its real name.
+    /// counts under its real name (`OutlineFileScanner.realName(ofEntry:)`, as the Files list).
     static func newestDocuments(in roots: [(url: URL, location: String)], limit: Int = limit) -> [WidgetRecentDocument] {
         var found: [WidgetRecentDocument] = []
         var seen = Set<String>()
@@ -95,15 +102,12 @@ enum WidgetRecents {
                 at: root.url, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants]
             ) else { continue }
             for case let url as URL in enumerator {
-                var name = url.lastPathComponent
-                var fileURL = url
-                if name.hasPrefix("."), name.hasSuffix(".icloud") {
-                    name = String(name.dropFirst().dropLast(".icloud".count))
-                    fileURL = url.deletingLastPathComponent().appendingPathComponent(name)
-                } else if name.hasPrefix(".") {
+                guard let name = OutlineFileScanner.realName(ofEntry: url.lastPathComponent) else {
                     enumerator.skipDescendants()
                     continue
                 }
+                let fileURL = name == url.lastPathComponent
+                    ? url : url.deletingLastPathComponent().appendingPathComponent(name)
                 let ext = (name as NSString).pathExtension.lowercased()
                 guard ["md", "markdown", "txt"].contains(ext) else { continue }
                 let path = fileURL.standardizedFileURL.path
@@ -127,6 +131,7 @@ enum WidgetRecents {
         }
         return Array(found.prefix(limit))
     }
+    #endif
 }
 
 /// Control Center's "New Lineform Note": opens Lineform on a new note. It runs in the app
