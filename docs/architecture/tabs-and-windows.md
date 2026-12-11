@@ -110,9 +110,11 @@ cover these boundaries; no OS-specific visual policy changed.
 **One save flow per window; one save step (2026-12-11 audit).** Save-then-switch, save-and-close
 and Save All all save the window's one `NSDocument` and read its `fileURL` when the save completes.
 They were three independent `@State` optionals, so a second flow could start while the first waited
-on an async save and repoint the document under it. The window now holds one `activeSaveFlow`
-(`ActiveSaveFlow`); a new flow is refused with a beep while one runs (nothing changes, nothing is
-lost). The three coordinators share `DocumentSaveStep` (override or native save, reported once, the
+on an async save and repoint the document under it. The window now holds one `SaveFlowGate`
+(`saveFlows`) that every entry point starts its flow through; a new flow is refused with a beep
+while one runs (nothing changes, nothing is lost). A titled tab's URL is captured BEFORE its save
+starts, because a titled save puts up no sheet and a tab click can repoint the document before the
+callback; only an untitled tab takes its URL from the save (its panel is a sheet). The three coordinators share `DocumentSaveStep` (override or native save, reported once, the
 step keeps itself alive until AppKit's callback); each keeps its own policy and its own main-queue
 hop before anything that closes, activates or repoints. Tests: `DocumentSaveStepTests` (default
 plan) and the coordinator tests in `EditorDrawerMotionHostedTests` (hosted plan; run them after

@@ -129,7 +129,7 @@ struct EditorContainerView: View {
     /// `NSDocument` and read its `fileURL` when the save completes; a second flow started while
     /// one waits on its save could repoint that document, so the first would record another tab's
     /// URL. A new flow is refused (beep, nothing changes) while one runs (2026-12-11 audit).
-    @State private var activeSaveFlow: ActiveSaveFlow?
+    @State private var saveFlows = SaveFlowGate()
     /// Intercepts window close to guard against losing non-active dirty tabs.
     @State private var windowCloseController: WindowCloseController?
 
@@ -1813,31 +1813,30 @@ struct EditorContainerView: View {
     /// they were, with nothing written and nothing swapped.
     private func saveThenSwitch(to url: URL, whenOpenedHere: @escaping () -> Void) {
         sidebarSwitchDialog = nil
-        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
-        guard let savingTabID = tabStore.selectedTabID,
-              let owningWindow = activeWindow,
-              let backingDocument = owningWindow.windowController?.document as? NSDocument
-        else {
-            return
+        saveFlows.start { onFinish in
+            guard let savingTabID = tabStore.selectedTabID,
+                  let owningWindow = activeWindow,
+                  let backingDocument = owningWindow.windowController?.document as? NSDocument
+            else {
+                return nil
+            }
+            return .switching(SaveThenContinueCoordinator(
+                document: backingDocument,
+                saveOverride: { document, completion in
+                    saveUntitledTabIfNeeded(
+                        id: savingTabID,
+                        document: document,
+                        owningWindow: owningWindow,
+                        completion: completion
+                    )
+                },
+                onSaved: {
+                    if replaceActiveTab(with: url) { whenOpenedHere() }
+                },
+                didSaveSource: confirmExplicitSourceWrite,
+                onFinish: onFinish
+            ))
         }
-        let coordinator = SaveThenContinueCoordinator(
-            document: backingDocument,
-            saveOverride: { document, completion in
-                saveUntitledTabIfNeeded(
-                    id: savingTabID,
-                    document: document,
-                    owningWindow: owningWindow,
-                    completion: completion
-                )
-            },
-            onSaved: {
-                if replaceActiveTab(with: url) { whenOpenedHere() }
-            },
-            didSaveSource: confirmExplicitSourceWrite,
-            onFinish: { activeSaveFlow = nil }
-        )
-        activeSaveFlow = .switching(coordinator)
-        coordinator.start()
     }
 
     /// Hands this window's file back to the window that already had it, then closes this one — the
@@ -2118,37 +2117,35 @@ struct EditorContainerView: View {
             ?? tabStore.window
             ?? activeWindow
         tabCloseDialog = nil
-        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
+        saveFlows.start { onFinish in
+            // The document backing the window must be the one we save. Switch first, then
+            // save; the coordinator closes the right tab after the save completes.
+            if id != tabStore.selectedTabID {
+                switchToTab(id: id)
+                activateSelectedTab()
+            }
 
-        // The document backing the window must be the one we save. Switch first, then
-        // save; the coordinator closes the right tab after the save completes.
-        if id != tabStore.selectedTabID {
-            switchToTab(id: id)
-            activateSelectedTab()
+            guard let backingDocument = owningWindow?.windowController?.document as? NSDocument else {
+                return nil
+            }
+
+            return .closingTab(SaveAndCloseCoordinator(
+                targetID: id,
+                tabStore: tabStore,
+                document: backingDocument,
+                saveOverride: { document, completion in
+                    saveUntitledTabIfNeeded(
+                        id: id,
+                        document: document,
+                        owningWindow: owningWindow,
+                        completion: completion
+                    )
+                },
+                closeSavedTab: { savedID in performCloseTab(id: savedID, owningWindow: owningWindow) },
+                didSaveSource: confirmExplicitSourceWrite,
+                onFinish: onFinish
+            ))
         }
-
-        guard let backingDocument = owningWindow?.windowController?.document as? NSDocument else {
-            return
-        }
-
-        let coordinator = SaveAndCloseCoordinator(
-            targetID: id,
-            tabStore: tabStore,
-            document: backingDocument,
-            saveOverride: { document, completion in
-                saveUntitledTabIfNeeded(
-                    id: id,
-                    document: document,
-                    owningWindow: owningWindow,
-                    completion: completion
-                )
-            },
-            closeSavedTab: { savedID in performCloseTab(id: savedID, owningWindow: owningWindow) },
-            didSaveSource: confirmExplicitSourceWrite,
-            onFinish: { activeSaveFlow = nil }
-        )
-        activeSaveFlow = .closingTab(coordinator)
-        coordinator.start()
     }
 
     private func createNewTab() {
@@ -2319,30 +2316,29 @@ struct EditorContainerView: View {
     /// the window. Backs the close-window "Save All" choice. If a save panel is cancelled the
     /// coordinator stops and the window stays open.
     private func saveDirtyTabsThenCloseWindow(_ ids: [UUID]) {
-        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
-        guard !ids.isEmpty else {
-            activeWindow?.performClose(nil)
-            return
+        saveFlows.start { onFinish in
+            guard !ids.isEmpty else {
+                activeWindow?.performClose(nil)
+                return nil
+            }
+            let owningWindow = activeWindow
+            return .savingAll(SaveTabsBeforeCloseCoordinator(
+                tabIDs: ids,
+                activateTab: { id in activateTabReturningDocument(id) },
+                didSaveTab: { id, url in tabStore.updateFileURL(url, forTabID: id) },
+                didSaveSource: confirmExplicitSourceWrite,
+                saveOverride: { id, document, completion in
+                    saveUntitledTabIfNeeded(
+                        id: id,
+                        document: document,
+                        owningWindow: owningWindow,
+                        completion: completion
+                    )
+                },
+                window: owningWindow,
+                onFinish: onFinish
+            ))
         }
-        let owningWindow = activeWindow
-        let coordinator = SaveTabsBeforeCloseCoordinator(
-            tabIDs: ids,
-            activateTab: { id in activateTabReturningDocument(id) },
-            didSaveTab: { id, url in tabStore.updateFileURL(url, forTabID: id) },
-            didSaveSource: confirmExplicitSourceWrite,
-            saveOverride: { id, document, completion in
-                saveUntitledTabIfNeeded(
-                    id: id,
-                    document: document,
-                    owningWindow: owningWindow,
-                    completion: completion
-                )
-            },
-            window: owningWindow,
-            onFinish: { activeSaveFlow = nil }
-        )
-        activeSaveFlow = .savingAll(coordinator)
-        coordinator.start()
     }
 
     /// Makes the given tab the window's active/backing document and returns that NSDocument,

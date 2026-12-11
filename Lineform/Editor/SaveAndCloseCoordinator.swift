@@ -39,9 +39,10 @@ final class DocumentSaveStep: NSObject {
     ) {
         let step = DocumentSaveStep(completion: completion)
         step.retainedSelf = step
+        // The document is held until the override reports: a weak reference that went nil
+        // returned without reporting, and the window's `SaveFlowGate` never cleared.
         if let saveOverride,
-           saveOverride(document, { [weak document] didSave in
-               guard let document else { return }
+           saveOverride(document, { didSave in
                step.finish(document, didSave: didSave)
            }) {
             return
@@ -102,6 +103,10 @@ final class SaveAndCloseCoordinator {
     }
 
     func start() {
+        // A titled save is asynchronous and puts up no sheet, so a tab click can repoint the
+        // shared document before the callback: its URL then belongs to another tab. Only an
+        // untitled tab takes its URL from the save (its panel is a sheet, which blocks clicks).
+        let urlBeforeSave = document.fileURL
         DocumentSaveStep.start(document, saveOverride: saveOverride) { [self] document, didSave in
             // A cancelled save panel leaves the tab open — and still ends the chain, so the
             // coordinator is released rather than lingering for a callback that will never come.
@@ -114,7 +119,7 @@ final class SaveAndCloseCoordinator {
             // (`DocumentSaveStep`). Let it unwind, then use the container's ordinary close path,
             // which retains the final tab until DocumentGroup dismisses the scene and activates a
             // sibling for other closes.
-            let savedURL = document.fileURL
+            let savedURL = urlBeforeSave ?? document.fileURL
             DispatchQueue.main.async { [self] in
                 defer { finish() }
                 tabStore.updateFileURL(savedURL, forTabID: targetID)
@@ -188,6 +193,8 @@ final class SaveTabsBeforeCloseCoordinator {
         let override: DocumentSaveOverride? = saveOverride.map { tabOverride in
             { document, completion in tabOverride(nextID, document, completion) }
         }
+        // As in `SaveAndCloseCoordinator`: a titled tab's URL is taken before the save.
+        let urlBeforeSave = document.fileURL
         DocumentSaveStep.start(document, saveOverride: override) { [self] document, didSave in
             guard didSave else {
                 // User cancelled a save panel — abort the close and leave the window open.
@@ -196,7 +203,7 @@ final class SaveTabsBeforeCloseCoordinator {
             }
             didSaveSource()
             // Before activating the next tab, which clobbers `backingDocument.fileURL`.
-            didSaveTab(nextID, document.fileURL)
+            didSaveTab(nextID, urlBeforeSave ?? document.fileURL)
             // Repointing/saving the same window document or closing its window from inside this
             // callback re-enters AppKit's still-active save serialization activity and can deadlock.
             DispatchQueue.main.async { [self] in saveNext() }
@@ -260,19 +267,56 @@ final class SaveThenContinueCoordinator {
     }
 }
 
-/// The save flow a window is running (`EditorContainerView.activeSaveFlow`). Holding the
-/// coordinator keeps it alive until its `onFinish` clears the flow.
+/// A save flow a window can run. Holding the coordinator keeps it alive until it finishes.
 @MainActor
 enum ActiveSaveFlow {
     case switching(SaveThenContinueCoordinator)
     case closingTab(SaveAndCloseCoordinator)
     case savingAll(SaveTabsBeforeCloseCoordinator)
 
-    /// True when no flow runs. Otherwise beeps and returns false: the request is refused and
-    /// nothing changes (the tab stays open, the window stays open, the sidebar stays put).
-    static func mayStart(_ active: ActiveSaveFlow?, beep: () -> Void = { NSSound.beep() }) -> Bool {
-        guard active != nil else { return true }
-        beep()
-        return false
+    fileprivate func start() {
+        switch self {
+        case .switching(let coordinator): coordinator.start()
+        case .closingTab(let coordinator): coordinator.start()
+        case .savingAll(let coordinator): coordinator.start()
+        }
+    }
+}
+
+/// One save flow per window (`EditorContainerView.saveFlows`). The window's tabs share one
+/// `NSDocument`, so a second flow started while one waits on an async save would repoint or
+/// save that document under the first. Every entry point goes through `start`, which refuses
+/// (with a beep, changing nothing) while a flow runs, and clears when the flow finishes.
+@MainActor
+final class SaveFlowGate {
+    private(set) var active: ActiveSaveFlow?
+    private var activeToken: UUID?
+    private let beep: () -> Void
+
+    init(beep: @escaping () -> Void = { NSSound.beep() }) {
+        self.beep = beep
+    }
+
+    var isRunning: Bool { active != nil }
+
+    /// Runs `make` only when no flow runs. `make` gets the `onFinish` its coordinator must call,
+    /// and returns the flow to start, or nil when there is nothing to save (nothing is held).
+    /// Returns false when refused.
+    @discardableResult
+    func start(_ make: (_ onFinish: @escaping () -> Void) -> ActiveSaveFlow?) -> Bool {
+        guard active == nil else {
+            beep()
+            return false
+        }
+        let token = UUID()
+        guard let flow = make({ [weak self] in
+            guard let self, self.activeToken == token else { return }
+            self.active = nil
+            self.activeToken = nil
+        }) else { return true }
+        active = flow
+        activeToken = token
+        flow.start()
+        return true
     }
 }

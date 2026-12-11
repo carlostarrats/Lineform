@@ -2,7 +2,7 @@ import AppKit
 import XCTest
 @testable import Lineform
 
-/// The save step the three save coordinators share, and the one-flow-per-window guard
+/// The save step the three save coordinators share, and the one-flow-per-window gate
 /// (2026-12-11 audit). No window: the coordinator flows that close or activate windows are in
 /// `EditorDrawerMotionHostedTests` (LineformHosted plan).
 @MainActor
@@ -73,11 +73,75 @@ final class DocumentSaveStepTests: XCTestCase {
         await fulfillment(of: [ended], timeout: 2)
     }
 
-    func testASecondSaveFlowIsRefusedWhileOneRuns() {
+    func testAnOverrideThatOutlivesItsDocumentStillReports() {
+        var completion: ((Bool) -> Void)?
+        var results: [Bool] = []
+        do {
+            let document = LaterSaveDocument()
+            DocumentSaveStep.start(document, saveOverride: { _, done in
+                completion = done
+                return true
+            }) { _, didSave in results.append(didSave) }
+        }
+        completion?(true)
+        XCTAssertEqual(results, [true], "a flow that never reports leaves the window's save flow stuck")
+    }
+
+    /// A titled save is async with no sheet: a tab click can repoint the shared document before
+    /// the callback. The saved tab keeps the URL it had.
+    func testSaveAndCloseRecordsTheURLTheTabHadBeforeTheSave() async throws {
+        let original = URL(fileURLWithPath: "/tmp/Original.md")
+        let store = EditorTabStore(initialDocument: LineformDocument(text: "Text"), fileURL: original)
+        let tabID = try XCTUnwrap(store.selectedTabID)
+        let document = LaterSaveDocument()
+        document.fileURL = original
+        let finished = expectation(description: "flow finished")
+        SaveAndCloseCoordinator(
+            targetID: tabID,
+            tabStore: store,
+            document: document,
+            closeSavedTab: { _ in },
+            onFinish: { finished.fulfill() }
+        ).start()
+        document.fileURL = URL(fileURLWithPath: "/tmp/Another tab.md")
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertEqual(store.tabs.first?.fileURL, original)
+    }
+
+    // MARK: One flow per window (`SaveFlowGate`, which every EditorContainerView entry point uses)
+
+    func testASecondSaveFlowIsRefusedUntilTheFirstFinishes() async {
         var beeps = 0
-        XCTAssertTrue(ActiveSaveFlow.mayStart(nil, beep: { beeps += 1 }))
-        let running = ActiveSaveFlow.switching(SaveThenContinueCoordinator(document: LaterSaveDocument(), onSaved: {}))
-        XCTAssertFalse(ActiveSaveFlow.mayStart(running, beep: { beeps += 1 }))
+        let gate = SaveFlowGate(beep: { beeps += 1 })
+        let finished = expectation(description: "first flow finished")
+        XCTAssertTrue(gate.start { onFinish in
+            .switching(SaveThenContinueCoordinator(document: LaterSaveDocument(), onSaved: {}, onFinish: {
+                onFinish()
+                finished.fulfill()
+            }))
+        })
+        XCTAssertTrue(gate.isRunning)
+
+        var secondMade = false
+        XCTAssertFalse(gate.start { _ in secondMade = true; return nil })
+        XCTAssertFalse(secondMade, "a refused flow does nothing, not even switch tabs")
         XCTAssertEqual(beeps, 1)
+
+        await fulfillment(of: [finished], timeout: 2)
+        XCTAssertFalse(gate.isRunning, "a finished flow frees the window")
+        XCTAssertTrue(gate.start { _ in nil })
+        XCTAssertFalse(gate.isRunning, "nothing to save holds nothing")
+        XCTAssertEqual(beeps, 1)
+    }
+
+    func testAFlowThatEndsAtOnceDoesNotHoldTheWindow() {
+        let gate = SaveFlowGate(beep: { XCTFail("nothing should be refused") })
+        XCTAssertTrue(gate.start { onFinish in
+            .savingAll(SaveTabsBeforeCloseCoordinator(
+                tabIDs: [UUID()], activateTab: { _ in nil }, didSaveTab: { _, _ in },
+                window: nil, onFinish: onFinish
+            ))
+        })
+        XCTAssertFalse(gate.isRunning)
     }
 }
