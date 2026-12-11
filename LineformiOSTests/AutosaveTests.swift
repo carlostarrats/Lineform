@@ -489,6 +489,28 @@ final class AutosaveTests: XCTestCase {
         XCTAssertEqual(document.saveFolder, folder)
     }
 
+    /// iCloud is signed out of while the save folder is still resolving: the folder resolved for
+    /// the old identity is never stored; the next resolve asks again.
+    func testIdentityChangeDuringResolutionDropsTheStaleFolder() async throws {
+        let old = folder.appendingPathComponent("Old", isDirectory: true)
+        let new = folder.appendingPathComponent("New", isDirectory: true)
+        let gate = DispatchSemaphore(value: 0)
+        let calls = ResolveCounter()
+        let document = OpenDocument(folderProvider: {
+            if calls.next() == 1 { gate.wait(); return old }
+            return new
+        })
+
+        let resolving = Task { await document.resolveSaveFolder() }
+        try await Task.sleep(for: .milliseconds(100))
+        document.iCloudIdentityDidChange()
+        gate.signal()
+
+        let resolved = await resolving.value
+        XCTAssertEqual(resolved, new)
+        XCTAssertEqual(document.saveFolder, new)
+    }
+
     func testLeavingTheForegroundSavesAtOnce() {
         XCTAssertTrue(OpenDocument.savesImmediately(on: .inactive))
         XCTAssertTrue(OpenDocument.savesImmediately(on: .background))
@@ -742,3 +764,15 @@ final class CollidingWriter: DocumentFileWriting, @unchecked Sendable {
     }
 }
 
+/// Counts provider calls from any thread.
+private final class ResolveCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.withLock {
+            count += 1
+            return count
+        }
+    }
+}

@@ -145,6 +145,9 @@ final class OpenDocument: ImageInsertionHost {
     @ObservationIgnored private var activationGeneration = 0
     /// The one resolution of the save folder that `prepare`, `flush` and the file list share.
     @ObservationIgnored private var folderTask: Task<URL, Never>?
+    /// Bumped by `iCloudIdentityDidChange`: a folder resolved before the change is stale and never
+    /// stored (signing out of iCloud mid-launch would otherwise send new notes to the old place).
+    @ObservationIgnored private var folderGeneration = 0
     /// Bumped by every open and New Document, so an open still reading or downloading can tell
     /// that something newer took over.
     @ObservationIgnored private var openGeneration = 0
@@ -240,6 +243,7 @@ final class OpenDocument: ImageInsertionHost {
     /// iCloud was signed into or out of, or the container became available: the save folder is
     /// resolved again by the next save (or `resolveSaveFolder`). The open file is untouched.
     func iCloudIdentityDidChange() {
+        folderGeneration += 1
         folderTask = nil
         saveFolder = nil
     }
@@ -306,7 +310,10 @@ final class OpenDocument: ImageInsertionHost {
             }
             folderTask = task
         }
+        let generation = folderGeneration
         let folder = await task.value
+        // The iCloud identity changed while this resolved: that folder may be the old one.
+        guard generation == folderGeneration else { return await resolveSaveFolder() }
         if saveFolder == nil { saveFolder = folder }
         return folder
     }
