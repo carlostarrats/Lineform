@@ -222,7 +222,8 @@ final class MacNoteIntentsTests: XCTestCase {
         let second = WorkspaceFolder(bookmark: Data("two".utf8), name: "Two")
         let folders: [Data: URL] = [Data("one".utf8): one, Data("two".utf8): two]
         func open() -> MacNoteLibrary.Access {
-            MacNoteLibrary.open(defaults: defaults, iCloudFolder: { iCloud }, resolveBookmark: { folders[$0] })
+            MacNoteLibrary.open(defaults: defaults, iCloudFolder: { iCloud }, resolveBookmark: { folders[$0] },
+                                sharedNotesFolder: { nil })
         }
         WorkspaceFolderList(folders: [first, second]).save(to: defaults)
         defaults.set(true, forKey: LineformSettingKeys.showWorkspaceFolders)
@@ -246,6 +247,29 @@ final class MacNoteIntentsTests: XCTestCase {
         access = open()
         XCTAssertEqual(access.library.roots.map(\.id), ["icloud"])
         access.close()
+    }
+
+    /// Notes shared while iCloud was off are kept outside the sidebar's roots; the library lists
+    /// them, so Find Notes, Open Note and Spotlight reach them (2026-12-11 audit).
+    func testKeptSharedNotesAreALibraryRoot() throws {
+        let suite = "MacNoteIntentsTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let kept = folder.appendingPathComponent("Shared Notes")
+        let missing = folder.appendingPathComponent("Never made")
+        _ = try file("Shared Notes/Groceries.md", "Milk")
+
+        let access = MacNoteLibrary.open(defaults: defaults, iCloudFolder: { nil }, sharedNotesFolder: { kept })
+        defer { access.close() }
+        XCTAssertEqual(access.library.roots.map(\.id), [MacNoteLibrary.sharedNotesRootID])
+        let note = try XCTUnwrap(access.library.notes().first)
+        XCTAssertEqual(note.entity.title, "Groceries")
+        XCTAssertEqual(note.entity.locationName, "Shared Notes")
+        XCTAssertEqual(access.library.url(forID: note.entity.id).map(MacNoteLibrary.key), MacNoteLibrary.key(note.url))
+
+        let none = MacNoteLibrary.open(defaults: defaults, iCloudFolder: { nil }, sharedNotesFolder: { missing })
+        defer { none.close() }
+        XCTAssertEqual(none.library.roots.map(\.id), [], "no folder yet, no root")
     }
 
     // MARK: Cold launch and Spotlight

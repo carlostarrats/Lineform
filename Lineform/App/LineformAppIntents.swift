@@ -146,8 +146,26 @@ enum LineformShortcutSupport {
     /// Named by the rules every new note follows (`DocumentNaming`, as the Share extensions and
     /// iPhone do), written coordinated and exclusively, so a file that appears between the name
     /// check and the write is never replaced.
+    @MainActor
     static func stageNote(text: String) throws -> URL {
-        try stageNote(text: text, in: stagingFolder())
+        let directory = try stagingFolder()
+        let url = try stageNote(text: text, in: directory)
+        // Pruning reads and trashes files: off the main actor, and never a note open in a tab
+        // (an open note's access date can look 7 days old; macOS updates it lazily).
+        let open = openFileKeys().union([MacNoteLibrary.key(url)])
+        Task.detached(priority: .utility) {
+            pruneOldNotes(in: directory, skipping: open)
+        }
+        return url
+    }
+
+    /// Every file open in a tab or a document, as `MacNoteLibrary.key` paths. Main actor: the tab
+    /// registry and the document controller live there.
+    @MainActor
+    static func openFileKeys() -> Set<String> {
+        let tabURLs = EditorTabStore.allOpenTabs.compactMap(\.fileURL)
+        let documentURLs = NSDocumentController.shared.documents.compactMap(\.fileURL)
+        return Set((tabURLs + documentURLs).map(MacNoteLibrary.key))
     }
 
     static func stageNote(
@@ -164,23 +182,24 @@ enum LineformShortcutSupport {
         return url
     }
 
-    /// The app container's staging folder for New Lineform Note, made if missing, with notes
-    /// untouched for 7 days moved to the Trash. Shared notes never come here: they are the
-    /// writer's (`MacSharedNotePickup.keptNotesFolder`).
+    /// The app container's staging folder for New Lineform Note, made if missing. `stageNote`
+    /// prunes it afterwards. Shared notes never come here: they are the writer's
+    /// (`MacSharedNotePickup.keptNotesFolder`).
     static func stagingFolder() throws -> URL {
         let directory = try FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Lineform/ShortcutNotes", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        pruneOldNotes(in: directory)
         return directory
     }
 
     /// Moves notes untouched (neither modified nor accessed) since `now - 7 days` to the Trash.
     /// Never a permanent delete: the access date is updated lazily, so a note still open, or one
-    /// the writer closed without Save As, can look untouched. A note the Trash refuses stays.
-    static func pruneOldNotes(
+    /// the writer closed without Save As, can look untouched. A note the Trash refuses stays, and
+    /// so does one whose `MacNoteLibrary.key` is in `skipping` (open in a tab). Blocking I/O.
+    nonisolated static func pruneOldNotes(
         in directory: URL,
+        skipping open: Set<String> = [],
         now: Date = Date(),
         trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     ) {
@@ -193,7 +212,7 @@ enum LineformShortcutSupport {
         ) else {
             return
         }
-        for item in items {
+        for item in items where !open.contains(MacNoteLibrary.key(item)) {
             let values = try? item.resourceValues(forKeys: keys)
             let lastTouched = [values?.contentModificationDate, values?.contentAccessDate]
                 .compactMap { $0 }

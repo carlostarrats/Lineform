@@ -3,7 +3,9 @@ import LineformCore
 
 // The Mac's note library for Shortcuts, Siri and Spotlight (small-builds spec §2.3): a Lineform
 // note is a Markdown or text file in one of the roots the Files sidebar shows — the Lineform iCloud
-// folder and every Workspace Folder while Settings › Workspace Folders is on. Never a staged
+// folder and every Workspace Folder while Settings › Workspace Folders is on — or in the folder
+// that keeps notes shared while iCloud was off (`MacSharedNotePickup.keptNotesFolder`; not in the
+// sidebar, so Find Notes, Open Note and Spotlight are how the writer gets back to them). Never a staged
 // Shortcut note (`Application Support/Lineform/ShortcutNotes/`), never a file outside the roots.
 //
 // A note's id is its root plus the path inside it, as on iPhone: "icloud:Folder/Note.md" or
@@ -35,6 +37,8 @@ struct MacNoteLibrary: Sendable {
     static let iCloudRootID = "icloud"
 
     static func workspaceRootID(_ id: UUID) -> String { "workspace-\(id.uuidString)" }
+
+    static let sharedNotesRootID = "shared"
 
     /// Never listed, whatever Show Hidden Folders says.
     static let excludedDirectoryNames: Set<String> = [".Trash"]
@@ -91,7 +95,8 @@ struct MacNoteLibrary: Sendable {
     static func open(
         defaults: UserDefaults = .standard,
         iCloudFolder: @Sendable () -> URL? = { OutlineFileBrowserStore.lineformICloudDocumentsURL(fileManager: .default) },
-        resolveBookmark: @Sendable (Data) -> URL? = { OutlineFileBrowserStore.resolveWorkspaceBookmark($0)?.url }
+        resolveBookmark: @Sendable (Data) -> URL? = { OutlineFileBrowserStore.resolveWorkspaceBookmark($0)?.url },
+        sharedNotesFolder: @Sendable () -> URL? = { MacSharedNotePickup.keptNotesFolder }
     ) -> Access {
         var roots: [Root] = []
         var scoped: [URL] = []
@@ -105,6 +110,11 @@ struct MacNoteLibrary: Sendable {
             if url.startAccessingSecurityScopedResource() { scoped.append(url) }
             roots.append(Root(id: workspaceRootID(workspace.id), folder: url,
                               name: workspace.name.isEmpty ? url.lastPathComponent : workspace.name))
+        }
+        // Last, and only when no other root already holds it.
+        if let shared = sharedNotesFolder(), FileManager.default.fileExists(atPath: shared.path),
+           !roots.contains(where: { key(shared) == key($0.folder) || key(shared).hasPrefix(key($0.folder) + "/") }) {
+            roots.append(Root(id: sharedNotesRootID, folder: shared, name: shared.lastPathComponent))
         }
         let library = MacNoteLibrary(roots: roots, excludedFolders: [stagedNotesFolder].compactMap { $0 })
         return Access(library: library, scoped: scoped)

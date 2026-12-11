@@ -25,15 +25,45 @@ final class MacSharedNoteKeepingTests: XCTestCase {
         return url
     }
 
-    func testPickedUpNotesGoToTheKeptFolderNotTheStagingFolder() throws {
+    /// The real folders: kept notes are neither in the staging folder nor excluded from the library
+    /// like it, so nothing prunes or hides them.
+    func testTheKeptFolderIsOutsideStagingAndInTheLibrary() throws {
         let kept = try XCTUnwrap(MacSharedNotePickup.keptNotesFolder)
-        let staging = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lineform/ShortcutNotes", isDirectory: true)
-        let keptPath = kept.standardizedFileURL.path
-        let stagingPath = staging.standardizedFileURL.path
+        let staging = try XCTUnwrap(MacNoteLibrary.stagedNotesFolder)
+        let keptPath = MacNoteLibrary.key(kept)
+        let stagingPath = MacNoteLibrary.key(staging)
         XCTAssertNotEqual(keptPath, stagingPath)
         XCTAssertFalse(keptPath.hasPrefix(stagingPath + "/"))
         XCTAssertFalse(stagingPath.hasPrefix(keptPath + "/"))
+    }
+
+    func testStagedNotesAreRescuedOnceAndOpenOnesWaitTheirTurn() throws {
+        let staging = try folder("ShortcutNotes")
+        let kept = try folder("Kept")
+        try Data("old share".utf8).write(to: staging.appendingPathComponent("Groceries.md"))
+        try Data("open".utf8).write(to: staging.appendingPathComponent("Open.md"))
+        try Data("theirs".utf8).write(to: kept.appendingPathComponent("Groceries.md"))
+        let suite = "MacSharedNoteKeepingTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let open: Set<String> = [MacNoteLibrary.key(staging.appendingPathComponent("Open.md"))]
+
+        MacSharedNotePickup.rescueStagedNotesOnce(from: staging, into: kept, skipping: open, defaults: defaults)
+        XCTAssertEqual(try String(contentsOf: kept.appendingPathComponent("Groceries 2.md"), encoding: .utf8), "old share")
+        XCTAssertEqual(try String(contentsOf: kept.appendingPathComponent("Groceries.md"), encoding: .utf8), "theirs",
+                       "nothing is replaced")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staging.appendingPathComponent("Open.md").path),
+                      "a note open in a tab is not moved under it")
+        XCTAssertFalse(defaults.bool(forKey: MacSharedNotePickup.rescuedStagedNotesKey), "not done while one waits")
+
+        MacSharedNotePickup.rescueStagedNotesOnce(from: staging, into: kept, skipping: [], defaults: defaults)
+        XCTAssertEqual(try String(contentsOf: kept.appendingPathComponent("Open.md"), encoding: .utf8), "open")
+        XCTAssertTrue(defaults.bool(forKey: MacSharedNotePickup.rescuedStagedNotesKey))
+
+        try Data("new note".utf8).write(to: staging.appendingPathComponent("Later.md"))
+        MacSharedNotePickup.rescueStagedNotesOnce(from: staging, into: kept, skipping: [], defaults: defaults)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: staging.appendingPathComponent("Later.md").path),
+                      "once only: later New Lineform Notes stay staged")
     }
 
     func testPickUpMovesEachWaitingNoteAndRecordsItsBytes() throws {
@@ -76,6 +106,13 @@ final class MacSharedNoteKeepingTests: XCTestCase {
         var trashed: [String] = []
         LineformShortcutSupport.pruneOldNotes(in: staging, now: now) { trashed.append($0.lastPathComponent) }
         XCTAssertEqual(trashed, ["Old.md"])
+
+        // A note open in a tab is never trashed, whatever its dates say.
+        trashed = []
+        LineformShortcutSupport.pruneOldNotes(in: staging, skipping: [MacNoteLibrary.key(old)], now: now) {
+            trashed.append($0.lastPathComponent)
+        }
+        XCTAssertEqual(trashed, [])
 
         // The Trash refuses: the note stays where it is.
         LineformShortcutSupport.pruneOldNotes(in: staging, now: now) { _ in throw CocoaError(.fileWriteNoPermission) }

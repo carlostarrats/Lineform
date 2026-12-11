@@ -35,8 +35,9 @@ enum MacSharedNotePickup {
     static func run() {
         guard !isRunning, !FirstLaunchIntroPresenter.shouldShowIntro else { return }
         isRunning = true
+        let openKeys = LineformShortcutSupport.openFileKeys()
         Task {
-            let notes = await Task.detached(priority: .utility) { pickUp() }.value
+            let notes = await Task.detached(priority: .utility) { pickUp(skippingOpen: openKeys) }.value
             await open(notes)
             isRunning = false
         }
@@ -70,7 +71,10 @@ enum MacSharedNotePickup {
             .appendingPathComponent("Lineform/Shared Notes", isDirectory: true)
     }
 
-    nonisolated private static func pickUp() -> [URL] {
+    nonisolated private static func pickUp(skippingOpen open: Set<String>) -> [URL] {
+        if let kept = keptNotesFolder, let staging = MacNoteLibrary.stagedNotesFolder {
+            rescueStagedNotesOnce(from: staging, into: kept, skipping: open)
+        }
         guard let shared = SharedNoteLocations.sharedNotesFolder() else { return [] }
         SharedNoteMarkLedger(sharedNotesFolder: shared).drain { data, url in
             MacChangeMarks.records.noteWrite(data, to: url)
@@ -79,6 +83,58 @@ enum MacSharedNotePickup {
         return pickUp(from: shared, into: kept) { data, url in
             MacChangeMarks.records.noteWrite(data, to: url)
         }
+    }
+
+    nonisolated static let rescuedStagedNotesKey = "SharedNotes.rescuedFromStaging.2026-12-11"
+
+    /// Once: until 2026-12-11 shared notes were picked up into the New Lineform Note staging
+    /// folder, which prunes. Nothing there says which notes came from a share, so every note there
+    /// moves into `kept` (a New Lineform Note kept too is harmless; a shared note pruned is not).
+    /// A note open in a tab is skipped, and the rescue runs again next time until none is left.
+    nonisolated static func rescueStagedNotesOnce(
+        from staging: URL, into kept: URL, skipping open: Set<String>, defaults: UserDefaults = .standard
+    ) {
+        guard !defaults.bool(forKey: rescuedStagedNotesKey) else { return }
+        if moveStagedNotes(from: staging, into: kept, skipping: open).skipped == 0 {
+            defaults.set(true, forKey: rescuedStagedNotesKey)
+        }
+    }
+
+    /// Moves each `.md` in `staging` into `kept` under its own name (numbered if taken), with a
+    /// coordinated move that never replaces a file. Blocking I/O.
+    nonisolated static func moveStagedNotes(
+        from staging: URL, into kept: URL, skipping open: Set<String>
+    ) -> (moved: [URL], skipped: Int) {
+        let notes = ((try? FileManager.default.contentsOfDirectory(
+            at: staging, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
+        )) ?? []).filter { $0.pathExtension.lowercased() == "md" }
+        guard !notes.isEmpty else { return ([], 0) }
+        guard (try? FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)) != nil else {
+            return ([], notes.count)
+        }
+        var moved: [URL] = []
+        var skipped = 0
+        for note in notes.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            guard !open.contains(MacNoteLibrary.key(note)) else { skipped += 1; continue }
+            let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: kept.path)) ?? [])
+            let name = DocumentNaming.uniqueFileName(base: note.deletingPathExtension().lastPathComponent, existingNames: taken)
+            let destination = kept.appendingPathComponent(name, isDirectory: false)
+            var coordinationError: NSError?
+            var didMove = false
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            coordinator.coordinate(
+                writingItemAt: note, options: .forMoving,
+                writingItemAt: destination, options: .forReplacing,
+                error: &coordinationError
+            ) { source, target in
+                // `moveItem` refuses an existing target: nothing is ever replaced.
+                guard (try? FileManager.default.moveItem(at: source, to: target)) != nil else { return }
+                coordinator.item(at: source, didMoveTo: target)
+                didMove = true
+            }
+            if didMove { moved.append(destination) } else { skipped += 1 }
+        }
+        return (moved, skipped)
     }
 
     /// Moves the notes waiting in `shared` into `kept`, calling `didWrite` for each, and returns
