@@ -516,12 +516,13 @@ struct DocumentScreen: View {
             allowedContentTypes: Self.reconnectImageTypes,
             allowsMultipleSelection: false
         ) { result in
-            defer {
-                reconnectRange = nil
-                reconnectRenderedText = nil
-            }
+            defer { endReconnect() }
             guard let range = reconnectRange, case .success(let urls) = result, let picked = urls.first else { return }
             document.reconnectImage(at: range, with: picked, renderedFrom: reconnectRenderedText)
+        } onCancellation: {
+            // A cancel ends the Reconnect too. Left set, it blocked What's New, announcements and
+            // the review prompt for the rest of the session (2026-12-11 audit).
+            endReconnect()
         }
         .fullScreenCover(isPresented: Binding(get: { slides != nil }, set: { if !$0 { slides = nil } })) {
             if let slides {
@@ -1159,6 +1160,12 @@ extension DocumentScreen {
             )
             .ignoresSafeArea(.keyboard)
         }
+    }
+
+    /// Read's Reconnect is over (picked, failed or cancelled).
+    private func endReconnect() {
+        reconnectRange = nil
+        reconnectRenderedText = nil
     }
 
     private var reader: some View {
