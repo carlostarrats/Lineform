@@ -195,6 +195,7 @@
 		AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */; };
 		B7B703000000000000000002 /* NavigationRotorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B703000000000000000001 /* NavigationRotorTests.swift */; };
 		B7B707000000000000000002 /* MacNoteIntentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7B707000000000000000001 /* MacNoteIntentsTests.swift */; };
+		A0D17F00000000000000A210 /* DocumentSaveStepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D17F00000000000000A201 /* DocumentSaveStepTests.swift */; };
 		A0D17F00000000000000A110 /* MacSharedNoteKeepingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0D17F00000000000000A101 /* MacSharedNoteKeepingTests.swift */; };
 		ABB7C4A1B56ABAE8D925CD7E /* MarkdownFrontMatterAgreementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */; };
 		1F0000010000000000000116 /* OutlineSidebarViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000116 /* OutlineSidebarViewTests.swift */; };
@@ -605,6 +606,7 @@
 		AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusTests.swift; sourceTree = "<group>"; };
 		B7B703000000000000000001 /* NavigationRotorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationRotorTests.swift; sourceTree = "<group>"; };
 		B7B707000000000000000001 /* MacNoteIntentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacNoteIntentsTests.swift; sourceTree = "<group>"; };
+		A0D17F00000000000000A201 /* DocumentSaveStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentSaveStepTests.swift; sourceTree = "<group>"; };
 		A0D17F00000000000000A101 /* MacSharedNoteKeepingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSharedNoteKeepingTests.swift; sourceTree = "<group>"; };
 		AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownFrontMatterAgreementTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000116 /* OutlineSidebarViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutlineSidebarViewTests.swift; sourceTree = "<group>"; };
@@ -1162,6 +1164,7 @@
 				AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */,
 				B7B703000000000000000001 /* NavigationRotorTests.swift */,
 				B7B707000000000000000001 /* MacNoteIntentsTests.swift */,
+				A0D17F00000000000000A201 /* DocumentSaveStepTests.swift */,
 				A0D17F00000000000000A101 /* MacSharedNoteKeepingTests.swift */,
 				AB3AE211C691B8D06827770F /* MarkdownFrontMatterAgreementTests.swift */,
 				1F0000020000000000000116 /* OutlineSidebarViewTests.swift */,
@@ -2019,6 +2022,7 @@
 				AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */,
 				B7B703000000000000000002 /* NavigationRotorTests.swift in Sources */,
 				B7B707000000000000000002 /* MacNoteIntentsTests.swift in Sources */,
+				A0D17F00000000000000A210 /* DocumentSaveStepTests.swift in Sources */,
 				A0D17F00000000000000A110 /* MacSharedNoteKeepingTests.swift in Sources */,
 				ABB7C4A1B56ABAE8D925CD7E /* MarkdownFrontMatterAgreementTests.swift in Sources */,
 				1F0000010000000000000116 /* OutlineSidebarViewTests.swift in Sources */,

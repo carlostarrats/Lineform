@@ -14,12 +14,63 @@ typealias TabDocumentSaveOverride = (
     _ completion: @escaping (_ didSave: Bool) -> Void
 ) -> Bool
 
+/// One save of an `NSDocument` — through the editor's override when it takes the save (an
+/// untitled tab's own panel), otherwise `NSDocument.save(withDelegate:…)` — reporting the result
+/// once. The three coordinators below are this step plus a policy for what follows.
+///
+/// `completion` runs INSIDE AppKit's save callback, while its save serialization activity is
+/// still active: closing a window, repointing the document or starting another save there
+/// re-enters that activity and deadlocks the main thread. Whatever follows a save hops the main
+/// queue first (each coordinator does). The step keeps itself alive until the callback comes.
+@MainActor
+final class DocumentSaveStep: NSObject {
+    private var completion: ((_ document: NSDocument, _ didSave: Bool) -> Void)?
+    private var retainedSelf: DocumentSaveStep?
+
+    private init(completion: @escaping (_ document: NSDocument, _ didSave: Bool) -> Void) {
+        self.completion = completion
+        super.init()
+    }
+
+    static func start(
+        _ document: NSDocument,
+        saveOverride: DocumentSaveOverride?,
+        completion: @escaping (_ document: NSDocument, _ didSave: Bool) -> Void
+    ) {
+        let step = DocumentSaveStep(completion: completion)
+        step.retainedSelf = step
+        if let saveOverride,
+           saveOverride(document, { [weak document] didSave in
+               guard let document else { return }
+               step.finish(document, didSave: didSave)
+           }) {
+            return
+        }
+        document.save(
+            withDelegate: step,
+            didSave: #selector(document(_:didSave:contextInfo:)),
+            contextInfo: nil
+        )
+    }
+
+    @objc private func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
+        finish(document, didSave: didSave)
+    }
+
+    private func finish(_ document: NSDocument, didSave: Bool) {
+        let callback = completion
+        completion = nil
+        retainedSelf = nil
+        callback?(document, didSave)
+    }
+}
+
 /// Coordinates a single Save-and-Close-Tab operation. Created for a specific tab and
 /// window document, it triggers the save (or Save As for untitled documents) and closes
 /// the tab only after the save succeeds. If the user cancels the save panel, the tab
 /// stays open.
 @MainActor
-final class SaveAndCloseCoordinator: NSObject {
+final class SaveAndCloseCoordinator {
     private let targetID: UUID
     private let tabStore: EditorTabStore
     private let closeSavedTab: (UUID) -> Void
@@ -29,8 +80,7 @@ final class SaveAndCloseCoordinator: NSObject {
     /// Cleared when the save chain ends, so the view can drop its reference. Without it this
     /// coordinator — and the `NSDocument` and `EditorTabStore` it holds STRONGLY — stayed alive
     /// in the view's `@State` until the next Save-and-Close, keeping a closed tab's document
-    /// from ever deallocating. `SaveTabsBeforeCloseCoordinator` already did this; the two were
-    /// asymmetric for no reason.
+    /// from ever deallocating.
     private var onFinish: (() -> Void)?
 
     init(
@@ -49,45 +99,27 @@ final class SaveAndCloseCoordinator: NSObject {
         self.closeSavedTab = closeSavedTab
         self.didSaveSource = didSaveSource
         self.onFinish = onFinish
-        super.init()
     }
 
     func start() {
-        if let saveOverride,
-           saveOverride(document, { [weak self, weak document] didSave in
-               guard let self, let document else { return }
-               handleSaveCompletion(for: document, didSave: didSave)
-           }) {
-            return
-        }
-        document.save(
-            withDelegate: self,
-            didSave: #selector(document(_:didSave:contextInfo:)),
-            contextInfo: nil
-        )
-    }
-
-    @objc private func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
-        handleSaveCompletion(for: document, didSave: didSave)
-    }
-
-    private func handleSaveCompletion(for document: NSDocument, didSave: Bool) {
-        // A cancelled save panel leaves the tab open — and still ends the chain, so the
-        // coordinator is released rather than lingering for a callback that will never come.
-        guard didSave else {
-            finish()
-            return
-        }
-        didSaveSource()
-        // AppKit still owns the save serialization activity while delivering this callback.
-        // Closing synchronously waits on that same activity and deadlocks the main thread.
-        // Let it unwind, then use the container's ordinary close path, which retains the final
-        // tab until DocumentGroup dismisses the scene and activates a sibling for other closes.
-        let savedURL = document.fileURL
-        DispatchQueue.main.async { [self] in
-            defer { finish() }
-            tabStore.updateFileURL(savedURL, forTabID: targetID)
-            closeSavedTab(targetID)
+        DocumentSaveStep.start(document, saveOverride: saveOverride) { [self] document, didSave in
+            // A cancelled save panel leaves the tab open — and still ends the chain, so the
+            // coordinator is released rather than lingering for a callback that will never come.
+            guard didSave else {
+                finish()
+                return
+            }
+            didSaveSource()
+            // Closing synchronously waits on AppKit's still-active save activity and deadlocks
+            // (`DocumentSaveStep`). Let it unwind, then use the container's ordinary close path,
+            // which retains the final tab until DocumentGroup dismisses the scene and activates a
+            // sibling for other closes.
+            let savedURL = document.fileURL
+            DispatchQueue.main.async { [self] in
+                defer { finish() }
+                tabStore.updateFileURL(savedURL, forTabID: targetID)
+                closeSavedTab(targetID)
+            }
         }
     }
 
@@ -103,12 +135,8 @@ final class SaveAndCloseCoordinator: NSObject {
 /// non-active tabs are written rather than discarded. If the user cancels a save panel (an
 /// untitled tab), the loop stops and the window stays open — nothing is lost.
 @MainActor
-final class SaveTabsBeforeCloseCoordinator: NSObject {
+final class SaveTabsBeforeCloseCoordinator {
     private var remaining: [UUID]
-    /// The tab whose save is currently in flight, so `didSave` can write the URL AppKit just
-    /// minted back into the store. The queue head is popped before the save starts, so it can't
-    /// serve this purpose.
-    private var savingID: UUID?
     /// Makes the tab the window's active/backing document and returns it (nil if unavailable).
     private let activateTab: (UUID) -> NSDocument?
     /// Records where a just-saved tab now lives. Required for a tab that was UNTITLED at save
@@ -140,7 +168,6 @@ final class SaveTabsBeforeCloseCoordinator: NSObject {
         self.saveOverride = saveOverride
         self.window = window
         self.onFinish = onFinish
-        super.init()
     }
 
     func start() { saveNext() }
@@ -158,41 +185,22 @@ final class SaveTabsBeforeCloseCoordinator: NSObject {
             saveNext()
             return
         }
-        savingID = nextID
-        if let saveOverride,
-           saveOverride(nextID, document, { [weak self, weak document] didSave in
-               guard let self, let document else { return }
-               handleSaveCompletion(for: document, didSave: didSave)
-           }) {
-            return
+        let override: DocumentSaveOverride? = saveOverride.map { tabOverride in
+            { document, completion in tabOverride(nextID, document, completion) }
         }
-        document.save(
-            withDelegate: self,
-            didSave: #selector(document(_:didSave:contextInfo:)),
-            contextInfo: nil
-        )
-    }
-
-    @objc private func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
-        handleSaveCompletion(for: document, didSave: didSave)
-    }
-
-    private func handleSaveCompletion(for document: NSDocument, didSave: Bool) {
-        let savedID = savingID
-        savingID = nil
-        guard didSave else {
-            // User cancelled a save panel — abort the close and leave the window open.
-            finish()
-            return
+        DocumentSaveStep.start(document, saveOverride: override) { [self] document, didSave in
+            guard didSave else {
+                // User cancelled a save panel — abort the close and leave the window open.
+                finish()
+                return
+            }
+            didSaveSource()
+            // Before activating the next tab, which clobbers `backingDocument.fileURL`.
+            didSaveTab(nextID, document.fileURL)
+            // Repointing/saving the same window document or closing its window from inside this
+            // callback re-enters AppKit's still-active save serialization activity and can deadlock.
+            DispatchQueue.main.async { [self] in saveNext() }
         }
-        didSaveSource()
-        // Before activating the next tab, which clobbers `backingDocument.fileURL`.
-        if let savedID {
-            didSaveTab(savedID, document.fileURL)
-        }
-        // Repointing/saving the same window document or closing its window from inside this
-        // callback re-enters AppKit's still-active save serialization activity and can deadlock.
-        DispatchQueue.main.async { [self] in saveNext() }
     }
 
     private func finish() {
@@ -202,12 +210,11 @@ final class SaveTabsBeforeCloseCoordinator: NSObject {
     }
 }
 
-
 /// Saves the window's document and, only on success, runs a continuation. Used by the sidebar
 /// switch prompt: the save may present a panel (an untitled tab), so the thing that happens
 /// "after saving" cannot be sequenced synchronously. A cancelled panel runs nothing.
 @MainActor
-final class SaveThenContinueCoordinator: NSObject {
+final class SaveThenContinueCoordinator {
     private let document: NSDocument
     private let onSaved: () -> Void
     private let didSaveSource: () -> Void
@@ -228,39 +235,21 @@ final class SaveThenContinueCoordinator: NSObject {
         self.onSaved = onSaved
         self.didSaveSource = didSaveSource
         self.onFinish = onFinish
-        super.init()
     }
 
     func start() {
-        if let saveOverride,
-           saveOverride(document, { [weak self, weak document] didSave in
-               guard let self, let document else { return }
-               handleSaveCompletion(for: document, didSave: didSave)
-           }) {
-            return
-        }
-        document.save(
-            withDelegate: self,
-            didSave: #selector(document(_:didSave:contextInfo:)),
-            contextInfo: nil
-        )
-    }
-
-    @objc private func document(_ document: NSDocument, didSave: Bool, contextInfo: UnsafeMutableRawPointer?) {
-        handleSaveCompletion(for: document, didSave: didSave)
-    }
-
-    private func handleSaveCompletion(for document: NSDocument, didSave: Bool) {
-        guard didSave else {
-            finish()
-            return
-        }
-        didSaveSource()
-        // The continuation may repoint this same NSDocument to a different file. AppKit is
-        // still inside its serialized save activity while invoking didSave; unwind first.
-        DispatchQueue.main.async { [self] in
-            onSaved()
-            finish()
+        DocumentSaveStep.start(document, saveOverride: saveOverride) { [self] _, didSave in
+            guard didSave else {
+                finish()
+                return
+            }
+            didSaveSource()
+            // The continuation may repoint this same NSDocument to a different file: unwind
+            // AppKit's save activity first.
+            DispatchQueue.main.async { [self] in
+                onSaved()
+                finish()
+            }
         }
     }
 
@@ -268,5 +257,22 @@ final class SaveThenContinueCoordinator: NSObject {
         let callback = onFinish
         onFinish = nil
         callback?()
+    }
+}
+
+/// The save flow a window is running (`EditorContainerView.activeSaveFlow`). Holding the
+/// coordinator keeps it alive until its `onFinish` clears the flow.
+@MainActor
+enum ActiveSaveFlow {
+    case switching(SaveThenContinueCoordinator)
+    case closingTab(SaveAndCloseCoordinator)
+    case savingAll(SaveTabsBeforeCloseCoordinator)
+
+    /// True when no flow runs. Otherwise beeps and returns false: the request is refused and
+    /// nothing changes (the tab stays open, the window stays open, the sidebar stays put).
+    static func mayStart(_ active: ActiveSaveFlow?, beep: () -> Void = { NSSound.beep() }) -> Bool {
+        guard active != nil else { return true }
+        beep()
+        return false
     }
 }

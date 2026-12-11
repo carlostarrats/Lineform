@@ -124,11 +124,12 @@ struct EditorContainerView: View {
     /// A sidebar click that would replace unsaved work in the current tab, parked until the
     /// user answers. Holds the destination so the switch can resume after a save.
     @State private var sidebarSwitchDialog: SidebarSwitchDialog?
-    @State private var saveThenSwitchCoordinator: SaveThenContinueCoordinator?
-    /// Coordinates saving a dirty tab before closing it.
-    @State private var saveAndCloseCoordinator: SaveAndCloseCoordinator?
-    /// Coordinates saving every unsaved tab before closing the whole window ("Save All").
-    @State private var saveTabsBeforeCloseCoordinator: SaveTabsBeforeCloseCoordinator?
+    /// The one save flow in progress in this window, if any: save-then-switch (sidebar prompt),
+    /// save-and-close-tab, or Save All before closing the window. All three save the window's ONE
+    /// `NSDocument` and read its `fileURL` when the save completes; a second flow started while
+    /// one waits on its save could repoint that document, so the first would record another tab's
+    /// URL. A new flow is refused (beep, nothing changes) while one runs (2026-12-11 audit).
+    @State private var activeSaveFlow: ActiveSaveFlow?
     /// Intercepts window close to guard against losing non-active dirty tabs.
     @State private var windowCloseController: WindowCloseController?
 
@@ -1812,6 +1813,7 @@ struct EditorContainerView: View {
     /// they were, with nothing written and nothing swapped.
     private func saveThenSwitch(to url: URL, whenOpenedHere: @escaping () -> Void) {
         sidebarSwitchDialog = nil
+        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
         guard let savingTabID = tabStore.selectedTabID,
               let owningWindow = activeWindow,
               let backingDocument = owningWindow.windowController?.document as? NSDocument
@@ -1832,9 +1834,9 @@ struct EditorContainerView: View {
                 if replaceActiveTab(with: url) { whenOpenedHere() }
             },
             didSaveSource: confirmExplicitSourceWrite,
-            onFinish: { saveThenSwitchCoordinator = nil }
+            onFinish: { activeSaveFlow = nil }
         )
-        saveThenSwitchCoordinator = coordinator
+        activeSaveFlow = .switching(coordinator)
         coordinator.start()
     }
 
@@ -2116,6 +2118,7 @@ struct EditorContainerView: View {
             ?? tabStore.window
             ?? activeWindow
         tabCloseDialog = nil
+        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
 
         // The document backing the window must be the one we save. Switch first, then
         // save; the coordinator closes the right tab after the save completes.
@@ -2142,9 +2145,9 @@ struct EditorContainerView: View {
             },
             closeSavedTab: { savedID in performCloseTab(id: savedID, owningWindow: owningWindow) },
             didSaveSource: confirmExplicitSourceWrite,
-            onFinish: { saveAndCloseCoordinator = nil }
+            onFinish: { activeSaveFlow = nil }
         )
-        saveAndCloseCoordinator = coordinator
+        activeSaveFlow = .closingTab(coordinator)
         coordinator.start()
     }
 
@@ -2316,6 +2319,7 @@ struct EditorContainerView: View {
     /// the window. Backs the close-window "Save All" choice. If a save panel is cancelled the
     /// coordinator stops and the window stays open.
     private func saveDirtyTabsThenCloseWindow(_ ids: [UUID]) {
+        guard ActiveSaveFlow.mayStart(activeSaveFlow) else { return }
         guard !ids.isEmpty else {
             activeWindow?.performClose(nil)
             return
@@ -2335,9 +2339,9 @@ struct EditorContainerView: View {
                 )
             },
             window: owningWindow,
-            onFinish: { saveTabsBeforeCloseCoordinator = nil }
+            onFinish: { activeSaveFlow = nil }
         )
-        saveTabsBeforeCloseCoordinator = coordinator
+        activeSaveFlow = .savingAll(coordinator)
         coordinator.start()
     }
 

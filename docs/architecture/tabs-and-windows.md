@@ -107,6 +107,17 @@ alert's owning window before dismissing the alert. Cancelled saves end the coord
 retargeting or closing the tab. Hosted callback-order tests and real Save/Save All panel runs
 cover these boundaries; no OS-specific visual policy changed.
 
+**One save flow per window; one save step (2026-12-11 audit).** Save-then-switch, save-and-close
+and Save All all save the window's one `NSDocument` and read its `fileURL` when the save completes.
+They were three independent `@State` optionals, so a second flow could start while the first waited
+on an async save and repoint the document under it. The window now holds one `activeSaveFlow`
+(`ActiveSaveFlow`); a new flow is refused with a beep while one runs (nothing changes, nothing is
+lost). The three coordinators share `DocumentSaveStep` (override or native save, reported once, the
+step keeps itself alive until AppKit's callback); each keeps its own policy and its own main-queue
+hop before anything that closes, activates or repoints. Tests: `DocumentSaveStepTests` (default
+plan) and the coordinator tests in `EditorDrawerMotionHostedTests` (hosted plan; run them after
+touching these files).
+
 **Intermittent final-tab and open identity races (2026-09-18):** the final-tab path must use
 SwiftUI's window-specific `dismissWindow` environment action. The generic `dismiss` action is
 presentation-relative; while the tab's save alert is unwinding it can consume that presentation
