@@ -1,5 +1,6 @@
 import AppIntents
 import AppKit
+import LineformCore
 
 // Apple Shortcuts / Spotlight / Siri integration (and Raycast, which runs any Shortcut). Local-first
 // actions — no network, no new entitlement:
@@ -140,22 +141,32 @@ enum LineformShortcutSupport {
         NSWorkspace.shared.open([url], withApplicationAt: Bundle.main.bundleURL, configuration: configuration)
     }
 
-    /// Write the note text to a uniquely named `.md` in the app's container and return its URL. The
+    /// Write the note text to a new `.md` in the app's container and return its URL. The
     /// document system opens it as a real (autosaving) document; the user can Save As elsewhere.
-    /// Staged notes older than 7 days are pruned so the folder doesn't accumulate.
+    /// Named by the rules every new note follows (`DocumentNaming`, as the Share extensions and
+    /// iPhone do), written coordinated and exclusively, so a file that appears between the name
+    /// check and the write is never replaced.
     static func stageNote(text: String) throws -> URL {
-        let directory = try stagingFolder()
+        try stageNote(text: text, in: stagingFolder())
+    }
 
-        let name = uniqueFileName(for: text, in: directory)
-        let url = directory.appendingPathComponent(name)
-        try Data(text.utf8).write(to: url)
-        MacChangeMarks.noteWrite(text, to: url)
+    static func stageNote(
+        text: String,
+        in directory: URL,
+        write: @escaping SharedNoteWriter.ExclusiveWrite = SharedNoteWriter.writeExclusively
+    ) throws -> URL {
+        let data = MarkdownFileCodec.encode(text)
+        let base = DocumentNaming.baseName(fromText: text) ?? DocumentNaming.untitledBaseName
+        guard let url = SharedNotePickup.writeNew(data, base: base, in: directory, using: write) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        MacChangeMarks.records.noteWrite(data, to: url)
         return url
     }
 
-    /// The app container's staging folder for new notes (New Lineform Note, and notes the Share
-    /// extension left in the app group: `MacSharedNotePickup`), made if missing, with notes
-    /// untouched for 7 days pruned.
+    /// The app container's staging folder for New Lineform Note, made if missing, with notes
+    /// untouched for 7 days moved to the Trash. Shared notes never come here: they are the
+    /// writer's (`MacSharedNotePickup.keptNotesFolder`).
     static func stagingFolder() throws -> URL {
         let directory = try FileManager.default
             .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
@@ -165,45 +176,15 @@ enum LineformShortcutSupport {
         return directory
     }
 
-    private static func uniqueFileName(for text: String, in directory: URL) -> String {
-        let title = noteTitle(from: text)
-        var candidate = "\(title).md"
-        var counter = 1
-        while FileManager.default.fileExists(atPath: directory.appendingPathComponent(candidate).path) {
-            counter += 1
-            candidate = "\(title) \(counter).md"
-        }
-        return candidate
-    }
-
-    /// A tidy filename derived from the first non-empty line (heading markers stripped), or
-    /// "New Note". Affects only the file's NAME — the note's content is written verbatim.
-    private static func noteTitle(from text: String) -> String {
-        let firstLine = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
-        let withoutMarkers = firstLine
-            .trimmingCharacters(in: .whitespaces)
-            .drop { $0 == "#" }
-            .trimmingCharacters(in: .whitespaces)
-        // Reject the characters a FILENAME cannot carry, rather than allow-listing ASCII. The old
-        // allow-list dropped every non-ASCII letter, so an accented title lost its accents and a
-        // CJK, Cyrillic, or Arabic note produced an empty string and was filed as "New Note" —
-        // every such note colliding on one name. APFS and HFS+ accept any Unicode except `/` and
-        // NUL; `:` is excluded because Finder still presents it as a path separator.
-        let forbidden = Set("/:\0")
-        let cleaned = String(withoutMarkers.filter { character in
-            !character.unicodeScalars.contains { forbidden.contains(Character($0)) || $0.properties.isDefaultIgnorableCodePoint }
-                && !character.isNewline
-        })
-        .trimmingCharacters(in: .whitespaces)
-        let limited = String(cleaned.prefix(40)).trimmingCharacters(in: .whitespaces)
-        // A leading dot would make the note a hidden file the user cannot find in Finder, and
-        // "." / ".." are not usable names at all.
-        guard !limited.isEmpty, !limited.hasPrefix(".") else { return "New Note" }
-        return limited
-    }
-
-    private static func pruneOldNotes(in directory: URL) {
-        let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
+    /// Moves notes untouched (neither modified nor accessed) since `now - 7 days` to the Trash.
+    /// Never a permanent delete: the access date is updated lazily, so a note still open, or one
+    /// the writer closed without Save As, can look untouched. A note the Trash refuses stays.
+    static func pruneOldNotes(
+        in directory: URL,
+        now: Date = Date(),
+        trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+    ) {
+        let cutoff = now.addingTimeInterval(-7 * 24 * 60 * 60)
         let keys: Set<URLResourceKey> = [.contentModificationDateKey, .contentAccessDateKey]
         guard let items = try? FileManager.default.contentsOfDirectory(
             at: directory,
@@ -214,14 +195,11 @@ enum LineformShortcutSupport {
         }
         for item in items {
             let values = try? item.resourceValues(forKeys: keys)
-            // Prune only when the file has been untouched — neither modified NOR accessed — since the
-            // cutoff, so a staged note still open in a window (its file was read when opened, which
-            // refreshes the access date) is never deleted out from under the document.
             let lastTouched = [values?.contentModificationDate, values?.contentAccessDate]
                 .compactMap { $0 }
                 .max()
             if let lastTouched, lastTouched < cutoff {
-                try? FileManager.default.removeItem(at: item)
+                try? trash(item)
             }
         }
     }

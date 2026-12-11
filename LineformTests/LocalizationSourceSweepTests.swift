@@ -82,6 +82,7 @@ final class LocalizationSourceSweepTests: XCTestCase {
     private static let exemptLiterals: [String: String] = [
         // Identifiers and paths.
         "SharedNoteWriter.swift|Shared Notes": "Folder name inside the app group; never shown to the writer.",
+        "MacSharedNotePickup.swift|Lineform/Shared Notes": "Folder path in Application Support where picked-up shared notes are kept; a path, not chrome.",
         "SharedNoteWriter.swift|Documents": "The iCloud container's Documents folder name (a path component).",
         "AnnouncementFetcher.swift|Accept": "HTTP request header field name.",
         "AppUpdateCheck.swift|Accept": "HTTP request header field name.",

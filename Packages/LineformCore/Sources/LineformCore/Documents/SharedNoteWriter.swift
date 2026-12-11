@@ -279,9 +279,11 @@ public enum SharedNotePickup {
         return moved
     }
 
-    /// Writes `data` as a new file in `folder`, named `<base>.md` or its next free variant.
-    static func writeNew(_ data: Data, base: String, in folder: URL,
-                         using write: SharedNoteWriter.ExclusiveWrite) -> URL? {
+    /// Writes `data` as a new file in `folder`, named `<base>.md` or its next free variant
+    /// (`DocumentNaming.uniqueFileName`), coordinated and never over an existing file. Nil when
+    /// the write failed. Also the Mac's New Lineform Note write. Blocking I/O.
+    public static func writeNew(_ data: Data, base: String, in folder: URL,
+                                using write: SharedNoteWriter.ExclusiveWrite = SharedNoteWriter.writeExclusively) -> URL? {
         var taken: Set<String> = []
         for _ in 0..<SharedNoteWriter.maximumAttempts {
             let name = DocumentNaming.uniqueFileName(
