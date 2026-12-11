@@ -694,12 +694,19 @@ enum QuickLookMarkdownRenderer {
 /// on the main actor, so a 50 MB log stalled the Finder preview: a file over
 /// `maximumRenderedBytes` is read only up to the cap and shown as plain text (2026-12-11 audit).
 enum QuickLookPreviewText {
-    /// The same cap cross-file search reads up to.
+    /// The most text rendered, in UTF-8 bytes, after picture payloads are elided (the cap
+    /// cross-file search reads up to). Over it, the beginning is rendered with a note.
     static let maximumRenderedBytes = 1_000_000
+
+    /// The most read from disk: room for a picture as large as the app decodes
+    /// (`EmbeddedImageData.maxDecodedBytes`, base64 is 4/3 of that) plus the rendered text. A
+    /// document exported with a base64 screenshot is routinely over 1 MB and must still render
+    /// formatted, with its picture placeholder.
+    static let maximumReadBytes = EmbeddedImageData.maxDecodedBytes / 3 * 4 + maximumRenderedBytes
 
     struct File: Equatable {
         var text: String
-        /// True when the file was longer than the cap: `text` is its beginning only.
+        /// True when the file was longer than the read cap: `text` is its beginning only.
         var isTruncated: Bool
     }
 
@@ -707,7 +714,7 @@ enum QuickLookPreviewText {
     /// format and by far the common case, so it is tried first; a file saved in another editor
     /// with a legacy encoding falls back to a sniffed encoding, then Latin-1 (which never fails)
     /// so Quick Look shows a preview instead of an error.
-    static func load(at url: URL, maximumBytes: Int = maximumRenderedBytes) throws -> File {
+    static func load(at url: URL, maximumBytes: Int = maximumReadBytes) throws -> File {
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         guard size > maximumBytes else { return File(text: try readText(at: url), isTruncated: false) }
         let handle = try FileHandle(forReadingFrom: url)
@@ -716,8 +723,19 @@ enum QuickLookPreviewText {
         return File(text: decodePrefix(data), isTruncated: true)
     }
 
-    /// The beginning of a file: UTF-8 with a character cut at the end dropped, else Latin-1.
+    /// The beginning of a file: UTF-16 when it starts with a UTF-16 byte-order mark (an odd last
+    /// byte dropped), else UTF-8 with a character cut at the end dropped, else Latin-1.
     static func decodePrefix(_ data: Data) -> String {
+        let bytes = [UInt8](data.prefix(2))
+        if bytes == [0xFF, 0xFE] || bytes == [0xFE, 0xFF] {
+            let body = data.dropFirst(2)
+            let even = body.prefix(body.count - body.count % 2)
+            let encoding: String.Encoding = bytes[0] == 0xFF ? .utf16LittleEndian : .utf16BigEndian
+            // A surrogate pair cut at the end: drop its first half.
+            if let text = String(data: even, encoding: encoding) ?? String(data: even.dropLast(2), encoding: encoding) {
+                return text
+            }
+        }
         for drop in 0...3 where data.count >= drop {
             if let text = String(data: data.dropLast(drop), encoding: .utf8) { return text }
         }
@@ -735,11 +753,62 @@ enum QuickLookPreviewText {
         return try String(contentsOf: url, encoding: .isoLatin1)
     }
 
-    /// The text as it is, in the body font: no Markdown pass.
-    static func plain(_ text: String) -> NSAttributedString {
-        NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 17),
-            .foregroundColor: NSColor.labelColor,
-        ])
+    /// `data:image/…;base64,PAYLOAD` with the payload removed. The renderer never shows a
+    /// payload (a base64 picture is a placeholder, its definition line is hidden), so this changes
+    /// nothing on screen; it only keeps a picture from counting against the rendered-text cap.
+    static func elidingPicturePayloads(_ text: String) -> String {
+        guard text.range(of: "data:image/", options: .caseInsensitive) != nil else { return text }
+        return picturePayload.stringByReplacingMatches(
+            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1"
+        )
     }
+
+    private static let picturePayload = try! NSRegularExpression(
+        pattern: #"((?i:data:image/)[A-Za-z0-9.+-]+(?:;[A-Za-z0-9=._+-]+)*,)[A-Za-z0-9+/=%_-]+"#
+    )
+
+    struct Prepared: Equatable {
+        var text: String
+        var isTruncated: Bool
+    }
+
+    /// What is rendered: picture payloads elided, then cut at the last line break within
+    /// `maximumBytes` when still too long.
+    static func prepare(_ file: File, maximumBytes: Int = maximumRenderedBytes) -> Prepared {
+        let elided = elidingPicturePayloads(file.text)
+        let utf8 = elided.utf8
+        guard utf8.count > maximumBytes else { return Prepared(text: elided, isTruncated: file.isTruncated) }
+        let cap = utf8.index(utf8.startIndex, offsetBy: maximumBytes)
+        var end: String.Index
+        if let newline = utf8[..<cap].lastIndex(of: UInt8(ascii: "\n")) {
+            end = utf8.index(after: newline)
+        } else {
+            // One enormous line: cut at the cap, on a Unicode scalar boundary.
+            end = cap
+            while end > utf8.startIndex, end.samePosition(in: elided.unicodeScalars) == nil {
+                end = utf8.index(before: end)
+            }
+        }
+        return Prepared(text: String(elided[..<end]), isTruncated: true)
+    }
+
+    /// The preview: the (prepared) text through the Markdown renderer, plus a closing note when
+    /// only its beginning is shown. Pure: runs off the main actor.
+    static func render(_ file: File) -> NSAttributedString {
+        let prepared = prepare(file)
+        let output = NSMutableAttributedString(attributedString: QuickLookMarkdownRenderer.render(prepared.text))
+        if prepared.isTruncated {
+            output.append(NSAttributedString(string: "\n" + truncationNote, attributes: [
+                .font: NSFont.systemFont(ofSize: 13),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+        }
+        return output
+    }
+
+    /// Shown under a preview that stops early.
+    static let truncationNote = String(
+        localized: "Preview truncated: open the document in Lineform to see all of it.",
+        comment: "Quick Look: shown at the end of a preview of a very long document"
+    )
 }

@@ -157,6 +157,54 @@ final class QuickLookMarkdownRendererTests: XCTestCase {
         let start = try QuickLookPreviewText.load(at: url, maximumBytes: 17)
         XCTAssertTrue(start.isTruncated)
         XCTAssertEqual(start.text, "# Big\n\nlog line ")
-        XCTAssertEqual(QuickLookPreviewText.plain(start.text).string, "# Big\n\nlog line ", "no Markdown pass above the cap")
+    }
+
+    /// An export with one base64 screenshot is well over 1 MB of text; it still renders formatted,
+    /// with its picture placeholder, untruncated (2026-12-11: a 1 MB byte cap turned it into raw
+    /// text).
+    func testADocumentWithALargeBase64PictureStillRendersFormatted() throws {
+        let payload = String(repeating: "iVBORw0KGgoAAAANSUhEUgAA", count: 80_000) // ~1.9 MB
+        let text = "# Report\n\nSome **bold** words.\n\n![Screenshot](data:image/png;base64,\(payload))\n\n"
+            + "![Chart][chart]\n\n[chart]: data:image/png;base64,\(payload)\n\nThe end."
+        XCTAssertGreaterThan(text.utf8.count, 2 * QuickLookPreviewText.maximumRenderedBytes)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ql-picture-\(UUID().uuidString).md")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(text.utf8).write(to: url)
+
+        let file = try QuickLookPreviewText.load(at: url)
+        XCTAssertFalse(file.isTruncated)
+        let shown = QuickLookPreviewText.render(file).string
+        XCTAssertTrue(shown.contains("Report"))
+        XCTAssertTrue(shown.contains("The end."))
+        XCTAssertFalse(shown.contains("**"), "formatted, not raw text")
+        XCTAssertFalse(shown.contains("iVBORw0K"), "no payload, ever")
+        XCTAssertFalse(shown.contains("[chart]:"), "the definition line stays hidden")
+        XCTAssertFalse(shown.contains(QuickLookPreviewText.truncationNote))
+        let small = text.replacingOccurrences(of: payload, with: "iVBORw0KGgo")
+        XCTAssertEqual(shown, QuickLookMarkdownRenderer.render(small).string, "eliding payloads changes nothing on screen")
+    }
+
+    func testTextOverTheRenderedCapShowsItsFormattedBeginningAndSaysSo() {
+        let line = "A **log** line with some words in it.\n"
+        let text = "# Log\n\n" + String(repeating: line, count: 40_000) // ~1.6 MB
+        let prepared = QuickLookPreviewText.prepare(.init(text: text, isTruncated: false))
+        XCTAssertTrue(prepared.isTruncated)
+        XCTAssertLessThanOrEqual(prepared.text.utf8.count, QuickLookPreviewText.maximumRenderedBytes)
+        XCTAssertTrue(prepared.text.hasSuffix("\n"), "cut at a line break")
+
+        let shown = QuickLookPreviewText.render(.init(text: text, isTruncated: false)).string
+        XCTAssertTrue(shown.hasPrefix("Log"))
+        XCTAssertFalse(shown.prefix(500).contains("**"), "the beginning is formatted")
+        XCTAssertTrue(shown.hasSuffix(QuickLookPreviewText.truncationNote))
+    }
+
+    func testAUTF16FileCutAtTheReadCapDecodesAsUTF16() {
+        var data = Data([0xFF, 0xFE])
+        data.append("Café notes ✓".data(using: .utf16LittleEndian)!)
+        XCTAssertEqual(QuickLookPreviewText.decodePrefix(data), "Café notes ✓")
+        XCTAssertEqual(QuickLookPreviewText.decodePrefix(data.dropLast(1)), "Café notes ", "an odd last byte is dropped")
+        var bigEndian = Data([0xFE, 0xFF])
+        bigEndian.append("Notes".data(using: .utf16BigEndian)!)
+        XCTAssertEqual(QuickLookPreviewText.decodePrefix(bigEndian), "Notes")
     }
 }

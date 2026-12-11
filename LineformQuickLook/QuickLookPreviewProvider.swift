@@ -29,14 +29,12 @@ class PreviewViewController: NSViewController, QLPreviewingController {
     nonisolated func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping @Sendable (Error?) -> Void) {
         Task { @MainActor in
             do {
-                // The read happens off the main actor; a file over the cap is read only up to it.
-                let file = try await Task.detached(priority: .userInitiated) {
-                    try QuickLookPreviewText.load(at: url)
+                // Read and render off the main actor (`QuickLookPreviewText` caps both); only
+                // installing the result happens here.
+                let preview = try await Task.detached(priority: .userInitiated) {
+                    RenderedPreview(string: QuickLookPreviewText.render(try QuickLookPreviewText.load(at: url)))
                 }.value
-                let attributedString = file.isTruncated
-                    ? QuickLookPreviewText.plain(file.text)
-                    : QuickLookMarkdownRenderer.render(file.text)
-                textView.textStorage?.setAttributedString(attributedString)
+                textView.textStorage?.setAttributedString(preview.string)
                 handler(nil)
             } catch {
                 handler(error)
@@ -47,3 +45,8 @@ class PreviewViewController: NSViewController, QLPreviewingController {
 
 // QuickLookMarkdownRenderer moved to QuickLookMarkdownRenderer.swift (AppKit-only, so it also
 // compiles into LineformTests). This file keeps the QuickLookUI-dependent view controller.
+
+/// A finished, never-mutated attributed string handed from the render task to the main actor.
+private struct RenderedPreview: @unchecked Sendable {
+    let string: NSAttributedString
+}
