@@ -18,7 +18,16 @@ final class DocumentReloadController: ObservableObject {
     /// The in-memory text as of the last moment memory equalled disk (open / our own save /
     /// prior reload). The reload gate compares against this baseline rather than the
     /// framework's asynchronously-updated dirty flag.
-    var lastSyncedText: String = ""
+    var lastSyncedText: String = "" {
+        didSet { syncGeneration &+= 1 }
+    }
+
+    /// Bumped on every baseline change (open, swap, our own save, an applied reload). A disk read
+    /// that began under an older generation is stale: its text may predate a save that landed
+    /// while it was in flight, and deciding on it would put the old text back over the save (the
+    /// iPhone's `applyExternalChange` has the same check). Such a snapshot is dropped and the
+    /// file read again.
+    private var syncGeneration = 0
 
     /// A `FileDocument` write callback only proves that AppKit obtained a serialized wrapper;
     /// the later safe write can still fail. Keep the serialized bytes as a candidate and count
@@ -188,20 +197,29 @@ final class DocumentReloadController: ObservableObject {
         guard let url, watcher != nil, !isWritingToolsSessionActive else { return }
         let reader = diskReader
         let lastSeen = lastSeenModificationDate
+        let generation = syncGeneration
         readQueue.async { [weak self] in
             let modificationDate = reader.modificationDate(at: url)
             if let modificationDate, let lastSeen, modificationDate == lastSeen { return }
             let diskText = reader.readText(at: url)
             DispatchQueue.main.async {
-                self?.applyDiskSnapshot(url: url, diskText: diskText, modificationDate: modificationDate)
+                self?.applyDiskSnapshot(url: url, diskText: diskText, modificationDate: modificationDate,
+                                        readGeneration: generation)
             }
         }
     }
 
     /// Decide against the current baseline and publish a `ReloadResult` on `.reload`.
-    /// Main-actor and side-effect-scoped so it is unit-testable synchronously.
-    func applyDiskSnapshot(url snapshotURL: URL, diskText: String?, modificationDate: Date?) {
+    /// Main-actor and side-effect-scoped so it is unit-testable synchronously. `readGeneration` is
+    /// the baseline generation when the read began (nil: the caller read under the current one);
+    /// a snapshot read before the baseline last changed is dropped and the file read again.
+    func applyDiskSnapshot(url snapshotURL: URL, diskText: String?, modificationDate: Date?,
+                           readGeneration: Int? = nil) {
         guard !isWritingToolsSessionActive, snapshotURL == url, let diskText else { return }
+        if let readGeneration, readGeneration != syncGeneration {
+            reloadFromDisk()
+            return
+        }
         if let pendingSourceWrite {
             if Date() > pendingSourceWrite.expiresAt {
                 self.pendingSourceWrite = nil

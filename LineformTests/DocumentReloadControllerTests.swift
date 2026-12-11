@@ -71,6 +71,29 @@ final class DocumentReloadControllerTests: XCTestCase {
         XCTAssertNil(controller.lastReload)
     }
 
+    /// A read of the old disk text is in flight when our own save lands (`noteSaved`): that
+    /// snapshot predates the save, so it is dropped and the file read again, never applied as an
+    /// external change (2026-12-11 audit; the iPhone's `applyExternalChange` has the same guard).
+    func testASnapshotReadBeforeOurOwnSaveIsNeverApplied() {
+        let reader = GatedReader(first: "A", after: "B")
+        let fileURL = URL(fileURLWithPath: "/tmp/lineform-stale-snapshot.md")
+        let controller = DocumentReloadController(diskReader: reader, debounceInterval: 0)
+        controller.update(url: fileURL, syncedText: "A")
+        defer { controller.stop() }
+        controller.currentText = "B"
+
+        controller.reloadFromDisk()                 // reads "A", held until released
+        controller.noteSaved(url: fileURL, savedText: "B")
+        reader.release()
+
+        waitUntil("the stale read is retried") { reader.reads >= 3 }
+        let settled = expectation(description: "main queue drained")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { settled.fulfill() }
+        wait(for: [settled], timeout: 2)
+        XCTAssertNil(controller.lastReload, "old disk text never lands over our own save")
+        XCTAssertEqual(controller.lastSyncedText, "B")
+    }
+
     func testCleanExternalChangeReloads() {
         let controller = DocumentReloadController(diskReader: FakeReader(text: "x"), debounceInterval: 0)
         controller.update(url: url(), syncedText: "old")
@@ -275,4 +298,36 @@ final class DocumentReloadControllerTests: XCTestCase {
         controller.fileDidChange()
         waitUntil("debounced reload publishes") { controller.lastReload?.text == "disk-new" }
     }
+}
+
+/// Returns `first` from its first read, held until `release()`; `after` from every later read.
+private final class GatedReader: DocumentDiskReading, @unchecked Sendable {
+    private let lock = NSLock()
+    private let gate = DispatchSemaphore(value: 0)
+    private let first: String
+    private let after: String
+    private var count = 0
+
+    init(first: String, after: String) {
+        self.first = first
+        self.after = after
+    }
+
+    var reads: Int { lock.withLock { count } }
+
+    func release() { gate.signal() }
+
+    func readText(at url: URL) -> String? {
+        let index = lock.withLock { () -> Int in
+            count += 1
+            return count
+        }
+        if index == 1 {
+            gate.wait()
+            return first
+        }
+        return after
+    }
+
+    func modificationDate(at url: URL) -> Date? { nil }
 }
