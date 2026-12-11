@@ -2,6 +2,11 @@
 
 > **HISTORICAL — DO NOT EXECUTE.** This dated design or implementation record is not a current
 > task list. Use `AGENTS.md` and `docs/architecture/` for shipping behavior and invariants.
+>
+> The feature was removed from the app on 2026-07-29 and the Worker source (`worker/`) was removed
+> from the repo on 2026-12-11. Nothing below is live; the deployed Worker and its GitHub token are
+> to be torn down outside the repo (`lineform-diagram-report`, its `RATE_LIMIT` KV namespace, the
+> fine-grained PAT for `carlostarrats/lineform-reports`).
 
 Date: 2026-07-01
 Part of: [Agent-Reader decomposition](./2026-07-01-agent-reader-decomposition.md) (unit 5)
