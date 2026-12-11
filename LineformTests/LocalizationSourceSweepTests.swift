@@ -84,6 +84,7 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "SharedNoteWriter.swift|Shared Notes": "Folder name inside the app group; never shown to the writer.",
         "MacSharedNotePickup.swift|Lineform/Shared Notes": "Folder path in Application Support where picked-up shared notes are kept; a path, not chrome.",
         "SharedNoteWriter.swift|Documents": "The iCloud container's Documents folder name (a path component).",
+        "SelectionController.swift|Aa": "The selection bar's Format glyph, like its B / I / S glyphs; its name, Format, is localized separately.",
         "AnnouncementFetcher.swift|Accept": "HTTP request header field name.",
         "AppUpdateCheck.swift|Accept": "HTTP request header field name.",
         "OutlineSidebarView.swift|Lineform": "The app name — never translated (plan Global Constraints).",
