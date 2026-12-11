@@ -26,7 +26,7 @@ invariants and five overcomplications. All fourteen were acted on, on branch
 - **Mac live reload applied a read that began before our own save.** The reload controller tags
   reads with a sync generation and drops stale ones
   (`testASnapshotReadBeforeOurOwnSaveIsNeverApplied`).
-- **Mac save flows could overlap on the shared `NSDocument`.** One `activeSaveFlow` per window;
+- **Mac save flows could overlap on the shared `NSDocument`.** One `SaveFlowGate` per window;
   a second flow is refused with a beep. `tabs-and-windows.md`.
 - **iPhone reconnect state could stick after a cancelled picker.** Cleared in both completion and
   cancellation. Plausible, not reproduced.
@@ -46,3 +46,29 @@ invariants and five overcomplications. All fourteen were acted on, on branch
   `OutlineFileScanner.realName(ofEntry:)` (app side; the widget target still does not link the
   package).
 - **Dead deployment.** See the Worker above.
+
+## Review round (same day)
+
+An independent review of the branch found no data loss or deadlock, and these gaps, all fixed:
+
+- **Quick Look's 1 MB cap turned exports with a base64 screenshot into raw text (regression).**
+  The cap now applies to rendered text after picture payloads are elided; the read cap leaves room
+  for a 20 MB picture; a long document renders its formatted beginning plus a "Preview truncated"
+  line. Rendering moved off the main actor too. A file cut at the read cap that starts with a
+  UTF-16 byte-order mark decodes as UTF-16. The unused SwiftMath resource bundle stays in the appex
+  (a script phase to drop it collides with Xcode's copy under script sandboxing).
+- **Kept shared notes could not be found again.** `MacNoteLibrary` lists the kept folder, so Find
+  Notes, Open Note and Spotlight reach it; the sidebar does not. Notes already in the staging folder
+  are moved into the kept folder once.
+- **Staging prune could trash a note open in a tab, on the main actor.** It runs off the main
+  actor and skips every open file.
+- **Save coordinators read the document's URL after an async save** that a tab click could
+  repoint. A titled tab's URL is captured before the save; an override that outlives its document
+  still reports, so the window's flow always clears. Every entry point goes through `SaveFlowGate`,
+  which the tests drive directly.
+- **iPhone detach left unsaved text waiting for the background.** It reschedules the autosave.
+- **The math detector lost its only independent check** when the appex mirror went. The former
+  mirror is kept as a test oracle in `MathDelimitersReferenceFuzzTests` (corpus + 5,000-line fuzz).
+- Two failures that predate this branch were fixed: the package catalog still had the old
+  fr/zh-Hans "Heading" (from when Title collided with it), and the selection bar's "Aa" glyph
+  needed a sweep exemption (a glyph, not a word; its name, Format, is localized).

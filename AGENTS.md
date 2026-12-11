@@ -66,7 +66,7 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - "Holds unsaved work" is `DocumentTab.hasUnsavedWork` only, tab-bar dot included; `isDirty` alone misses untitled-with-text and trashed-file tabs.
 - Save-All-before-close writes each saved tab's new `fileURL` to the store before activating the next tab, or the tab detaches and a duplicate copy is written.
 - File ▸ Open keeps the system item and `NSDocumentController.beginOpenPanel`, then `openSidebarFile`; ⌘O through `DocumentGroup` makes a stray second window.
-- Save All starts after `windowShouldClose` returns, and save callbacks unwind before the next tab activates or the window closes (re-entry deadlocks). Save-and-close uses `performCloseTab`. One save flow per window (`activeSaveFlow`): the flows share one `NSDocument`, so a second is refused while one runs.
+- Save All starts after `windowShouldClose` returns, and save callbacks unwind before the next tab activates or the window closes (re-entry deadlocks). Save-and-close uses `performCloseTab`. One save flow per window (`SaveFlowGate`): the flows share one `NSDocument`, so a second is refused while one runs.
 - Untitled-tab saves from Save-and-close, Save All or save-then-switch use the tab-ID-scoped `NSSavePanel` and `SaveAsConflict`; the shared `NSDocument`'s panel can offer the previous tab's real file for Replace.
 - Closing the final tab leaves it in `EditorTabStore`, calls `WindowCloseController.prepareForTabApprovedClose`, and dismisses with window-specific `dismissWindow`; otherwise you get an empty window that ignores ⌘W.
 - macOS 27 Don't Save on a dirty final tab finishes its sheet first, then uses destructive `dismissWindow` for that discard only; check its provisional autosave is gone too.
@@ -191,7 +191,7 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - Menus `MainMenuIconDecorator` must not touch carry `excludedMenuIdentifier`.
 - Main-menu icons are applied to the menu that posts the notification (SwiftUI swaps detached menus); observe both `didAddItem` and `didChangeItem`, guarded by `isDecorating`.
 - Document windows stay non-restorable (`isRestorable = false` in `ChromeView.viewWillMove(toWindow:)`); `applicationShouldRestoreApplicationState` does nothing on macOS.
-- Mac shared-note pickup keeps notes in `Application Support/Lineform/Shared Notes/`, never the New Lineform Note staging folder, which prunes; once the extension says "Saved to Lineform" the note is the writer's. Staging pruning trashes, never deletes (access dates update lazily).
+- Mac shared-note pickup keeps notes in `Application Support/Lineform/Shared Notes/`, never the New Lineform Note staging folder, which prunes; once the extension says "Saved to Lineform" the note is the writer's. `MacNoteLibrary` lists that folder so the writer can find the notes again. Staging pruning trashes, never deletes, and skips open files (access dates update lazily).
 - Launch and Dock reopen create an untitled document only with no visible windows, no open documents, and no intro to show.
 - Default Markdown handler changes only by explicit user action via `NSWorkspace.setDefaultApplication`; `LSHandlerRank` stays `Alternate`, `.txt` excluded.
 - Development and QA builds must not pile up duplicate Lineform Quick Look entries in Login Items & Extensions: reuse a stable build location, record the baseline, clean up only task-created copies and registrations, never blanket-reset, and report gaps.
