@@ -86,7 +86,8 @@ fixed in order; the run on `ff035db` passed.
   `ViewModifier`, and the page with its overlays moved into `decoratedPage`.
 - **Two Mac tests (`ff035db`).** `WholeDocumentAICommandTests` now matches `AGENTS.md` with
   collapsed whitespace and the current sentence. `DocumentFileWatchingTests` skips the
-  file-presenter wait when `LINEFORM_CI=1`, set by the workflow's Test step, because presenter
-  events arrive too late on the shared runner.
+  file-presenter wait when `LINEFORM_CI=1`, because presenter events arrive too late on the shared
+  runner. The variable was first set only on the app Test step; the test also runs in the
+  LineformCore package step, which failed on the next push, so it is now set for the whole job.
 
 Rules that keep it green are in `AGENTS.md` (Testing, "GitHub CI").

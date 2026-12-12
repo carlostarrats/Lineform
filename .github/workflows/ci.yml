@@ -11,6 +11,10 @@ jobs:
     # Bound a hung test (AppKit-hosted state or slow file-presenter events on a
     # loaded runner) instead of billing the 6-hour default before the kill.
     timeout-minutes: 30
+    # Passed to every test process as LINEFORM_CI=1 (xcodebuild strips the TEST_RUNNER_ prefix):
+    # both the LineformCore package tests and the app tests run DocumentFileWatchingTests' kin.
+    env:
+      TEST_RUNNER_LINEFORM_CI: "1"
     steps:
       - uses: actions/checkout@v4
       # The Lineform agent skill and `lineform` command (skills/lineform) agree with the app:
@@ -49,9 +53,6 @@ jobs:
       # LiveReloadScrollTests) are quarantined into the opt-in LineformHosted plan — they
       # need a quiet machine and are run manually before releases, never in CI.
       - name: Test
-        # Passed to the test process as LINEFORM_CI=1 (xcodebuild strips the TEST_RUNNER_ prefix).
-        env:
-          TEST_RUNNER_LINEFORM_CI: "1"
         run: |
           xcodebuild test \
             -project Lineform.xcodeproj \

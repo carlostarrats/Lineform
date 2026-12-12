@@ -296,7 +296,8 @@ keep it green:
   ("unable to type-check this expression in reasonable time"). Split it into computed properties
   or `ViewModifier`s (as in `DocumentScreen.swift`); `-Xfrontend -warn-long-expression-type-checking=150`
   locally finds the slow ones.
-- The Mac Test step sets `LINEFORM_CI=1` (via `TEST_RUNNER_LINEFORM_CI`). Tests that depend on
+- The workflow sets `LINEFORM_CI=1` for every test step (job-level `TEST_RUNNER_LINEFORM_CI`;
+  a step-level setting missed the LineformCore package step). Tests that depend on
   timing the shared runner can't meet, such as file-presenter delivery, skip that wait when it is
   set; keep the rest of the test running.
 - Tests that read `AGENTS.md` should match collapsed whitespace, since the file is re-wrapped.
