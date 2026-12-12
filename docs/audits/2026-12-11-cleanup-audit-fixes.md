@@ -72,3 +72,21 @@ An independent review of the branch found no data loss or deadlock, and these ga
 - Two failures that predate this branch were fixed: the package catalog still had the old
   fr/zh-Hans "Heading" (from when Title collided with it), and the selection bar's "Aa" glyph
   needed a sweep exemption (a glyph, not a word; its name, Format, is localized).
+
+## CI back to green (same day)
+
+GitHub CI had failed on every push since Dec 4, sending a failure email each time. Four causes,
+fixed in order; the run on `ff035db` passed.
+
+- **Skill check (`5615dd6`).** The skill and `lineform --help` still called headings Title and
+  Heading; they now say `# Heading 1` / `## Heading 2` like the app's Markdown reference.
+  Skill version 1.2.1.
+- **iPhone type-check timeout in `DocumentScreen.swift` (`ff8f181`, `2802e5b`).** CI's older
+  Xcode timed out type-checking `body`. The Reconnect image picker moved into its own
+  `ViewModifier`, and the page with its overlays moved into `decoratedPage`.
+- **Two Mac tests (`ff035db`).** `WholeDocumentAICommandTests` now matches `AGENTS.md` with
+  collapsed whitespace and the current sentence. `DocumentFileWatchingTests` skips the
+  file-presenter wait when `LINEFORM_CI=1`, set by the workflow's Test step, because presenter
+  events arrive too late on the shared runner.
+
+Rules that keep it green are in `AGENTS.md` (Testing, "GitHub CI").

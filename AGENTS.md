@@ -289,6 +289,18 @@ Add `-testPlan LineformiOSRelease` for the slow suites (German UI accessibility 
 `PhonePerformanceBudgetTests`, `StylingPerformanceTests`) only before a TestFlight or App Store
 build, on a simulator with no leftover test documents. CI only builds iOS tests.
 
+GitHub CI (`.github/workflows/ci.yml`) runs on the `macos-26` runner, whose Xcode is older and
+slower at type-checking than a current local Xcode. A failing run emails Carlos on every push, so
+keep it green:
+- A large SwiftUI `body` or long modifier chain can pass locally and time out type-checking on CI
+  ("unable to type-check this expression in reasonable time"). Split it into computed properties
+  or `ViewModifier`s (as in `DocumentScreen.swift`); `-Xfrontend -warn-long-expression-type-checking=150`
+  locally finds the slow ones.
+- The Mac Test step sets `LINEFORM_CI=1` (via `TEST_RUNNER_LINEFORM_CI`). Tests that depend on
+  timing the shared runner can't meet, such as file-presenter delivery, skip that wait when it is
+  set; keep the rest of the test running.
+- Tests that read `AGENTS.md` should match collapsed whitespace, since the file is re-wrapped.
+
 LineformCore (from `Packages/LineformCore`; use `xcodebuild`, not `swift test`, which may not
 compile the `.xcstrings` catalog), then the iOS variant with the simulator destination above, then
 the default Mac plan. Run `xcodebuild clean` after changing the package catalog.
