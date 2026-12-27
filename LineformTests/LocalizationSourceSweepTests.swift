@@ -215,6 +215,10 @@ final class LocalizationSourceSweepTests: XCTestCase {
         "OpenDocument.swift|Save document":
             "Background-task debug name passed to beginBackgroundTask(withName:); only system diagnostics show it.",
         "OpenDocument.swift|Autosave could not write %@: %@": "os_log diagnostic (Logger.error), never drawn.",
+        "AgeSignalCheck.swift|Age range check started": "os_log diagnostic (Logger.notice), never drawn.",
+        "AgeSignalCheck.swift|Age range check finished: %@": "os_log diagnostic (Logger.notice), never drawn.",
+        "AgeSignalCheck.swift|Age range required here: %@": "os_log diagnostic (Logger.notice), never drawn.",
+        "AgeSignalCheck.swift|Age range check failed: %@": "os_log diagnostic (Logger.error), never drawn.",
         "OpenDocument.swift|Autosave could not rename %@: %@": "os_log diagnostic (Logger.error), never drawn.",
         "OpenDocument.swift|iCloud did not download a file to open": "os_log diagnostic (Logger.error), never drawn.",
         "OpenDocument.swift|Save As could not stage a copy: %@": "os_log diagnostic (Logger.error), never drawn.",
