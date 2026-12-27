@@ -857,21 +857,15 @@ struct EditorContainerView: View {
             }
             windowCloseController = nil
         }
-        .onChange(of: searchQuery) { _, _ in
-            handleSearchQueryChange()
-        }
-        .onChange(of: searchTags) { _, _ in
-            handleSearchTagsChange()
-        }
-        .onChange(of: tagIndex.counts) { _, _ in
-            handleTagCountsChange()
-        }
-        .onChange(of: searchScope) { _, newScope in
-            handleSearchScopeChange(newScope)
-        }
-        .onChange(of: isSearchFocused) { _, focused in
-            handleSearchFocusChange(focused)
-        }
+        // One modifier for the search field's observers: as separate modifiers they tipped
+        // GitHub's Xcode 26.6 over its type-checking budget for this body (2026-12-27).
+        .modifier(SearchFieldObservers(
+            query: searchQuery, tags: searchTags, tagCounts: tagIndex.counts,
+            scope: searchScope, isFocused: isSearchFocused,
+            onQuery: handleSearchQueryChange, onTags: handleSearchTagsChange,
+            onTagCounts: handleTagCountsChange, onScope: handleSearchScopeChange,
+            onFocus: handleSearchFocusChange
+        ))
         // When the deferred Workspace/iCloud scans land, the roots republish. If the user is
         // in All Files with a live query, re-issue the cross-file search so first-ever All
         // Files results are not stale against the pre-scan (empty) snapshot. The model is
@@ -3820,6 +3814,29 @@ private struct SpeechNotificationHandlers: ViewModifier {
 struct EditorSearchTag: Identifiable, Hashable {
     let tag: String
     var id: String { MarkdownTags.key(tag) }
+}
+
+/// The toolbar search's observers, as one modifier (see the call site).
+private struct SearchFieldObservers: ViewModifier {
+    let query: String
+    let tags: [EditorSearchTag]
+    let tagCounts: [MarkdownTagCount]
+    let scope: EditorSearchScope
+    let isFocused: Bool
+    let onQuery: () -> Void
+    let onTags: () -> Void
+    let onTagCounts: () -> Void
+    let onScope: (EditorSearchScope) -> Void
+    let onFocus: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: query) { _, _ in onQuery() }
+            .onChange(of: tags) { _, _ in onTags() }
+            .onChange(of: tagCounts) { _, _ in onTagCounts() }
+            .onChange(of: scope) { _, newScope in onScope(newScope) }
+            .onChange(of: isFocused) { _, focused in onFocus(focused) }
+    }
 }
 
 private struct ReissueCrossFileSearchOnRootChange: ViewModifier {
