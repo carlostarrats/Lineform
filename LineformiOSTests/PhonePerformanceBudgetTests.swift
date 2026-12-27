@@ -210,6 +210,7 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         let checker = UITextChecker()
         do {
             let (name, text) = StyledWriteFixtures.all(corpus: Self.corpus)[fixture]
+            let typed = StyledWriteFixtures.typedCharacter(for: name)
             let ns = text as NSString
             let data = MarkdownFileCodec.encode(text)
 
@@ -224,7 +225,7 @@ final class PhonePerformanceBudgetTests: XCTestCase {
             let editor = makeEditor(text, profile: profile, caretAtEnd: true)
             var body: [TimeInterval] = []
             for _ in 0..<10 {
-                body.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker) })
+                body.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker, typing: typed) })
             }
 
             let heading = StyledWriteFixtures.lastHeadingEnd(in: editor.textStorage.string)
@@ -233,7 +234,7 @@ final class PhonePerformanceBudgetTests: XCTestCase {
             editor.layoutIfNeeded()
             var inHeading: [TimeInterval] = []
             for _ in 0..<10 {
-                inHeading.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker) })
+                inHeading.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker, typing: typed) })
             }
 
             var makeHeading: [TimeInterval] = []
@@ -699,9 +700,15 @@ final class PhonePerformanceBudgetTests: XCTestCase {
 
     /// (c): one character typed at the caret, then the token pass for the visible window and the
     /// spell pass over it, as the typing pauses run them.
-    static func keystroke(in editor: LineformTextView, language: String, checker: UITextChecker) {
+    static func keystroke(in editor: LineformTextView, language: String, checker: UITextChecker, typing character: String? = nil) {
         let caret = editor.selectedRange.location
-        editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0), with: "a")
+        if let character {
+            // As typing gives it: the typing attributes (the base), not the neighbour's run.
+            editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0),
+                                                 with: NSAttributedString(string: character, attributes: editor.typingAttributes))
+        } else {
+            editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0), with: "a")
+        }
         editor.selectedRange = NSRange(location: caret + 1, length: 0)
         let scope = editor.currentTokenScope()
         MarkdownTokenStyler.applyTokens(to: editor.textStorage, profile: editor.profile, scope: scope)
@@ -932,6 +939,16 @@ enum StyledWriteFixtures {
             size += block.reduce(0) { $0 + $1.utf16.count + 1 }
         }
         return parts.joined(separator: "\n")
+    }
+
+    /// What a writer of each note types: a kana or hanzi in the CJK notes (a fallback-font
+    /// character), a letter elsewhere.
+    static func typedCharacter(for fixture: String) -> String {
+        switch fixture {
+        case "japanese": return "あ"
+        case "chinese": return "字"
+        default: return "a"
+        }
     }
 
     /// The end of the last heading line's text (where a caret typing in a heading sits).

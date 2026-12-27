@@ -20,6 +20,7 @@ final class StyledWriteSpeedHostedTests: XCTestCase {
         let profile = ReadingProfile.original
         do {
             let (name, text) = StyledWriteFixtures.all(corpus: Self.corpus())[fixture]
+            let typed = StyledWriteFixtures.typedCharacter(for: name)
             let length = (text as NSString).length
 
             var open: [TimeInterval] = []
@@ -33,11 +34,11 @@ final class StyledWriteSpeedHostedTests: XCTestCase {
             rig.moveCaret(to: length)
 
             var body: [TimeInterval] = []
-            for _ in 0..<10 { body.append(Self.time { rig.type("a") }) }
+            for _ in 0..<10 { body.append(Self.time { rig.type(typed) }) }
 
             rig.moveCaret(to: StyledWriteFixtures.lastHeadingEnd(in: rig.editor.string))
             var inHeading: [TimeInterval] = []
-            for _ in 0..<10 { inHeading.append(Self.time { rig.type("a") }) }
+            for _ in 0..<10 { inHeading.append(Self.time { rig.type(typed) }) }
 
             var makeHeading: [TimeInterval] = []
             for _ in 0..<5 {
@@ -191,6 +192,16 @@ enum StyledWriteFixtures {
             size += block.reduce(0) { $0 + $1.utf16.count + 1 }
         }
         return parts.joined(separator: "\n")
+    }
+
+    /// What a writer of each note types: a kana or hanzi in the CJK notes (a fallback-font
+    /// character), a letter elsewhere.
+    static func typedCharacter(for fixture: String) -> String {
+        switch fixture {
+        case "japanese": return "あ"
+        case "chinese": return "字"
+        default: return "a"
+        }
     }
 
     /// The end of the last heading line's text (where a caret typing in a heading sits).
