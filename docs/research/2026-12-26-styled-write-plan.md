@@ -111,3 +111,21 @@ Fable round 1 fixes (2026-12-27):
 - Done when the table changed under the sheet (a reload from another device) used to close the
   sheet and lose the edits. Now it writes nothing and keeps the sheet up with an alert: Copy Table,
   Discard Edits, Keep Editing.
+
+Fable round 2 fixes (2026-12-27):
+- A letter typed straight after Return was lost: Return swapped which cell was a `TextField`, and
+  the new one took focus a moment later. Now one `UITextField` (`CellTextField`) lies over the
+  edited cell and Return moves it inside the key press. Second bug found while proving it: on the
+  20-column table, during a fast run of Returns SwiftUI called `updateUIView` with a cell from a
+  few keys back as the grid scrolled to column 1, and the field jumped back; the field now owns
+  its cell and SwiftUI moves it only on a tap. Autocorrect was off in Write but on in the field
+  and swapped a cell's word on Return; off now, with smart quotes and dashes.
+- Proof, simulator, Return + letter with no delay (simctl typing, one burst each): 3×4 table
+  12 cells and 13 cells from the header; 20-column table 45, 60 and 42 cells, wrapping rows
+  2–3 times. Every typed letter was in the right cell in the file after Done (all 1,980 cells
+  checked). Unit test: `testEditTableReturnMovesTheFieldBeforeTheNextKey`.
+- VoiceOver: every cell has the row and column actions as custom actions (no long press needed);
+  activate edits the cell; the field is labelled "Column, row n".
+- Largest Dynamic Type (AX5) and dark mode checked on the simulator: cells scale, columns cap at
+  320 pt, + Row / + Column no longer wrap to four lines (capped at the first accessibility size).
+- Undo after Done: one undo puts the whole table back byte for byte; redo puts the edit back.

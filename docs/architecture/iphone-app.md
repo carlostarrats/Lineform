@@ -360,10 +360,18 @@ for line alike. Do not switch it to TextKit 2.
   `MarkdownTableEditing.locate`, cells split by the renderer's own `MarkdownTableParser.split`, so
   `\|` stays in a cell everywhere) and `DocumentScreen` (`EditTablePresentation`) shows
   `EditTableSheet`: a two-way `ScrollView` over a `LazyVStack` of `LazyHStack` rows, column widths
-  measured once from the cells (96–280 pt; they only grow while typing), every cell a `Text` except
-  the one being edited, which is the only `TextField` (tap a cell to edit it, Return moves on).
-  + Row and + Column sit under it; row and column actions are a `contextMenu` on the `Text` cells
-  only, so a long press in the field being typed in shows just the system text menu. Medium detent
+  measured once from the cells (96–280 pt at the default size, scaled with Dynamic Type up to
+  200–320 pt; they only grow while typing), every cell a `Text`. ONE text field, `CellTextField` (a
+  stock `UITextField`), is laid over the cell being edited and never leaves while editing: Return
+  (`textFieldShouldReturn`) swaps in the next cell's text inside the key press, so a key typed
+  straight after Return lands in the next cell. The field, not SwiftUI, owns which cell it is on:
+  SwiftUI moves it only when the writer picks a cell (`pickCount`), because during fast Returns
+  SwiftUI can hand it an older cell; do not go back to a `TextField` per cell with `@FocusState`
+  (it dropped the key after Return) or let `updateUIView` push text. No autocorrection, smart
+  quotes or dashes in the field (as in Write: no silent rewrites). + Row and + Column sit under it
+  (capped at the first accessibility size, with the large content viewer); row and column actions
+  are a `contextMenu` on the `Text` cells and the same actions as VoiceOver custom actions on each
+  cell (VoiceOver's activate edits the cell). Medium detent
   for up to 5 body rows and large above, large as soon as a cell is focused; a swipe down is held
   while there are changes. Tables over `SelectionController.tableEditorCellLimit` (2,000 cells,
   header included) are not opened: the writer is told to edit them as text in Write.

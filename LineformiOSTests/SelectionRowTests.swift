@@ -260,6 +260,58 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n| 1 | 2 |\n")
     }
 
+    /// Edit Table's one text field (Fable round 2: a letter typed straight after Return was lost):
+    /// Return moves the field to the next cell inside the key press, so the very next edit belongs
+    /// to that cell, across a row end too; a late SwiftUI update naming an older cell doesn't take
+    /// the field back, and a cell the writer picks does.
+    func testEditTableReturnMovesTheFieldBeforeTheNextKey() {
+        typealias Cell = EditTableSheet.Cell
+        let order = [Cell(row: -1, column: 1), Cell(row: 0, column: 0), Cell(row: 0, column: 1)]
+        var cells: [Cell: String] = [order[0]: "B", order[1]: "1", order[2]: "2"]
+        func view(_ cell: Cell, pickCount: Int) -> CellTextField {
+            CellTextField(
+                cell: cell, pickCount: pickCount, text: cells[cell] ?? "", isHeader: cell.row < 0,
+                accessibilityName: "",
+                onChange: { cells[$1] = $0 },
+                onReturn: { from in
+                    guard let index = order.firstIndex(of: from), index + 1 < order.count else { return nil }
+                    let next = order[index + 1]
+                    return (next, cells[next] ?? "")
+                },
+                onEnd: { _ in }
+            )
+        }
+        let first = view(order[0], pickCount: 1)
+        let coordinator = first.makeCoordinator()
+        let field = UITextField()
+        XCTAssertTrue(coordinator.update(field, from: first))
+        XCTAssertEqual(field.text, "B")
+
+        // "x", Return, "y", Return, "z" with nothing from SwiftUI in between.
+        func type(_ letter: String) {
+            field.text = (field.text ?? "") + letter
+            coordinator.edited(field)
+        }
+        type("x")
+        XCTAssertFalse(coordinator.textFieldShouldReturn(field), "Return never inserts or ends editing")
+        type("y")
+        XCTAssertFalse(coordinator.textFieldShouldReturn(field))
+        type("z")
+        XCTAssertEqual(cells, [order[0]: "Bx", order[1]: "1y", order[2]: "2z"])
+
+        // SwiftUI catching up late with the header cell is ignored: the next letter stays put.
+        XCTAssertFalse(coordinator.update(field, from: view(order[0], pickCount: 1)))
+        type("!")
+        XCTAssertEqual(cells[order[2]], "2z!")
+        XCTAssertEqual(cells[order[0]], "Bx")
+
+        // A tap on a cell moves the field there with that cell's text.
+        XCTAssertTrue(coordinator.update(field, from: view(order[1], pickCount: 2)))
+        XCTAssertEqual(field.text, "1y")
+        type("?")
+        XCTAssertEqual(cells[order[1]], "1y?")
+    }
+
     /// Edit Table: Done writes the edited grid back as one undo step; the text around the table
     /// is untouched; undo puts the table back exactly.
     func testEditTableDoneIsOneUndoStep() throws {
