@@ -32,9 +32,11 @@ public final class MarkdownWriteLineTracker {
     /// Code blocks and front matter, moved along with each edit; nil means not known.
     private var protectedRanges: [NSRange]?
     private var protectedRangesEndOpen = false
-    /// The edit the replace hook saw coming: where, how long before, how long after. Only a
-    /// storage edit holding it, with the same change in length, counts as seen.
-    private var announcedEdit: (location: Int, oldLength: Int, newLength: Int)?
+    /// The edit the replace hook saw coming: where, how long before, how long after, and the
+    /// lines around it the hook checked (`linesStart..<linesEnd`, before the edit). Only a
+    /// storage edit holding it, inside those lines, with the same change in length, counts as
+    /// seen.
+    private var announcedEdit: (location: Int, oldLength: Int, newLength: Int, linesStart: Int, linesEnd: Int)?
 
     public init() {}
 
@@ -62,7 +64,6 @@ public final class MarkdownWriteLineTracker {
         // deleted, a character typed before it, a join) can open or close a block. Only each
         // touched line's first characters matter, so a long line (a picture's data) is never
         // read: its start is looked for at most a few thousand characters back.
-        announcedEdit = (range.location, range.length, replacementLength)
         var starts: [Int] = []
         let back = max(0, range.location - Self.lineLimit)
         if range.location == 0 {
@@ -90,6 +91,15 @@ public final class MarkdownWriteLineTracker {
                 return
             }
         }
+        // The lines checked above, newline included: a storage edit may widen to them (the Mac
+        // restyles a line that becomes a heading in the same transaction) and no further, so an
+        // announced edit that never happened can't vouch for a different one elsewhere.
+        let linesStart = starts.first ?? range.location
+        let ahead = NSRange(location: NSMaxRange(range), length: min(Self.lineLimit, text.length - NSMaxRange(range)))
+        let next = text.range(of: "\n", options: .literal, range: ahead)
+        let linesEnd = next.location != NSNotFound ? next.location + 1
+            : (NSMaxRange(ahead) == text.length ? text.length : NSMaxRange(range))
+        announcedEdit = (range.location, range.length, replacementLength, linesStart, linesEnd)
     }
 
     /// The storage finished an edit of characters. `untracked`: undo, redo or History's own edit,
@@ -112,13 +122,14 @@ public final class MarkdownWriteLineTracker {
         }
         let announcement = announcedEdit
         announcedEdit = nil
-        // Seen when the storage's edit holds the announced one with the same change in length: an
-        // editor may restyle the rest of the line in the same transaction (the Mac does when a
-        // line becomes a heading), which only widens the edited range. The whole widened range
-        // is checked below either way.
+        // Seen when the storage's edit holds the announced one with the same change in length and
+        // stays inside the lines the hook checked: an editor may restyle the rest of the line in
+        // the same transaction (the Mac does when a line becomes a heading), which only widens
+        // the edited range within that line.
         let announced = announcement.map {
             edited.location <= $0.location && NSMaxRange(edited) >= $0.location + $0.newLength
                 && $0.newLength - $0.oldLength == delta
+                && edited.location >= $0.linesStart && NSMaxRange(edited) <= $0.linesEnd + delta
         } ?? false
         if !announced || untracked || edited.length > Self.localLimit || -delta > Self.localLimit {
             needsWholeCheck = true

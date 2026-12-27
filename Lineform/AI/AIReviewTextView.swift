@@ -96,11 +96,18 @@ final class AIReviewTextView: NSTextView {
         guard let textStorage, let layoutManager else { return }
         if layoutManager.delegate == nil { layoutManager.delegate = emptyLines }
         emptyLines.height = MarkdownWriteLayout.emptyLineHeight(profile: profile)
-        let isIncremental = presentedProfile == profile && textStorage.length > 0
+        var isIncremental = presentedProfile == profile && textStorage.length > 0
             && textStorage.string.utf16.elementsEqual(previous.string.utf16)
+        let span = isIncremental ? Self.differingSpan(from: previous.string, to: composition.string) : nil
+        // A decision that adds or removes a fence or `---` line changes which lines are headings
+        // anywhere below it, so the overlay is styled whole, as the editor would be.
+        if let span, MarkdownWriteLayout.mayChangeBlocks((previous.string as NSString).substring(with: span.old) as NSString)
+            || MarkdownWriteLayout.mayChangeBlocks((composition.string as NSString).substring(with: span.new) as NSString) {
+            isIncremental = false
+        }
         presentedProfile = profile
         if isIncremental {
-            if let span = Self.differingSpan(from: previous.string, to: composition.string) {
+            if let span {
                 textStorage.replaceCharacters(in: span.old,
                                               with: NSAttributedString(string: (composition.string as NSString).substring(with: span.new),
                                                                        attributes: base))

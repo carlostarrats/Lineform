@@ -159,4 +159,22 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         XCTAssertEqual(font?.pointSize, 17)
         XCTAssertNil(storage.attribute(.writeLine, at: 2, effectiveRange: nil))
     }
+
+    /// An announced edit that never reached the storage can't vouch for a later, unannounced
+    /// edit that reaches past the announced line: that one removed a fence, and the remembered
+    /// code blocks must follow (Fable, 2026-12-27).
+    func testAnnouncedEditVouchesOnlyForItsOwnLines() {
+        let storage = NSMutableAttributedString(string: "```\nx\n```\n# H\n")
+        let tracker = MarkdownWriteLineTracker()
+        _ = tracker.protectedRanges(in: storage.string as NSString)
+        // Typing at the start of "x" is announced, then refused: no storage edit.
+        tracker.noteReplacing(NSRange(location: 4, length: 0), replacementLength: 1, in: storage.string as NSString)
+        // A programmatic edit over the opening fence, same length change, covering that spot.
+        storage.replaceCharacters(in: NSRange(location: 0, length: 5), with: "abcdef")
+        tracker.storageDidProcessEditing(editedRange: NSRange(location: 0, length: 6), changeInLength: 1,
+                                         textLength: storage.length, untracked: false)
+        tracker.fix(storage, profile: .original, caret: 6)
+        let text = storage.string as NSString
+        XCTAssertEqual(tracker.protectedRanges(in: text), MarkdownWriteLayout.protectedRanges(in: text))
+    }
 }

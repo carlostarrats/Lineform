@@ -181,6 +181,19 @@ final class AIReviewOverlayTextView: UITextView {
         let oldSpan = NSRange(location: prefix, length: old.length - prefix - suffix)
         let newSpan = NSRange(location: prefix, length: new.length - prefix - suffix)
         let delta = newSpan.length - oldSpan.length
+        // A decision that adds or removes a fence or `---` line changes which lines are headings
+        // anywhere below it: style the whole overlay, as the editor would be.
+        if MarkdownWriteLayout.mayChangeBlocks(old.substring(with: oldSpan) as NSString)
+            || MarkdownWriteLayout.mayChangeBlocks(new.substring(with: newSpan) as NSString) {
+            storage.beginEditing()
+            storage.replaceCharacters(in: oldSpan, with: NSAttributedString(
+                string: new.substring(with: newSpan), attributes: MarkdownTextStyle.baseAttributes(for: profile)))
+            MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: nil, writeLayout: true)
+            Self.applyReviewStyling(composition, currentID: currentID, theme: theme, to: storage,
+                                    within: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+            return
+        }
         /// An index in the previous string, in the new one: inside the replaced span it goes to
         /// the span's start (a range's start) or end (a range's end).
         func mapped(_ range: NSRange) -> NSRange {

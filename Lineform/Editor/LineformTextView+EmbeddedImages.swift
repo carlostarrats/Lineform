@@ -102,7 +102,9 @@ final class LineformEditorLayoutManager: NSLayoutManager {
 /// delegate once per control glyph, behind a weak load and a lock, which on a multi-megabyte
 /// payload is a large share of the note's layout. Other characters go to the system rules.
 final class EmbeddedImageFoldTypesetter: NSATSTypesetter {
-    private weak var foldLayout: EmbeddedImageFoldLayout?
+    /// Strong: the layout manager owns both and the fold layout holds neither, so there is no
+    /// cycle, and a weak load per control glyph is what this class exists to avoid.
+    private let foldLayout: EmbeddedImageFoldLayout?
 
     init(foldLayout: EmbeddedImageFoldLayout) {
         self.foldLayout = foldLayout
