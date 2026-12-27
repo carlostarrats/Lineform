@@ -120,8 +120,9 @@ public enum MarkdownTokenStyler {
 
         /// Writes back each piece whose styling changed. The comparison uses a twin of the copy
         /// with the storage's font substitution applied (`fixAttributes`), and both sides
-        /// without iOS's private `NSOriginalFont`, which UIKit adds to substituted runs in a
-        /// storage that has a layout manager. An unfixed copy never compared equal: Japanese
+        /// without the private `NSOriginalFont`, which UIKit and AppKit text views both add to
+        /// substituted runs (a bare storage with a layout manager may not). The strip is needed
+        /// on BOTH platforms. An unfixed copy never compared equal: Japanese
         /// falls back to three fonts (kanji, kana, `、。`), about 1,900 runs a screen, so every
         /// pause rewrote the window and the text was re-fixed and re-laid (267 ms a keystroke on
         /// the iPhone, 230 ms on the Mac, 1 MB, measured 2026-12-26). The UNFIXED copy is what
@@ -145,7 +146,7 @@ public enum MarkdownTokenStyler {
             }
         }
 
-        /// UIKit's record of the font a substituted run asked for (iOS only; absent on the Mac).
+        /// The font a substituted run asked for, recorded by UIKit and AppKit text views alike.
         static let originalFont = NSAttributedString.Key("NSOriginalFont")
     }
 
