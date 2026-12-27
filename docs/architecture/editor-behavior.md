@@ -154,6 +154,18 @@ the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules
   layout, and AppKit makes a second typesetter of the same class with `init()`. Without it a
   font-size change on a 1 MB note crashed. That one has no fold layout and falls back to the
   system rules, which ask the layout manager's delegate.
+- `LineformTextView.setFrameSize` returns at once when the request is a fraction of a point under
+  the current height (width unchanged): `sizePreservingScrollableDocumentHeight` rounds the height
+  up, so it would end where it started. A 23 pt heading at the 1.3 line height leaves the layout
+  height at x.5 pt and AppKit sends that request on every key; the scroll-preservation pass it ran
+  made typing in a Chinese heading 4.5 ms (now 2.8, was 2.7 before styled Write).
+- The remembered code blocks are shifted in place from the first block an edit reaches
+  (`MarkdownWriteLayout.shift`); rebuilding the list (a thousand blocks in 1 MB) cost 0.07 ms a key.
+- `MarkdownWriteLayout.attributes(for:profile:)` caches its fonts and paragraph styles for the
+  profile in use (rebuilt when the profile changes). Building them cost 0.13 ms every pause.
+- What styled Write still costs (measured 2026-12-27, `docs/notes/styled-write-speed-baseline.md`):
+  0.02–0.05 ms a key while typing, 0.04–0.14 ms on the pause pass (it runs 0.25 s after typing
+  stops) for the headings' own fonts, and `## ` re-fonts the one line that becomes a heading.
 
 ## Selections that split a character (2026-07-27)
 

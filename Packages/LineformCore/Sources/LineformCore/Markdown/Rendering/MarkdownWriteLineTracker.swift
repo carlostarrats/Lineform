@@ -107,9 +107,9 @@ public final class MarkdownWriteLineTracker {
     public func storageDidProcessEditing(editedRange edited: NSRange, changeInLength delta: Int,
                                          textLength: Int, untracked: Bool) {
         guard edited.location != NSNotFound else { return }
-        if let known = protectedRanges {
-            protectedRanges = MarkdownWriteLayout.shifted(
-                known, editedRange: edited, changeInLength: delta,
+        if protectedRanges != nil {
+            MarkdownWriteLayout.shift(
+                &protectedRanges!, editedRange: edited, changeInLength: delta,
                 endsOpen: protectedRangesEndOpen, textLength: textLength)
         }
         if let pending = pendingEdit {

@@ -84,26 +84,45 @@ Budgets run in the same pass: open 1 MB 36.4 ms (was 66 before the fixes below),
 
 ## After styled Write on the Mac (2026-12-27, branch `mac-styled-write`)
 
-Mac (ms, medians), same tests and notes. The page is now 26 pt lines at 17 pt, no letter spacing,
-a 600 pt column.
+Mac (ms), same tests and notes, before (`3c7ed2c`) and after built side by side and run
+alternately on one machine, five rounds; round 1 ran under heavy load and is left out. Median
+[min–max] of rounds 2–5. The page is now 26 pt lines at 17 pt, no letter spacing, a 600 pt column.
 
-| Note | Open | Key in body | Key in heading | Type `## ` | Font-size change |
-|---|---|---|---|---|---|
-| Corpus | 925 | 0.96 | 0.95 | 1.37 | 1,038 |
-| Heading-dense | 843 | 1.00 | 1.00 | 1.48 | 903 |
-| Chinese | 712 | 0.88 | 4.52 | 1.40 | 928 |
-| Japanese | 4,555 | 8.47 | 8.67 | 12.62 | 4,695 |
-| CRLF + BOM | 922 | 0.90 | 0.91 | 1.33 | 1,032 |
+| Note | | Open | Key in body | Key in heading | Type `## ` | Font-size change |
+|---|---|---|---|---|---|---|
+| Corpus | before | 1,859 [1,801–1,890] | 0.81 [0.78–0.83] | 0.81 [0.78–0.82] | 0.81 [0.81–0.84] | 1,636 [1,592–1,699] |
+| | after | 938 [932–979] | 0.87 [0.86–0.90] | 0.88 [0.87–0.89] | 1.26 [1.25–1.30] | 1,043 [1,032–1,071] |
+| Heading-dense | before | 1,641 [1,601–1,670] | 0.67 [0.66–0.71] | 0.65 [0.63–0.68] | 0.68 [0.67–0.71] | 1,338 [1,317–1,418] |
+| | after | 640 [636–650] | 0.86 [0.84–0.89] | 0.86 [0.85–0.88] | 1.31 [1.28–1.34] | 910 [903–922] |
+| Chinese | before | 1,238 [1,215–1,257] | 0.78 [0.77–0.80] | 2.66 [2.57–2.98] | 0.81 [0.79–0.88] | 1,254 [1,211–1,270] |
+| | after | 578 [573–589] | 0.88 [0.85–0.89] | 2.81 [2.72–2.91] | 1.31 [1.30–1.32] | 932 [913–963] |
+| Japanese | before | 4,857 [4,800–5,049] | 8.74 [8.65–8.91] | 8.39 [8.12–8.73] | 8.54 [8.28–8.73] | 4,716 [4,652–4,932] |
+| | after | 4,550 [4,544–4,611] | 9.04 [8.65–9.12] | 8.87 [8.61–9.21] | 12.56 [12.48–13.30] | 4,800 [4,780–4,854] |
+| CRLF + BOM | before | 1,841 [1,803–1,890] | 0.78 [0.76–0.82] | 0.79 [0.76–0.81] | 0.79 [0.78–0.80] | 1,635 [1,607–1,708] |
+| | after | 930 [923–953] | 0.82 [0.80–0.85] | 0.83 [0.82–0.90] | 1.21 [1.19–1.33] | 1,036 [1,029–1,044] |
 
-- Open and font-size change are faster than before (corpus open 1,775 → 925): no letter spacing
-  means far fewer runs to lay out.
-- A keystroke costs about 0.15 ms more on English (0.78 → 0.95), well under a frame. Typing
-  `## ` costs 0.5 ms more: the line is resized to a heading as the space lands. Chinese typing
-  inside a heading is 4.5 ms (was 2.75): the larger heading size falls back to a different font.
-- Three costs found and fixed on the way (details in `docs/architecture/editor-behavior.md`
-  § Styled Write (Mac)): every pause re-searched the note for code blocks (keystroke 9 ms);
-  `## ` went to the whole-note check (11 ms); a font-size change laid Japanese out an extra time
-  (7.2 s).
+- Open and font-size change are faster (corpus open 1,859 → 938): no letter spacing means far
+  fewer runs to lay out.
+- The test's keystroke includes the typing-pause pass after every key. In the app that pass runs
+  0.25 s after typing stops (`scheduleMarkdownHighlighting`), not between keys of a burst. Timed by
+  phase, the part a key costs while typing (the edit and its layout) is 0.02–0.05 ms over before;
+  the pause pass is 0.04 (corpus) to 0.14 ms (heading-dense) over, for writing the headings' own
+  fonts: finding heading lines (0.07 ms a screen) and copying and writing back their extra runs.
+- `## ` costs 0.4 ms more on English and 4 ms more on Japanese. The tracker restyles exactly the
+  one line that became a heading (logged: one 116-character line per `## `), and AppKit re-fonts
+  and lays out that line at heading size; Japanese pays for its font fallback on that line.
+- Four costs found and fixed (details in `docs/architecture/editor-behavior.md` § Styled Write
+  (Mac)): every pause re-searched the note for code blocks (keystroke 9 ms); `## ` went to the
+  whole-note check (11 ms); a font-size change laid Japanese out an extra time (7.2 s); and, after
+  profiling, three per-key costs:
+  - Typing in a Chinese heading was 4.5 ms: the 23 pt heading at the 1.3 line height left the
+    layout height at x.5 pt, AppKit asked the editor for that height on every key, the editor
+    rounds up, and each request ran the scroll-preservation pass (1.8 ms). A request that rounds
+    back to the current height now returns at once (`LineformTextView.setFrameSize`).
+  - The remembered code blocks (a thousand in 1 MB) were rebuilt on every key (0.07 ms); now
+    shifted in place from the first block the edit reaches (`MarkdownWriteLayout.shift`).
+  - The heading fonts and paragraph styles were built on every pause and key (0.13 ms a pause);
+    now built once per profile.
 
 iPhone after the shared tracker (same tests, another simulator busy on the machine): corpus open
 37.0, key 1.74, `## ` 0.84; Japanese open 162, key 6.75, Read → Write 1,294. Within noise of the
