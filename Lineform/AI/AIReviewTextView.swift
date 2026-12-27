@@ -100,10 +100,14 @@ final class AIReviewTextView: NSTextView {
             && textStorage.string.utf16.elementsEqual(previous.string.utf16)
         let span = isIncremental ? Self.differingSpan(from: previous.string, to: composition.string) : nil
         // A decision that adds or removes a fence or `---` line changes which lines are headings
-        // anywhere below it, so the overlay is styled whole, as the editor would be.
-        if let span, MarkdownWriteLayout.mayChangeBlocks((previous.string as NSString).substring(with: span.old) as NSString)
-            || MarkdownWriteLayout.mayChangeBlocks((composition.string as NSString).substring(with: span.new) as NSString) {
-            isIncremental = false
+        // anywhere below it, so the overlay is styled whole, as the editor would be. Whole lines,
+        // each in its own string: the trimmed span can hold one backtick of a new ``` .
+        if let span {
+            let oldText = previous.string as NSString, newText = composition.string as NSString
+            if MarkdownWriteLayout.mayChangeBlocks(oldText.substring(with: oldText.lineRange(for: span.old)) as NSString)
+                || MarkdownWriteLayout.mayChangeBlocks(newText.substring(with: newText.lineRange(for: span.new)) as NSString) {
+                isIncremental = false
+            }
         }
         presentedProfile = profile
         if isIncremental {
