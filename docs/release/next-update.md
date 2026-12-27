@@ -1,40 +1,34 @@
-# Next update (after 2.0)
+# Next update: 2.0.1 (build 62)
 
-Decided 2026-12-02. Lineform 2.0 is in App Review, released MANUAL. Release both together.
+2.0 has been live on both stores since 2026-12-03 (iPhone build 61, Mac build 58). 2.0.1 ships
+both apps together on branch `release-2.0.1`. Delete this file once 2.0.1 is submitted.
 
-- **iPhone 2.0 = build 61.** The approved build 58 was swapped for 61 on 2026-12-02, so iPhone
-  2.0 already has everything below (PRs #39, #40, #41).
-- **Mac 2.0 = build 58.** The next update brings the Mac only the #39 speed work (typing, statistics, outline, save status). Keyboard-on-launch is iPhone only; the Mac always has a keyboard.
+## What's in it
 
-## In `main` but not in 2.0 (build 58)
+- **Age range (California AB 1043, in force 2027-01-01).** Both apps ask Apple for the age range at
+  launch. Before archiving, do the "Next release only: age range" section in
+  `app-store-release.md`.
+- **Tagline.** The first-run screen on both apps now says "Calm Markdown writing" (all six
+  languages), matching lineform.app.
+- **Mac: speed work from PR #39.** Statistics, outline and slides read a native copy of the text.
+  Save status compares against the saved text. Typing does cheaper whole-text comparisons.
+- **Mac look (PR #42).** The quote bar is 1.5 pt and centred under the list markers, and the AI card
+  and selection toolbar use solid surfaces.
+- **2026-12-11 bug-hunt fixes, both apps.** Save flows have one gate, Mac shared notes are no longer
+  pruned, Quick Look renders off the main thread with a cap, the widget's app group is pinned, the
+  iPhone keeps keystrokes typed just before a file is deleted elsewhere, and the iPhone autosave
+  reschedules. The full list is in `docs/audits`.
+- **CI fixes.** These are only for GitHub; they don't change the apps.
 
-- **PR #39 — keyboard on a blank launch, cheaper typing** (merged 2026-12-02, `dbb1b83`)
-  - iPhone: opening onto the blank page puts the caret in the page and raises the keyboard
-    without a tap. Reopened documents, Files opens, first run, and Read/Preview launches are
-    unchanged. What's New shows first; the keyboard follows when it closes.
-  - Both apps: whole-text comparisons per keystroke use `TextIdentity` instead of `String ==`
-    (was ~38 ms per MB on non-ASCII text).
-  - iPhone: autosave lists the folder only on create/rename; search over large notes is
-    debounced; workspaces resolve only when the switch is on; views follow a revision counter.
-  - Mac: statistics, outline and slides read a native copy of the text; save status compares
-    against saved text instead of hashing; date-only Files scans no longer re-encode.
+## App Store "What's New" (same words on both, two lines max)
 
-- **PR #40 — iPhone writing bar** and **PR #41 — Format sheet like Notes, undo, Apple's
-  symbols** (merged 2026-12-02). iPhone only, already in iPhone 2.0 (build 61).
+> Faster typing and fixes for saving and shared notes.
+> Lineform now supports Apple's age range check.
 
-## Does the Mac need anything to match #40 / #41?
+## Steps
 
-Checked 2026-12-02: no.
-- The Mac selection toolbar already has Bold, Italic, Strikethrough, Code, List and Link as SF
-  Symbols (`Lineform/Editor/SelectionToolbar.swift`).
-- The Mac has no Format sheet. Headings and styles are in the Format menu, and undo is ⌘Z /
-  Edit ▸ Undo, so the sheet's undo arrow has no Mac equivalent to add.
-
-Add any later merges to this list.
-
-## When 2.0 is live on both stores
-
-1. Bump the build number (and version, e.g. 2.0.1) for both apps.
-2. Follow `docs/release/app-store-release.md`: archive, upload, TestFlight, then submit both.
-3. What's New text for both apps, same words, two lines max.
-4. Delete this file once the update is submitted.
+1. Age-range steps from `app-store-release.md`, then delete that section.
+2. Run the full tests once, then open a PR, merge on green CI, archive and upload both apps, and
+   put them on TestFlight.
+3. After the owner says go, submit both apps for review with a MANUAL release, and release them
+   together.
