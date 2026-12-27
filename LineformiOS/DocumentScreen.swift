@@ -517,6 +517,7 @@ struct DocumentScreen: View {
             // The display theme for the inks too, so they always match the surface.
             stylingSheet
         }
+        .modifier(EditTablePresentation(selection: selection))
         .modifier(ReconnectImagePicker(
             isPresented: $isPickingReconnectImage,
             types: Self.reconnectImageTypes,
@@ -1513,5 +1514,34 @@ private struct ReconnectImagePicker: ViewModifier {
             onCompletion: onPicked,
             onCancellation: onCancel
         )
+    }
+}
+
+/// The Edit Table sheet and its notice (owner, 2026-12-27). Split out of `body` to keep the
+/// modifier chain cheap to type-check on CI.
+private struct EditTablePresentation: ViewModifier {
+    @ObservedObject var selection: SelectionController
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $selection.editingTable, onDismiss: { selection.tableSheetDidClose() }) { session in
+                EditTableSheet(
+                    grid: session.grid,
+                    onCancel: { selection.editingTable = nil },
+                    onDone: { selection.commitTableEdit($0) }
+                )
+            }
+            .alert(
+                selection.tableNotice?.title ?? "",
+                isPresented: Binding(
+                    get: { selection.tableNotice != nil },
+                    set: { if !$0 { selection.tableNotice = nil } }
+                ),
+                presenting: selection.tableNotice
+            ) { _ in
+                Button(String(localized: "OK"), role: .cancel) {}
+            } message: { notice in
+                Text(notice.message)
+            }
     }
 }
