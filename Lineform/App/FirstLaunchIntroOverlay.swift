@@ -595,6 +595,14 @@ struct FirstLaunchIntroWebView: NSViewRepresentable {
         if let script = Self.localizationUserScript() {
             configuration.userContentController.addUserScript(script)
         }
+        // Before the intro's script makes its WebGL context: draw the colour field premultiplied
+        // so it shows as the lavender melt (as on the iPhone and lineform.app), not grey, at the
+        // iPhone welcome's colour strength (FirstRunLineView.colorBoost).
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.lineformIntroPremultiplied = true; window.lineformIntroColorBoost = 1.8;",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
 
         let webView = FirstLaunchIntroArtworkWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
