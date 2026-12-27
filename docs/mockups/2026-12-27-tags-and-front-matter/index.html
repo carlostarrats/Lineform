@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lineform: tags in search, one-line front matter (mockup)</title>
+<style>
+  :root { --ink:#1d1d1f; --gray:#8a8a8e; --line:#d9dadd; --accent:#0a6cff; --bg:#f2f2f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#e9e9ee; font:15px/1.4 -apple-system, system-ui, sans-serif; color:var(--ink); }
+  h1 { font-size:20px; margin:28px auto 4px; max-width:1240px; padding:0 20px; }
+  h2 { font-size:16px; margin:26px auto 10px; max-width:1240px; padding:0 20px; color:#444; }
+  p.q { max-width:1240px; margin:0 auto 10px; padding:0 20px; color:#555; }
+  .row { display:flex; gap:36px; justify-content:center; flex-wrap:wrap; }
+  .cap { text-align:center; font-size:13px; color:#555; margin-top:10px; max-width:390px; }
+  .phone { width:390px; height:740px; border-radius:48px; background:#fff; border:10px solid #1d1d1f; overflow:hidden; position:relative; }
+  .status { height:44px; display:flex; justify-content:space-between; align-items:center; padding:0 26px; font-weight:600; }
+  .sheetbg { background:var(--bg); position:absolute; inset:44px 0 0 0; padding:8px 16px; }
+  .field { background:#e3e3e8; border-radius:10px; padding:9px 12px; color:var(--gray); display:flex; align-items:center; gap:6px; font-size:17px; }
+  .token { background:var(--accent); color:#fff; border-radius:7px; padding:1px 8px; font-size:16px; }
+  .label { font-size:13px; color:#6e6e73; margin:16px 4px 8px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:#fff; border-radius:16px; padding:6px 12px; font-size:15px; }
+  .chip i { color:var(--gray); font-style:normal; margin-left:4px; font-size:13px; }
+  .card { background:#fff; border-radius:12px; padding:12px 14px; margin-top:10px; }
+  .card b { font-size:16px; } .card .d { color:#6e6e73; font-size:13px; } .card .s { margin-top:6px; font-size:14px; color:#3a3a3c; }
+  .seg { margin:6px auto 14px; width:240px; display:flex; border:1px solid var(--line); border-radius:20px; padding:3px; font-size:14px; }
+  .seg div { flex:1; text-align:center; padding:5px 0; border-radius:16px; } .seg .on { background:#e5e5ea; }
+  .doc { padding:0 20px; font-size:17px; line-height:26px; }
+  .fm { color:var(--gray); font-size:15px; }
+  .fmline { color:var(--gray); font:14px/22px ui-monospace, Menlo, monospace; }
+  .h1 { font-size:28px; font-weight:700; line-height:34px; margin:10px 0 6px; } .h1 span { color:var(--gray); font-weight:400; }
+  .caret { display:inline-block; width:2px; height:18px; background:var(--accent); vertical-align:-3px; }
+  .mac { width:820px; height:470px; border-radius:12px; background:#fff; border:1px solid #c9c9ce; box-shadow:0 12px 40px rgba(0,0,0,.15); overflow:hidden; }
+  .tb { height:52px; background:#f6f6f8; border-bottom:1px solid #e3e3e6; display:flex; align-items:center; padding:0 14px; gap:10px; }
+  .dots { display:flex; gap:7px; } .dots span { width:12px; height:12px; border-radius:6px; background:#d0d0d5; }
+  .mfield { margin-left:auto; width:300px; background:#fff; border:1px solid #d5d5da; border-radius:8px; padding:5px 9px; font-size:13px; display:flex; gap:6px; align-items:center; color:var(--gray); }
+  .mfield .token { font-size:12px; padding:0 6px; border-radius:5px; }
+  .pop { position:absolute; width:300px; background:#fff; border:1px solid #d5d5da; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.15); font-size:13px; }
+  .pop div { padding:6px 10px; } .pop .sel { background:var(--accent); color:#fff; border-radius:5px; margin:3px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; padding:18px; }
+  .mcard { border:1px solid #ebebeb; background:#fcfcfc; border-radius:10px; padding:12px; height:130px; font-size:13px; }
+  .mcard b { font-size:14px; } .mcard .d { color:#787878; font-size:12px; margin:2px 0 8px; }
+  .pill { background:#f2f2f2; border-radius:6px; padding:6px 8px; }
+</style>
+</head>
+<body>
+<h1>Tags in search · front matter on one line</h1>
+<p class="q">Tags come from a note's <code>tags:</code> line at the top and from <code>#tag</code> in the text (never inside code). There is no tag screen of its own: tags are a filter inside search, as you asked.</p>
+
+<h2>iPhone</h2>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="sheetbg">
+        <div class="field">⌕ <span>Search all notes</span></div>
+        <div class="label">Tags</div>
+        <div class="chips">
+          <span class="chip">#harbour<i>12</i></span><span class="chip">#survey<i>9</i></span>
+          <span class="chip">#ideas<i>7</i></span><span class="chip">#trip<i>4</i></span>
+          <span class="chip">#reading<i>3</i></span><span class="chip">#work<i>3</i></span>
+        </div>
+        <div class="label">Recent</div>
+        <div class="card"><b>Harbour survey</b><div class="d">Notes · 2 h ago</div></div>
+        <div class="card"><b>Packing list</b><div class="d">Trips · yesterday</div></div>
+      </div>
+    </div>
+    <div class="cap">1 · Open search: your tags sit under the field, most used first</div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="sheetbg">
+        <div class="field"><span class="token">#harbour</span><span style="color:var(--ink)">tide</span><span class="caret"></span></div>
+        <div class="label">12 notes tagged #harbour · 3 mention “tide”</div>
+        <div class="card"><b>Harbour survey</b><div class="d">Notes · 2 h ago</div><div class="s">…low <b>tide</b> at 6:40, the east wall…</div></div>
+        <div class="card"><b>Boat log</b><div class="d">Notes · Dec 12</div><div class="s">…waited for the <b>tide</b> to turn…</div></div>
+        <div class="card"><b>Moorings</b><div class="d">iCloud · Nov 30</div><div class="s"><b>Tide</b> tables for December</div></div>
+      </div>
+    </div>
+    <div class="cap">2 · Tap a tag: it becomes a token in the field. Type words to search inside those notes. Backspace removes the tag.</div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="seg"><div class="on">Write</div><div>Read</div><div>Preview</div></div>
+      <div class="doc">
+        <div class="fm">Dec 20, 2026 · Sample Writer · harbour, survey</div>
+        <div class="h1"><span># </span>Harbour survey</div>
+        <div>We walked the east wall at low tide and counted the moorings.</div>
+      </div>
+      <div style="position:absolute; top:330px; left:0; right:0; border-top:1px dashed #ccc;"></div>
+      <div class="doc" style="position:absolute; top:345px; left:0; right:0;">
+        <div class="fmline">---<br>date: 2026-12-20<br>author: Sample Writer<br>tags: [harbour, survey]<span class="caret"></span><br>---</div>
+        <div class="h1"><span># </span>Harbour survey</div>
+      </div>
+    </div>
+    <div class="cap">3 · Write: the front matter folds to one gray line (top). Tap it and the full lines open to edit (bottom); they fold again when the caret leaves.</div>
+  </div>
+</div>
+
+<h2>Mac</h2>
+<div class="row" style="padding-bottom:40px">
+  <div style="position:relative">
+    <div class="mac">
+      <div class="tb"><div class="dots"><span></span><span></span><span></span></div><b style="font-size:13px; margin-left:10px">Harbour survey</b>
+        <div class="mfield">⌕ <span class="token">#harbour</span><span style="color:var(--ink)">tide</span></div></div>
+      <div class="grid">
+        <div class="mcard"><b>Harbour survey</b><div class="d">Notes · 2 h ago · 2 matches</div><div class="pill">…low <b>tide</b> at 6:40, the east wall…</div></div>
+        <div class="mcard"><b>Boat log</b><div class="d">Notes · Dec 12 · 1 match</div><div class="pill">…waited for the <b>tide</b> to turn…</div></div>
+        <div class="mcard"><b>Moorings</b><div class="d">iCloud · Nov 30 · 1 match</div><div class="pill"><b>Tide</b> tables for December</div></div>
+      </div>
+    </div>
+    <div class="pop" style="left:506px; top:44px; display:none"></div>
+    <div class="cap" style="max-width:820px">4 · Mac: the same in the toolbar search. Type <code>#</code> and a list of your tags drops down; pick one and it becomes a token. The results page is today's, filtered to that tag.</div>
+  </div>
+</div>
+</body>
+</html>
