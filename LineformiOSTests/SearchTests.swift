@@ -320,6 +320,33 @@ final class SearchTests: XCTestCase {
                        "the results say some text was not searched")
     }
 
+    /// A tag token keeps only the notes carrying it; words then search inside those notes, and
+    /// the line above the cards counts both ("2 notes tagged #harbour · 1 mention “tide”").
+    func testTagTokenFiltersNotesAndCounts() async throws {
+        try Data("---\r\ntags: [harbour]\r\n---\r\nlow tide\r\n".utf8).write(to: folder.appendingPathComponent("A.md"))
+        try Data("#harbour calm water".utf8).write(to: folder.appendingPathComponent("B.md"))
+        try Data("tide without the tag".utf8).write(to: folder.appendingPathComponent("C.md"))
+        let controller = makeController(
+            RecordingEditorCommands(text: "this note has no tags"), files: makeStore(),
+            fileSearch: CrossFileSearchModel(reader: ThreadRecordingReader(), debounceInterval: 0)
+        )
+        controller.setTags(["harbour"])
+        await controller.pendingScan?.value
+        await controller.pendingFileSearch?.value
+        XCTAssertEqual(Set(controller.rows.compactMap { $0.url?.lastPathComponent }), ["A.md", "B.md"])
+        XCTAssertEqual(controller.tagSummaryText, "2 notes tagged #harbour")
+
+        controller.setQuery("tide")
+        await controller.pendingFileSearch?.value
+        XCTAssertEqual(Set(controller.rows.compactMap { $0.url?.lastPathComponent }), ["A.md"])
+        XCTAssertEqual(controller.tagSummaryText, "2 notes tagged #harbour · 1 mentions “tide”")
+
+        controller.setTags([])
+        await controller.pendingFileSearch?.value
+        XCTAssertEqual(Set(controller.rows.compactMap { $0.url?.lastPathComponent }), ["A.md", "C.md"])
+        XCTAssertNil(controller.tagSummaryText)
+    }
+
     /// With every file read, no such line.
     func testNoNotDownloadedNoteWhenEveryFileWasRead() async throws {
         try Data("a small needle".utf8).write(to: folder.appendingPathComponent("Small.md"))

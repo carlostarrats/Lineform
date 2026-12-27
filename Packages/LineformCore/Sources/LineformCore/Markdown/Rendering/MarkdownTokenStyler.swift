@@ -14,26 +14,42 @@ public enum MarkdownTokenStyler {
     /// Full refresh: resets the whole document to base attributes and colours tokens only within
     /// `tokenScope`. `nil` colours the whole document. Takes any mutable attributed string, so
     /// a caller can style a plain one before handing it to a text view (`setDocumentText`).
-    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?) {
+    /// `writeLayout` (iPhone): heading lines at their sizes and half-height empty lines over the
+    /// WHOLE document, like the base, so line heights off screen are right too. `protected`: the
+    /// code blocks and front matter when the caller already knows them
+    /// (`MarkdownWriteLineTracker.protectedRanges`); finding them costs ~8 ms per MB.
+    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?,
+                             writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let fullRange = NSRange(location: 0, length: storage.length)
         let scope = NSIntersectionRange(tokenScope ?? fullRange, fullRange)
 
         storage.beginEditing()
         storage.setAttributes(MarkdownTextStyle.baseAttributes(for: profile), range: fullRange)
-        addTokenAttributes(to: AttributeSink(direct: storage), text: storage.string as NSString, profile: profile, scope: scope)
+        let sink = AttributeSink(direct: storage)
+        let text = storage.string as NSString
+        if writeLayout {
+            addLineLayout(to: sink, text: text, profile: profile, scope: fullRange, protected: protected)
+        }
+        addTokenAttributes(to: sink, text: text, profile: profile, scope: scope)
+        if profile.letterSpacing == 0 {
+            for payload in largeEmbeddedPayloads(in: text, scope: fullRange) {
+                storage.addAttributes(hiddenPayloadAttributes, range: payload)
+            }
+        }
         storage.endEditing()
     }
 
     /// Resets the whole document to base attributes, with no token inks.
-    public static func applyBase(to storage: NSTextStorage, profile: ReadingProfile) {
-        apply(to: storage, profile: profile, tokenScope: NSRange(location: 0, length: 0))
+    public static func applyBase(to storage: NSTextStorage, profile: ReadingProfile, writeLayout: Bool = false) {
+        apply(to: storage, profile: profile, tokenScope: NSRange(location: 0, length: 0), writeLayout: writeLayout)
     }
 
     /// Incremental token pass: resets ONLY `scope` to base (clearing stale token colours there)
     /// and re-applies tokens within it. Does not touch the rest of the document — base is already
     /// whole-document from the last full pass, and edits preserve attributes. The per-pass cost is
     /// bounded to the scope.
-    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange) {
+    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange,
+                                   writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let clamped = NSIntersectionRange(scope, NSRange(location: 0, length: storage.length))
         guard clamped.length > 0 else {
             return
@@ -53,8 +69,39 @@ public enum MarkdownTokenStyler {
         for piece in subtracting(skipped, from: clamped) {
             sink.set(base, range: piece)
         }
+        if writeLayout {
+            addLineLayout(to: sink, text: text, profile: profile, scope: clamped, protected: protected)
+        }
         addTokenAttributes(to: sink, text: text, profile: profile, scope: clamped, skipping: skipped)
         sink.commit()
+    }
+
+    /// Sets Write's heading lines (size and spacing, base included) over the whole of `storage`,
+    /// nothing else. For a caller that has just reset the text to base attributes and runs a
+    /// full pass right after: with the headings already right, that pass changes nothing the
+    /// layout depends on (a Mac font-size change on 1 MB of Japanese laid the note out an extra
+    /// time, 7.2 s against 4.6 s, measured 2026-12-27).
+    public static func applyWriteLines(to storage: NSMutableAttributedString, profile: ReadingProfile, protected: [NSRange]? = nil) {
+        let text = storage.string as NSString
+        addLineLayout(to: AttributeSink(direct: storage), text: text, profile: profile,
+                      scope: NSRange(location: 0, length: text.length), protected: protected)
+    }
+
+    /// Write's line layout (`MarkdownWriteLayout`) for the lines starting in `scope`.
+    private static func addLineLayout(to sink: AttributeSink, text: NSString, profile: ReadingProfile, scope: NSRange,
+                                      protected known: [NSRange]?) {
+        let protected = known ?? MarkdownWriteLayout.protectedRanges(in: text)
+        // Built once per kind, base included, and SET (not added) over the line, which runs
+        // before the tokens: a 1 MB note has thousands of empty lines.
+        let base = MarkdownTextStyle.baseAttributes(for: profile)
+        var attributes: [Int: [NSAttributedString.Key: Any]] = [:]
+        for (range, line) in MarkdownWriteLayout.lines(in: text, scope: scope, protected: protected) {
+            let key = line.rawValue
+            if attributes[key] == nil {
+                attributes[key] = base.merging(MarkdownWriteLayout.attributes(for: line, profile: profile)) { $1 }
+            }
+            sink.set(attributes[key]!, range: NSIntersectionRange(range, scope))
+        }
     }
 
     /// The paragraphs (clipped to `scope`) that hold a skipped payload, sorted and disjoint.
@@ -155,6 +202,15 @@ public enum MarkdownTokenStyler {
     /// attributes makes TextKit re-lay a multi-megabyte line after every typing pause. The full
     /// pass (`apply`) still styles them.
     static let skippedPayloadLength = 2_048
+
+    /// Set on every large picture payload by the full pass when the page has no letter spacing
+    /// (Write hides the payload). Letter spacing
+    /// keeps CoreText on its cheap path for that one huge line: with none (the iPhone's tighter
+    /// page, or the Code preset) a 6 MB payload took 16 s to open instead of 3, and each
+    /// keystroke elsewhere 1.3 s instead of 0.01 (`EmbeddedImagesTests`, measured 2026-12-26;
+    /// turning ligatures off did not help). The text is folded into a chip, so the spacing is
+    /// never seen. The typing pass skips payloads, so it stays.
+    static var hiddenPayloadAttributes: [NSAttributedString.Key: Any] { [.kern: 0.5] }
 
     /// The `data:image/…` runs in `scope` longer than `skippedPayloadLength`, in document order.
     static func largeEmbeddedPayloads(in text: NSString, scope: NSRange) -> [NSRange] {

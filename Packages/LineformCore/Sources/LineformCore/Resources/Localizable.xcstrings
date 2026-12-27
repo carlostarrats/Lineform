@@ -767,6 +767,40 @@
         }
       }
     },
+    "Front matter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frontmatter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front matter"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front matter"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フロントマター"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front matter"
+          }
+        }
+      }
+    },
     "Header row, then |---|---|, then rows. Colons align. ⌃⌘T inserts, ⌃⌘R tidies." : {
       "localizations" : {
         "de" : {

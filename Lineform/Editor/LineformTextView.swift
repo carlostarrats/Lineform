@@ -147,6 +147,8 @@ final class LineformTextView: NSTextView {
     var historyRecededInkRange: NSRange?
     var historyTrackingArea: NSTrackingArea?
     var isApplyingHistoryEdit = false
+    /// Styled Write's per-edit line check, shared with the iPhone (`MarkdownWriteLineTracker`).
+    let writeLineTracker = MarkdownWriteLineTracker()
     /// AI actions (`LineformTextView+AI.swift`). Whether the AI group may be offered for a
     /// selection — whole-document structure analysis, so asked only when the context menu is built.
     var aiAvailabilityHandler: ((NSRange) -> Bool)?
@@ -368,12 +370,15 @@ final class LineformTextView: NSTextView {
         if allowed, let replacementString {
             noteHistoryUserEditIfNeeded(affectedCharRange, replacement: replacementString)
             noteChangeMarkEdit(affectedCharRange, replacement: replacementString)
+            writeLineTracker.noteReplacing(affectedCharRange, replacementLength: (replacementString as NSString).length,
+                                           in: string as NSString)
         }
         return allowed
     }
 
     override func didChangeText() {
         super.didChangeText()
+        fixWriteLinesAfterEdit()
         // Before anything the change notifies: the marks describe the new text.
         applyPendingChangeMarkEdits()
         if let marks = changeMarksStorage, !marks.ai.isEmpty { refreshAIInk() }
@@ -442,6 +447,9 @@ final class LineformTextView: NSTextView {
         // is SF Pro), so this is forward insurance against the next retirement — not a fix for a
         // visible defect. See `FontOption.resolved(for:)`.
         let resolvedFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
+        // Before the base reset below, which lays every line out again.
+        (layoutManager as? LineformEditorLayoutManager)?.foldLayout.emptyLineHeight = MarkdownWriteLayout.emptyLineHeight(profile: profile)
+        (layoutManager as? LineformEditorLayoutManager)?.foldLayout.bodyLineHeight = MarkdownWriteLayout.bodyLineHeight(profile: profile)
         // Reset the text to one run of base attributes first (the full highlight below writes
         // the same base anyway). `font =` and `textColor =` add an attribute run by run, and a
         // long Japanese note holds about 300,000 font-fallback runs (kanji, kana and `、。` each
@@ -452,6 +460,10 @@ final class LineformTextView: NSTextView {
             storage.setAttributes(MarkdownSyntaxHighlighter.baseAttributes(for: profile), range: NSRange(location: 0, length: storage.length))
             font = resolvedFont
             textColor = theme.textColor
+            // Headings at their size already, so the full highlight below changes no line's
+            // layout (`MarkdownTokenStyler.applyWriteLines`).
+            MarkdownTokenStyler.applyWriteLines(to: storage, profile: profile,
+                                                protected: writeLineTracker.protectedRanges(in: storage.string as NSString))
             storage.endEditing()
         } else {
             font = resolvedFont
@@ -532,6 +544,9 @@ final class LineformTextView: NSTextView {
     /// back to the whole document when there is no enclosing scroll view (tests, etc.).
     func refreshMarkdownHighlighting() {
         let scope = currentVisibleTokenScope()
+        // The full pass lays every line out: nothing stays pending, and the code blocks it finds
+        // are remembered for the next keystroke and pause.
+        writeLineTracker.reset()
         markdownHighlighter.highlight(textView: self, profile: activeReadingProfile, tokenScope: scope)
         lastHighlightedTokenRange = scope ?? NSRange(location: 0, length: (string as NSString).length)
         reapplyHistoryCounterSpacingIfNeeded()
@@ -1221,6 +1236,8 @@ final class LineformTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // A new click: no earlier click's front-matter caret carries over.
+        embeddedImageFoldLayout?.caretOpenedByClick = nil
         if
             let window,
             EditorFloatingControlHitTestRegistry.handleMouseDown(
@@ -1240,7 +1257,7 @@ final class LineformTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
         // An embedded picture's chip is one unit for the caret.
-        let ranges = foldSnappedSelection(ranges)
+        let ranges = frontMatterSelection(foldSnappedSelection(ranges), stillSelecting: stillSelectingFlag)
         super.setSelectedRanges(historyClampedSelection(ranges) ?? ranges, affinity: affinity,
                                 stillSelecting: stillSelectingFlag)
         // Typing with no selection (the common case) costs nothing here: both lists are empty.
@@ -1298,6 +1315,8 @@ final class LineformTextView: NSTextView {
         drawMarginBars(in: rect)
         // Embedded pictures' chips, over their hidden base64 (under the selection).
         drawEmbeddedImageChips(in: rect)
+        // The folded front matter's one gray line.
+        drawFrontMatterSummary(in: rect)
         // Read Aloud's word, under the selection.
         drawEditorSpokenWord(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).
@@ -1344,6 +1363,11 @@ final class LineformTextView: NSTextView {
     }
 
     private func configureForMarkdownEditing() {
+        if let textStorage {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(textStorageDidProcessEditingForWriteLines(_:)),
+                name: NSTextStorage.didProcessEditingNotification, object: textStorage)
+        }
         allowsUndo = true
         isRichText = false
         importsGraphics = false
@@ -1450,6 +1474,14 @@ final class LineformTextView: NSTextView {
         // plain frame change; the outer call finishes its own preservation afterwards.
         guard !isRunningLayoutSensitiveEnsureLayout else {
             super.setFrameSize(newSize)
+            return
+        }
+        // A request a fraction of a point under the current height ends where it started:
+        // `sizePreservingScrollableDocumentHeight` rounds the height up. AppKit sends one on
+        // every keystroke when the layout height ends in .5 (a 23 pt heading at the 1.3 line
+        // height), and the preservation below cost 1.8 ms per key in a long note (2026-12-27).
+        if hasAppliedTextContainerLayout, newSize.width == frame.width, newSize.height < frame.height,
+           ceil(newSize.height) == frame.height {
             return
         }
 
@@ -2481,5 +2513,28 @@ enum ProportionalScrollMath {
         let scrollable = documentHeight - viewportHeight
         guard scrollable > 0 else { return 0 }
         return min(max(ratio, 0), 1) * scrollable
+    }
+}
+
+// MARK: - Styled Write line layout
+
+extension LineformTextView {
+    /// The storage finished an edit: the tracker moves its code blocks and remembers the edit.
+    /// Undo, redo and History's own edits were never announced by `shouldChangeText`.
+    @objc fileprivate func textStorageDidProcessEditingForWriteLines(_ notification: Notification) {
+        guard let storage = textStorage, storage.editedMask.contains(.editedCharacters) else { return }
+        writeLineTracker.storageDidProcessEditing(
+            editedRange: storage.editedRange, changeInLength: storage.changeInLength, textLength: storage.length,
+            untracked: undoManager?.isUndoing == true || undoManager?.isRedoing == true || isApplyingHistoryEdit)
+    }
+
+    /// The instant half of Write's line layout: every line the edit touched gets its heading size
+    /// now, so `## ` grows as it is typed. Skipped while an input method is composing; the
+    /// composition's own commit runs it.
+    func fixWriteLinesAfterEdit() {
+        guard !hasMarkedText(), let storage = textStorage else { return }
+        guard let caretLine = writeLineTracker.fix(storage, profile: activeReadingProfile, caret: selectedRange().location) else { return }
+        // After the storage's `endEditing`: the next characters typed take the line's size.
+        typingAttributes = MarkdownWriteLineTracker.typingAttributes(for: caretLine, profile: activeReadingProfile)
     }
 }

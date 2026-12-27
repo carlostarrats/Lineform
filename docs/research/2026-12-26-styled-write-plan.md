@@ -1,0 +1,81 @@
+# Plan: Write looks like Read (draft, 2026-12-26)
+
+Status: talked through with Carlos and mocked up. Not approved, not built.
+Mockup: `docs/mockups/2026-12-26-styled-write/index.html`.
+
+## Problem
+
+Write shows every line at the same size and weight, with Markdown symbols as dark as the text. The
+real page (font, heading sizes, callouts, tables) only shows in Read. You write in one look and
+read in another, so you keep switching to see how the note looks.
+
+## Decided with Carlos
+
+- Write uses the chosen font, size, spacing and heading sizes, so it looks like Read.
+- Markdown symbols stay visible in a light gray, in the style of iA Writer. They are never hidden
+  near or away from the cursor (no Obsidian/Typora live preview).
+- Read stays its own mode: no symbols, nothing editable, nothing changes on a tap. Table grids,
+  diagrams, Line Focus, the read-aloud highlight and progress live there.
+- Heading styles apply the instant the space after the hashes is typed, with no delay.
+- Speed is the line we don't cross. Measure before and after on worst-case notes; if typing or
+  opening gets slower, it doesn't ship.
+- Any visible change is mocked up and approved before it's built.
+
+## Decided 2026-12-26 (after mockup v2)
+
+- **Tighter page settings**, for Write and Read together: about a 600 px column on the Mac (about
+  68 characters), no extra letter spacing, 26 pt lines at 17 pt, half-height empty lines in Write,
+  and heading steps +11, +6, +3, +1, +0, +0 pt with more space above a heading than below. One
+  shared function gives the heading sizes, so Write and Read can't drift.
+- **Front matter in Write folds into one line**, e.g. `Dec 20, 2026 · Sample Writer · survey,
+  harbour`. A tap opens the full lines for editing.
+- **A table grid** you can tap and type into is wanted, as its own project after this one (a
+  separate "Edit table" sheet is the safer shape). Until then: monospaced rows with gray pipes.
+
+## Proposed details (in the mockup, open for review)
+
+- Heading hashes hang in the left margin so the heading text lines up with the body (smaller on
+  iPhone, where the margin is narrow).
+- Bold, italic, code and link text are styled. Their symbols (`**`, `*`, `` ` ``, `[](url)`, `[^1]`)
+  are gray.
+- Front matter in Write is a quiet gray block (the alternative is folding it into one line).
+- Callouts keep today's quote bar, with `> [!NOTE]` in gray. Code blocks keep a gray box, with the
+  fences in gray.
+- Tables, phase 1: columns lined up, pipes gray. Phase 2: an editable grid inside Write, with
+  "Edit as text" for odd tables.
+- Page settings (line length, letter spacing, heading steps) are a separate decision, kept apart
+  from this change.
+
+## Known risks
+
+- Mixed font sizes change line heights. Base attributes are applied to the whole document to keep
+  layout stable, so opening and restyling large notes may cost more.
+- Multi-line constructs (code blocks, callouts, tables) don't fit the line-local analyzer that
+  scoped highlighting depends on.
+- Change marks, History marks, the highlighter selection, Line Focus and the typewriter/ruler aids
+  are drawn per line, and need checking with taller lines.
+- Both editors are TextKit 1 (Mac: `LineformEditorLayoutManager`), so one technique serves both.
+
+## Corrections after Fable's review (`2026-12-26-styled-write-plan-review.md`)
+
+- Write already uses the chosen font, size, line height and letter spacing. What's new is
+  heading sizes, real bold and italic, the gray symbols, and the front matter, code and table looks.
+- The mockup was redone (v2): real blank lines and 30 pt lines, an AA gray, inline hashes on
+  iPhone, monospaced tables, the hard cases added, undecided extras removed. The phase 2 table grid
+  is dropped from this plan.
+- Page settings are decided in the same round, because Write inherits them.
+- Order: honest mockup and page settings → "before" speed numbers → iPhone headings-only go/no-go
+  build → the rest, one piece at a time.
+
+## Built on iPhone (2026-12-26, branch `styled-write-headings`)
+
+Headings, half-height empty lines and the tighter page, as decided. Choices made while building:
+setext headings (`===`/`---` underlines) stay plain text in Write; a bare `#` or `#tag` is never a
+heading, so a hashtag doesn't flash large while typed. Empty lines are shrunk at layout time, not
+by attribute (speed). Numbers: `docs/notes/styled-write-speed-baseline.md`.
+
+## Built on the Mac (2026-12-27, branch `mac-styled-write`)
+
+The same headings, half-height empty lines and tighter page (600 pt column, ~68 characters). The
+per-edit check moved into LineformCore (`MarkdownWriteLineTracker`) and both editors use it. One
+heading table for both apps now (+11/+6/+3/+1/0/0), Read included.

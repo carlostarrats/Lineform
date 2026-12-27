@@ -89,6 +89,7 @@
 		1F000041000000000000001C /* LineformiOSTextView+ReadingAssists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001C /* LineformiOSTextView+ReadingAssists.swift */; };
 		1F000041000000000000001B /* ReadingAssistsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001B /* ReadingAssistsTests.swift */; };
 		1F0000010000000000000001 /* LineformDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000001 /* LineformDocumentTests.swift */; };
+		1F00000100000000000009A1 /* StyledWriteLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */; };
 		1F0000010000000000000327 /* ScopedSyntaxHighlightingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */; };
 		1F0000010000000000000329 /* LargeDocumentLayoutReentrancyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */; };
 		1F0000010000000000000085 /* MarkdownListContinuationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000085 /* MarkdownListContinuationTests.swift */; };
@@ -192,6 +193,7 @@
 		1F0000010000000000000106 /* LineformTextViewEmptyStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */; };
 		1F000001000000000000044B3 /* LineformTextViewInsetAnimationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */; };
 		1F0000010000000000000107 /* LargeDocumentPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */; };
+		1F00009A00000000000000E1 /* StyledWriteSpeedHostedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */; };
 		ABD4CAEB8788F95F72FF6A62 /* ReadPillWindowingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */; };
 		AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */; };
 		AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */; };
@@ -499,6 +501,7 @@
 		1F000040000000000000001C /* LineformiOSTextView+ReadingAssists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ReadingAssists.swift"; sourceTree = "<group>"; };
 		1F000040000000000000001B /* ReadingAssistsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingAssistsTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000001 /* LineformDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformDocumentTests.swift; sourceTree = "<group>"; };
+		1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledWriteLayoutTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopedSyntaxHighlightingTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeDocumentLayoutReentrancyTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000085 /* MarkdownListContinuationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownListContinuationTests.swift; sourceTree = "<group>"; };
@@ -606,6 +609,7 @@
 		1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewEmptyStateTests.swift; sourceTree = "<group>"; };
 		1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewInsetAnimationTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeDocumentPerformanceTests.swift; sourceTree = "<group>"; };
+		1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledWriteSpeedHostedTests.swift; sourceTree = "<group>"; };
 		AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadPillWindowingTests.swift; sourceTree = "<group>"; };
 		ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTableLayoutTests.swift; sourceTree = "<group>"; };
 		AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusTests.swift; sourceTree = "<group>"; };
@@ -1120,6 +1124,7 @@
 			children = (
 				1F0000020000000000000001 /* LineformDocumentTests.swift */,
 				1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */,
+				1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */,
 				1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */,
 				1F0000020000000000000085 /* MarkdownListContinuationTests.swift */,
 				1F00000200000000000004BA /* MarkdownHeadingEditingTests.swift */,
@@ -1167,6 +1172,7 @@
 				1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */,
 				1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */,
 				1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */,
+				1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */,
 				AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */,
 				ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */,
 				AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */,
@@ -1981,6 +1987,7 @@
 				1F0000010000000000000001 /* LineformDocumentTests.swift in Sources */,
 				1F00000300000000000004A5 /* QuickLookMarkdownRenderer.swift in Sources */,
 				1F0000010000000000000327 /* ScopedSyntaxHighlightingTests.swift in Sources */,
+				1F00000100000000000009A1 /* StyledWriteLayoutTests.swift in Sources */,
 				1F0000010000000000000329 /* LargeDocumentLayoutReentrancyTests.swift in Sources */,
 				1F0000010000000000000085 /* MarkdownListContinuationTests.swift in Sources */,
 				1F00000100000000000004BA /* MarkdownHeadingEditingTests.swift in Sources */,
@@ -2030,6 +2037,7 @@
 				1F0000010000000000000106 /* LineformTextViewEmptyStateTests.swift in Sources */,
 				1F000001000000000000044B3 /* LineformTextViewInsetAnimationTests.swift in Sources */,
 				1F0000010000000000000107 /* LargeDocumentPerformanceTests.swift in Sources */,
+				1F00009A00000000000000E1 /* StyledWriteSpeedHostedTests.swift in Sources */,
 				ABD4CAEB8788F95F72FF6A62 /* ReadPillWindowingTests.swift in Sources */,
 				AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */,
 				AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */,

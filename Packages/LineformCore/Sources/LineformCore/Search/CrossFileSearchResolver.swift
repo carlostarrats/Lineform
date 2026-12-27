@@ -28,6 +28,8 @@ public struct CrossFileSearchResult: Identifiable, Equatable {
     public let filenameMatches: [NSRange]
     public let matchCount: Int
     public let snippets: [CrossFileSearchSnippet]
+    /// The file's modification date, for a tag-only result (they list newest first); nil otherwise.
+    public var modified: Date? = nil
 }
 
 /// Pure per-file matching + ranking behind the All Files search scope. Matching reuses
@@ -63,6 +65,34 @@ public enum CrossFileSearchResolver {
             matchCount: filenameMatches.count + contentMatches.count,
             snippets: text.map { snippets(in: $0, matches: contentMatches) } ?? []
         )
+    }
+
+    /// A note that carries the searched tags, with no words to match: its card shows where the
+    /// first tag is written (`#tag` in the text, else the word in its `tags:` line), a few lines.
+    static func taggedResult(for entry: QuickOpenEntry, text: String, tags: [String], modified: Date?) -> CrossFileSearchResult {
+        var lines: [CrossFileSearchSnippet] = []
+        if let tag = tags.first.map(MarkdownTags.key) {
+            var hits = EditorSearchResolver.matches(in: text, query: "#" + tag)
+            if hits.isEmpty { hits = Array(EditorSearchResolver.matches(in: text, query: tag).prefix(1)) }
+            lines = snippets(in: text, matches: hits, limit: taggedSnippetLimit)
+        }
+        return CrossFileSearchResult(
+            id: entry.id, url: entry.url, name: entry.name, relativePath: entry.relativePath,
+            rootTitle: entry.rootTitle, filenameMatches: [], matchCount: 0, snippets: lines, modified: modified
+        )
+    }
+
+    static let taggedSnippetLimit = 3
+
+    /// Tag-only results: newest first, then name (the mockup's order).
+    static func newestFirst(_ results: [CrossFileSearchResult]) -> [CrossFileSearchResult] {
+        results.sorted { lhs, rhs in
+            let left = lhs.modified ?? .distantPast
+            let right = rhs.modified ?? .distantPast
+            if left != right { return left > right }
+            if lhs.name != rhs.name { return lhs.name < rhs.name }
+            return lhs.relativePath < rhs.relativePath
+        }
     }
 
     /// Builds ONE snippet per match, in document order, up to `limit` — the card lists

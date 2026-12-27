@@ -49,6 +49,8 @@ final class AIReviewOverlayTextView: UITextView {
         var underlineKey: [Int]?
         /// The editor's name line, copied so the name stays on the page during a review.
         var nameTag: DocumentNameTag?
+        /// Shrinks empty lines as the editor does, so the overlay lays out line for line like it.
+        let emptyLines = WriteEmptyLineLayout()
     }
 
     private var stateStorage: State?
@@ -87,6 +89,7 @@ final class AIReviewOverlayTextView: UITextView {
         view.alwaysBounceVertical = true
         view.writingToolsBehavior = .none
         view.textContainer.lineFragmentPadding = 0
+        view.layoutManager.delegate = view.reviewState.emptyLines
         view.accessibilityLabel = AIReviewCardPresentation.reviewCardLabel
         view.accessibilityIdentifier = "ai.reviewOverlay"
         let tap = UITapGestureRecognizer(target: view, action: #selector(tapped(_:)))
@@ -112,6 +115,7 @@ final class AIReviewOverlayTextView: UITextView {
         reviewState.composition = composition
         reviewState.currentID = currentID
         reviewState.presentedProfile = profile
+        reviewState.emptyLines.height = MarkdownWriteLayout.emptyLineHeight(profile: profile)
         let theme = Theme.theme(for: profile)
         let storage = textStorage
         if previousProfile == profile, storage.length > 0, storage.length == (previous.string as NSString).length {
@@ -121,7 +125,7 @@ final class AIReviewOverlayTextView: UITextView {
             storage.beginEditing()
             storage.setAttributedString(NSAttributedString(string: composition.string,
                                                            attributes: MarkdownTextStyle.baseAttributes(for: profile)))
-            MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: nil)
+            MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: nil, writeLayout: true)
             Self.applyReviewStyling(composition, currentID: currentID, theme: theme, to: storage,
                                     within: NSRange(location: 0, length: storage.length))
             storage.endEditing()
@@ -177,6 +181,20 @@ final class AIReviewOverlayTextView: UITextView {
         let oldSpan = NSRange(location: prefix, length: old.length - prefix - suffix)
         let newSpan = NSRange(location: prefix, length: new.length - prefix - suffix)
         let delta = newSpan.length - oldSpan.length
+        // A decision that adds or removes a fence or `---` line changes which lines are headings
+        // anywhere below it: style the whole overlay, as the editor would be. Whole lines, each in
+        // its own string: the trimmed span can hold one backtick of a new ``` .
+        if MarkdownWriteLineTracker.touchedLinesChangeBlocks(old, in: oldSpan)
+            || MarkdownWriteLineTracker.touchedLinesChangeBlocks(new, in: newSpan) {
+            storage.beginEditing()
+            storage.replaceCharacters(in: oldSpan, with: NSAttributedString(
+                string: new.substring(with: newSpan), attributes: MarkdownTextStyle.baseAttributes(for: profile)))
+            MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: nil, writeLayout: true)
+            Self.applyReviewStyling(composition, currentID: currentID, theme: theme, to: storage,
+                                    within: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
+            return
+        }
         /// An index in the previous string, in the new one: inside the replaced span it goes to
         /// the span's start (a range's start) or end (a range's end).
         func mapped(_ range: NSRange) -> NSRange {
@@ -224,7 +242,7 @@ final class AIReviewOverlayTextView: UITextView {
                 string: new.substring(with: newSpan), attributes: MarkdownTextStyle.baseAttributes(for: profile)))
         }
         for scope in scopes {
-            MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: scope)
+            MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: scope, writeLayout: true)
             Self.applyReviewStyling(composition, currentID: currentID, theme: theme, to: storage, within: scope)
         }
         storage.endEditing()

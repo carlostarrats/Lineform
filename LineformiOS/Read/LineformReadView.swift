@@ -74,6 +74,10 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         var textStorageOwner: NSTextStorage?
         /// Each box's sideways offset by table location, kept across a re-render of unchanged text.
         var tableOffsets: [Int: CGFloat] = [:]
+        /// Where the copy and reconnect pills go (display range, source range), found once per
+        /// render from the rendered text (see `overlayPills`).
+        var copyPillSources: [(range: NSRange, source: NSRange)] = []
+        var reconnectPillSources: [(range: NSRange, source: NSRange)] = []
         let mermaidProvider = MermaidImageProvider()
         let mathProvider = MathImageProvider()
         /// The document's name at the top of the page (`DocumentNameTag`). Made on first use.
@@ -409,7 +413,9 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
             state.tableOffsets = [:]
         }
         for box in state.tableBoxes { box.tableLocation = NSNotFound }
-        textStorage.setAttributedString(Self.markingHeadingLevels(in: rendered, source: text))
+        let marked = Self.markingHeadingLevels(in: rendered, source: text)
+        recordPillSources(in: marked)
+        textStorage.setAttributedString(marked)
         spokenWordTextDidChange()
         state.renderedText = text
         state.renderedProfile = profile
@@ -523,14 +529,25 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         let fitWidth = EditorReadingLayout.blockAttachmentFitWidth(forContainerWidth: bounds.width, profile: layoutProfile.onPhone)
         let viewportHeight = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
         let imageMaxHeight = ImageFit.maxHeight(visibleViewportHeight: viewportHeight > 1 ? viewportHeight : bounds.height)
-        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
-            guard let attachment = value as? BlockRenderedAttachment, let image = attachment.image else { return }
+        // Found by their character (U+FFFC), never by asking for `.attachment` over the whole
+        // text: that asks the storage to settle its fonts everywhere first, which for 1 MB of
+        // Japanese (three fallback fonts, ~300,000 runs) took 1.3 s on every visit to Read once
+        // lines were tighter than 1.5 (measured 2026-12-26). Each lookup settles one paragraph.
+        let text = textStorage.string as NSString
+        var from = 0
+        while from < text.length {
+            let found = text.range(of: "\u{FFFC}", options: .literal, range: NSRange(location: from, length: text.length - from))
+            guard found.location != NSNotFound else { break }
+            from = NSMaxRange(found)
+            let range = found
+            let value = textStorage.attribute(.attachment, at: range.location, effectiveRange: nil)
+            guard let attachment = value as? BlockRenderedAttachment, let image = attachment.image else { continue }
             guard let newBounds = BlockAttachmentRefit.refittedBounds(
                 naturalSize: image.size,
                 currentBounds: attachment.bounds,
                 fitWidth: fitWidth,
                 maxHeight: attachment.appliesViewportHeightCap ? imageMaxHeight : .infinity
-            ) else { return }
+            ) else { continue }
             attachment.bounds = newBounds
             layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
         }
@@ -777,22 +794,36 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
     /// With a `window`, only the runs that touch it get a rect: measuring a run lays the text out
     /// down to it, so pills for the whole of a long document laid it all out (about 330 ms on
     /// 1 MB). Copy pills keep their number counted from the document's start.
+    /// The copy and reconnect pills' places, read from the rendered text before it goes into
+    /// the text storage. Asking the storage instead (`enumerateAttribute` over all of it) makes it
+    /// settle fonts everywhere first: 1 MB of Japanese took 1.3 s on every Read layout pass once
+    /// lines were tighter than 1.5 (measured 2026-12-26).
+    private func recordPillSources(in text: NSAttributedString) {
+        let full = NSRange(location: 0, length: text.length)
+        var copies: [(range: NSRange, source: NSRange)] = []
+        text.enumerateAttribute(.codeBlockSourceRange, in: full, options: []) { value, range, _ in
+            if let value = value as? NSValue { copies.append((range, value.rangeValue)) }
+        }
+        var reconnects: [(range: NSRange, source: NSRange)] = []
+        text.enumerateAttribute(.imageReconnect, in: full, options: []) { value, range, _ in
+            guard value != nil, let source = text.attribute(.imageSourceRange, at: range.location, effectiveRange: nil) as? NSValue else { return }
+            reconnects.append((range, source.rangeValue))
+        }
+        state.copyPillSources = copies
+        state.reconnectPillSources = reconnects
+    }
+
     func overlayPills(in window: NSRange? = nil) -> [Pill] {
         guard textStorage.length > 0 else { return [] }
         var pills: [Pill] = []
-        let full = NSRange(location: 0, length: textStorage.length)
         let origin = CGPoint(x: textContainerInset.left, y: textContainerInset.top)
         func isMeasured(_ range: NSRange) -> Bool {
             guard let window else { return true }
             return NSIntersectionRange(range, window).length > 0 || NSLocationInRange(range.location, window)
         }
 
-        var codeBlockNumber = 0
-        textStorage.enumerateAttribute(.codeBlockSourceRange, in: full, options: []) { value, range, _ in
-            guard let value = value as? NSValue else { return }
-            codeBlockNumber += 1
-            guard isMeasured(range) else { return }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        for (index, item) in state.copyPillSources.enumerated() where isMeasured(item.range) {
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: item.range, actualCharacterRange: nil)
             let blockRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
                 .offsetBy(dx: origin.x, dy: origin.y)
             let size = ReadOverlayButton.copyPillSize
@@ -804,18 +835,15 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
                 width: size.width,
                 height: size.height
             )
-            pills.append(Pill(kind: .copy, rect: rect, sourceRange: value.rangeValue, codeBlockNumber: codeBlockNumber))
+            pills.append(Pill(kind: .copy, rect: rect, sourceRange: item.source, codeBlockNumber: index + 1))
         }
 
-        textStorage.enumerateAttribute(.imageReconnect, in: full, options: []) { value, range, _ in
-            guard value != nil, isMeasured(range),
-                  let sourceValue = textStorage.attribute(.imageSourceRange, at: range.location, effectiveRange: nil) as? NSValue
-            else { return }
-            let glyphRange = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        for item in state.reconnectPillSources where isMeasured(item.range) {
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: item.range, actualCharacterRange: nil)
             let runRect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
                 .offsetBy(dx: origin.x, dy: origin.y)
             let rect = Self.reconnectPillRect(after: runRect, columnMinX: origin.x, columnMaxX: origin.x + textContainer.size.width)
-            pills.append(Pill(kind: .reconnect, rect: rect, sourceRange: sourceValue.rangeValue))
+            pills.append(Pill(kind: .reconnect, rect: rect, sourceRange: item.source))
         }
         return pills
     }

@@ -21,6 +21,8 @@ final class AIReviewTextView: NSTextView {
     private(set) var currentID: Int?
     private let emptyUndoManager = UndoManager()
     private let highlighter = MarkdownSyntaxHighlighter()
+    /// Write's half-height empty lines, as in the editor (the layout manager holds it weakly).
+    private let emptyLines = WriteEmptyLineLayout()
 
     /// A TextKit 1 stack, like the editor's: the overlay must lay out line for line as it does.
     static func make() -> AIReviewTextView {
@@ -92,11 +94,24 @@ final class AIReviewTextView: NSTextView {
         typingAttributes = base
 
         guard let textStorage, let layoutManager else { return }
-        let isIncremental = presentedProfile == profile && textStorage.length > 0
+        if layoutManager.delegate == nil { layoutManager.delegate = emptyLines }
+        emptyLines.height = MarkdownWriteLayout.emptyLineHeight(profile: profile)
+        var isIncremental = presentedProfile == profile && textStorage.length > 0
             && textStorage.string.utf16.elementsEqual(previous.string.utf16)
+        let span = isIncremental ? Self.differingSpan(from: previous.string, to: composition.string) : nil
+        // A decision that adds or removes a fence or `---` line changes which lines are headings
+        // anywhere below it, so the overlay is styled whole, as the editor would be. Whole lines,
+        // each in its own string: the trimmed span can hold one backtick of a new ``` .
+        if let span {
+            let oldText = previous.string as NSString, newText = composition.string as NSString
+            if MarkdownWriteLineTracker.touchedLinesChangeBlocks(oldText, in: span.old)
+                || MarkdownWriteLineTracker.touchedLinesChangeBlocks(newText, in: span.new) {
+                isIncremental = false
+            }
+        }
         presentedProfile = profile
         if isIncremental {
-            if let span = Self.differingSpan(from: previous.string, to: composition.string) {
+            if let span {
                 textStorage.replaceCharacters(in: span.old,
                                               with: NSAttributedString(string: (composition.string as NSString).substring(with: span.new),
                                                                        attributes: base))

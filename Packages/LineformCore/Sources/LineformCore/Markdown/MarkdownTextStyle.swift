@@ -82,6 +82,28 @@ public enum MarkdownTextStyle {
     public static let minimumHeadingLineHeightMultiple: CGFloat = 1.08
 
     /// `paragraphStyle` for a heading: its line height from `headingLineHeightMultiple`.
+    /// Points a heading of `level` adds to the body size. The ONE table, used by Read and by
+    /// Write's line layout so the two can't drift. iPhone: the tighter steps chosen 2026-12-26
+    /// (+11, +6, +3, +1, +0, +0); the Mac keeps its steps until its Write gets heading sizes.
+    public static func headingSizeBoost(level: Int) -> CGFloat {
+        // One table for Write and Read on both apps (decided 2026-12-26).
+        let boosts: [CGFloat] = [11, 6, 3, 1, 0, 0]
+        return (1...6).contains(level) ? boosts[level - 1] : 0
+    }
+
+    /// A heading's font: the body face, bold, at body size plus `headingSizeBoost` times
+    /// `scale`. Atkinson's title (`#`) is a lighter bold; every other font keeps its bold.
+    public static func headingFont(level: Int, profile: ReadingProfile, scale: CGFloat = 1) -> PlatformFont {
+        let bodyFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
+        let bold = lineformFont(bodyFont, adding: .bold)
+        let font = lineformFont(bold, resizedTo: bodyFont.pointSize + headingSizeBoost(level: level) * scale)
+        if level == 1, AtkinsonNextFace.isNext(font),
+           let lighter = AtkinsonNextFace.font(size: font.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
+            return lighter
+        }
+        return font
+    }
+
     public static func headingParagraphStyle(
         for profile: ReadingProfile,
         font: PlatformFont,

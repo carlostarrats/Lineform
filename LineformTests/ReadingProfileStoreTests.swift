@@ -31,7 +31,7 @@ final class ReadingProfileStoreTests: XCTestCase {
 
         let store = ReadingProfileStore(defaults: defaults)
 
-        XCTAssertEqual(store.activeProfile.columnWidth, 820)
+        XCTAssertEqual(store.activeProfile.columnWidth, ReadingProfile.original.columnWidth)
     }
 
     func testEditsSurviveSwitchingPresetsAndBack() {

@@ -13,7 +13,8 @@ profiles, speech, themes, fonts, palettes, export paper sizes (`ExportPaperSize`
 clients and Keychain (`AI/`), announcements and the update check (`App/`). Its tests live in
 `Packages/LineformCore/Tests/LineformCoreTests`. The editor logic both apps share is in the package too:
 token scoping (`MarkdownTokenScope`), token styling (`MarkdownTokenStyler`, in `Markdown/Rendering/`
-because it writes to `NSTextStorage`), `MarkdownSpellCheckRegions`, `MarkdownStructureMap`,
+because it writes to `NSTextStorage`), Styled Write's line layout and per-edit check
+(`MarkdownWriteLayout`, `MarkdownWriteLineTracker`, `WriteEmptyLineLayout`, also in `Markdown/Rendering/`), `MarkdownSpellCheckRegions`, `MarkdownStructureMap`,
 `EditorReadingLayout`, `TypewriterScroll` and `ImageFileNaming`. The Files pieces both apps use are package code too: the tree scan
 (`OutlineFileScanner`), the rename rule (`FileRenaming`), the outline tree (`MarkdownOutlineTree`),
 the persisted key names and defaults (`LineformSettingKeys`) and the save-state and count wording
