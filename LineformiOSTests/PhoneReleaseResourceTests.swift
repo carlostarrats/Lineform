@@ -248,5 +248,7 @@ final class PhoneReleaseResourceTests: XCTestCase {
         XCTAssertEqual(try entitlements("LineformiOS.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
                        "$(TeamIdentifierPrefix)com.lineform.app")
         XCTAssertNil(try entitlements("LineformiOSDebug.entitlements")["com.apple.developer.ubiquity-kvstore-identifier"])
+        // Apple's age range at launch (AB 1043): Release only, like iCloud.
+        XCTAssertEqual(try entitlements("LineformiOS.entitlements")["com.apple.developer.declared-age-range"] as? Bool, true)
     }
 }

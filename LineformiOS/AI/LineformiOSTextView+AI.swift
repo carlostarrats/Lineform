@@ -167,6 +167,11 @@ extension LineformTextView {
     // Key input that can bypass the delegate's `shouldChangeTextIn` (no delegate, a hardware key).
     override func insertText(_ text: String) {
         guard !refusesEditForAI() else { return }
+        // Write's per-edit line check must see what this replaces (a hardware key skips the
+        // delegate). Composition replaces the marked text instead: left to the observer.
+        if markedTextRange == nil {
+            noteLineLayoutReplacing(selectedRange, replacementLength: (text as NSString).length)
+        }
         super.insertText(text)
     }
 
@@ -174,6 +179,14 @@ extension LineformTextView {
         guard !refusesEditForAI() else { return }
         // Backspace just after a picture's chip removes the whole picture, one undo step.
         if deletesEmbeddedImageFoldBackward() { return }
+        if markedTextRange == nil {
+            let text = textStorage.string as NSString
+            var range = selectedRange
+            if range.length == 0, range.location > 0 {
+                range = text.rangeOfComposedCharacterSequence(at: range.location - 1)
+            }
+            noteLineLayoutReplacing(range, replacementLength: 0)
+        }
         super.deleteBackward()
     }
 

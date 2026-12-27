@@ -107,6 +107,93 @@ in this area.
   whole-document walk is additionally gated behind a cheap line-local prefix match, so Returns on
   ordinary prose (0.001 ms) never pay for it.
 
+## Front matter on one line in Write (both apps, 2026-12-27)
+
+Write shows the YAML front matter folded to one gray line, "Dec 20, 2026 · Sample Writer ·
+harbour, survey" (date, author, tags; else the title; else "Front matter"), mockup
+`docs/mockups/2026-12-27-tags-and-front-matter` screen 3. Read is unchanged.
+
+- Layout only, like the picture chip: `WriteFrontMatterFold` (LineformCore) gives the block's
+  characters null glyphs (line endings kept), keeps the first line at body height for the drawn
+  summary, and lays every later line out 0.01 pt tall (TextKit re-lays a 0-height fragment at its
+  natural height). Text storage, the file, undo, copy, Find and spell check keep every character.
+- Open or folded: a note opens folded; the app's caret (opening, position restore, a jump) is
+  moved past a folded block. The writer's caret (tap, click, arrow keys, VoiceOver) opens it and
+  lands at the end of the last key line; leaving the block folds it again. Any edit inside the
+  block (including typing its closing `---`) shows it open, so nothing is typed out of sight. A
+  whole-text replacement (live reload, a whole-document command) keeps it as it was.
+- Only a block that ends in a line break and is at most `maximumFoldedLength` (4,096) characters
+  folds: text after the closing `---` on its line, or a `---` rule far down a note that opens
+  with one, stays visible, and the per-edit summary work stays bounded.
+- Per edit, the block is read again only for an edit at or before its end (or, with none, one that
+  could close one), so typing in the body costs nothing.
+- Mac: the app marks its own selections with `LineformTextView.performAsAppSelection {}` (never
+  guessed from `NSApp.currentEvent`, which stays the last key press during a ⌘] tab switch); a
+  click's mouse-up keeps the caret its mouse-down placed. iPhone: the app's selections are
+  `selectProgrammatically`; an opened or folded block redraws every overlay drawn by position.
+
+## Styled Write (Mac, 2026-12-27)
+
+Write shows headings at Read's size and weight (one table for both apps and both modes:
++11/+6/+3/+1/0/0 pt, `MarkdownTextStyle.headingSizeBoost`) and empty lines at half height, as on
+the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules).
+
+- `MarkdownSyntaxHighlighter.highlight` / `refreshTokens` pass `writeLayout: true`, so the editor
+  and the AI review overlay (`AIReviewTextView`) style the same way.
+- The per-edit check is LineformCore's `MarkdownWriteLineTracker`, shared with the iPhone.
+  `shouldChangeText(in:replacementString:)` announces each edit (`noteReplacing`), a
+  `didProcessEditing` observer records it (undo, redo and History edits are "untracked": whole
+  check), and `didChangeText` calls `fixWriteLinesAfterEdit` (skipped while text is marked), which
+  sets `typingAttributes` only after the storage's `endEditing`. `refreshMarkdownHighlighting`
+  resets the tracker: a full pass leaves every line right.
+- Empty lines shrink at layout time in `EmbeddedImageFoldLayout`'s `shouldSetLineFragmentRect`
+  (`WriteEmptyLineLayout.shrink`); `applyTypography` sets the height. Block Spacing moves it
+  (`MarkdownWriteLayout.emptyLineHeight`: a third of a body line at 0, half at the default, a full
+  line at the top), as on the iPhone. The AI review overlay's
+  plain layout manager uses a `WriteEmptyLineLayout` delegate. Never a paragraph-style attribute
+  (Japanese 100× slower).
+- Page: `PageDefaults` 1.3 / 0 / 8 and a 600 pt column on the Mac (was 1.5 / 0.5 / 12, 820).
+  `ReadingProfileStore` drops a saved theme override equal to the old page
+  (`ReadingPreset.pageBeforeTightening`), so an untouched page moves and an edited one stays.
+- With no letter spacing the full highlight's kern on large picture payloads is what keeps typing
+  beside a 6 MB picture fast (`MarkdownTokenStyler.hiddenPayloadAttributes`): `applyTypography`'s
+  base reset removes it, and the full highlight right after puts it back.
+- The typing-pause and full passes get the tracker's remembered code blocks
+  (`MarkdownWriteLineTracker.protectedRanges(in:)`, passed as `protected:`). Finding them afresh
+  costs ~8 ms per MB, which made every Mac keystroke 9 ms on 1 MB (was 0.8).
+- An edit counts as announced when the storage's edited range holds the announced edit with the
+  same change in length and stays inside the lines the hook checked (newline included). The Mac restyles the rest of a line in the same transaction when it
+  becomes a heading, which widens the range; an exact match sent every `## ` to the whole-note
+  check (11 ms on 1 MB).
+  Unbounded, an announced edit that never happened (a refused keystroke) could vouch for a later
+  programmatic edit that removed a fence elsewhere, and the remembered code blocks went wrong
+  (`MarkdownWriteLayoutTests.testAnnouncedEditVouchesOnlyForItsOwnLines`).
+- The AI review overlays (Mac `AIReviewTextView`, iPhone `AIReviewOverlay`) restyle only the
+  decided lines, except when a line the decision touches starts like a fence or `---` (old lines
+  in the old text, new in the new, a joined line included;
+  `MarkdownWriteLineTracker.touchedLinesChangeBlocks`): then the whole overlay, since headings
+  below it change. Only line starts count, so a table's `|---|` row stays incremental (the whole
+  restyle is ~680 ms on 1 MB).
+- `applyTypography`'s base reset also sets the heading lines (`MarkdownTokenStyler.applyWriteLines`),
+  so the full highlight after it changes no line's layout. Without it a font-size change laid
+  1 MB out an extra time (Japanese 7.2 s, now 4.7 s, as before styled Write).
+- `EmbeddedImageFoldTypesetter` keeps a plain `init()`: a frame change during layout re-enters
+  layout, and AppKit makes a second typesetter of the same class with `init()`. Without it a
+  font-size change on a 1 MB note crashed. That one has no fold layout and falls back to the
+  system rules, which ask the layout manager's delegate.
+- `LineformTextView.setFrameSize` returns at once when the request is a fraction of a point under
+  the current height (width unchanged): `sizePreservingScrollableDocumentHeight` rounds the height
+  up, so it would end where it started. A 23 pt heading at the 1.3 line height leaves the layout
+  height at x.5 pt and AppKit sends that request on every key; the scroll-preservation pass it ran
+  made typing in a Chinese heading 4.5 ms (now 2.8, was 2.7 before styled Write).
+- The remembered code blocks are shifted in place from the first block an edit reaches
+  (`MarkdownWriteLayout.shift`); rebuilding the list (a thousand blocks in 1 MB) cost 0.07 ms a key.
+- `MarkdownWriteLayout.attributes(for:profile:)` caches its fonts and paragraph styles for the
+  profile in use (rebuilt when the profile changes). Building them cost 0.13 ms every pause.
+- What styled Write still costs (measured 2026-12-27, `docs/notes/styled-write-speed-baseline.md`):
+  0.02–0.05 ms a key while typing, 0.04–0.14 ms on the pause pass (it runs 0.25 s after typing
+  stops) for the headings' own fonts, and `## ` re-fonts the one line that becomes a heading.
+
 ## Selections that split a character (2026-07-27)
 
 `MarkdownFormattingCommand.apply` aligns its incoming `selectedRange` to composed-character
@@ -315,11 +402,12 @@ whole-document `MarkdownWritingToolsProtection.isInsideCodeOrFrontMatter` scan r
 cheap-first ordering `MarkdownListContinuation` uses. A pipe table inside a fence is code and is
 never navigated or rewritten.
 
-**Reformat refuses rather than risks the file.** `MarkdownTableParser.cells(in:)` splits on every
-pipe; escaped pipes are a known v1 limitation. That is harmless while *rendering* — the wrong
-split shows a wrong cell and nothing is lost. Reformat **writes the result back to disk**, so the
-same wrong split is permanent. It therefore declines outright on `\|` or on any backtick in the
-region. The backtick half is deliberately over-broad: it passes up some tables it could safely
+**Reformat refuses rather than risks the file.** Cells are split GFM-style by
+`MarkdownTableParser.split` (a pipe after an odd run of backslashes stays in the cell; since
+2026-12-27 — before, every pipe split, and a `\|` in a header broke the table). But Reformat
+rebuilds rows from the parsed cells, which hold the reader's text with the `\|` backslash
+dropped, so writing them back would turn the escaped pipe into a boundary. It therefore declines
+outright on `\|` or on any backtick in the region. The backtick half is deliberately over-broad: it passes up some tables it could safely
 rewrite, and it never destroys one.
 
 **Padding is APPENDED, never `String.padding(toLength:)`.** That method bridges to NSString and
@@ -1992,6 +2080,31 @@ Spec `docs/superpowers/specs/2026-11-30-embedded-images-design.md`; rendering si
   (`_updateContentSize`), which froze a 6 MB note ~4 s per typing pause. A pass with nothing new to
   style now writes nothing (`testRepeatTypingPassLeavesAPayloadParagraphUnedited`). The full pass
   still styles everything.
+- **Compare after font fallback (2026-12-26).** The sink compares the storage with a twin of each
+  copy that has had `fixAttributes`, with the private `NSOriginalFont` removed from both sides
+  (UIKit and AppKit text views both add it to substituted runs; keep the strip on both platforms,
+  never behind `#if os(iOS)`). It
+  writes the UNFIXED copy, so the storage substitutes once, as after a full pass. Why each part:
+  the storage holds a substituted font per run of characters the profile font lacks, so an
+  unfixed copy never compared equal and the "write only what changed" pass rewrote the window on
+  EVERY pause (Japanese falls back to three fonts, kanji, kana and `、。`: ~1,900 runs a screen,
+  230–267 ms a keystroke in a 1 MB note); ignoring `NSOriginalFont` is what makes typing a kana
+  itself settle; writing the fixed copy instead made text-style symbols (`☺︎`,
+  `↩︎`, `‼︎`) substitute twice to different fonts and never settle. Guarded by
+  `MarkdownTokenStylerTests.testRepeatTokenPassOverFallbackFontsWritesNothing` (laid out, typed
+  `あ 漢 、 カ ☺︎ ↩︎`; run it on both platforms). After: ~6.5 ms (iPhone) and ~8.5 ms (Mac) a
+  keystroke typing `あ` in 1 MB of Japanese.
+- **Open styles a plain attributed string (iPhone, 2026-12-26).** `setDocumentText` styles an
+  `NSMutableAttributedString`, not an `NSTextStorage`: a text storage fixes fonts lazily, so 1 MB
+  of Japanese arrived as ~300,000 font runs and `setAttributedText` inserted them one by one into
+  a storage already holding as many (`NSMutableRLEArray insertObject:range:` memmove), a 69 s
+  freeze on a reload with the page near the end. Open of 1 MB Japanese: 1 s → 0.11 s; English
+  28 → 15 ms. `MarkdownTokenStyler.apply` takes any `NSMutableAttributedString` for this.
+- **Mac font or theme change resets to one run first (2026-12-26).** `applyTypography` sets the
+  whole text to base attributes before `font =` / `textColor =`: NSTextView applies those setters
+  run by run, and 1 MB of Japanese (~300,000 fallback runs) took over 45 s; now ~5 s, which is
+  TextKit laying the text out again. The full highlight right after writes the same base anyway.
+  Numbers: `docs/notes/styled-write-speed-baseline.md`.
 - **Other per-keystroke costs found by profiling a 6 MB note** (each was a whole-document walk):
   `DocumentSaveStatus.isDirty` compares the saved UTF-8 length before hashing; the Writing Tools
   math scan skips lines with no `$` or `\`; `MarkdownHorizontalRule.candidate` and

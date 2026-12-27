@@ -57,6 +57,8 @@ final class ReleaseResourceTests: XCTestCase {
         // key-value store, shared with the iPhone app (same bundle id, so the same store).
         XCTAssertEqual(entitlements["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
                        "$(TeamIdentifierPrefix)com.lineform.app")
+        // Apple's age range at launch (AB 1043): without it the request fails in the shipped app.
+        XCTAssertEqual(entitlements["com.apple.developer.declared-age-range"] as? Bool, true)
     }
 
     func testDebugEntitlementsOmitICloudSoUnprovisionedBuildsLaunch() throws {
@@ -89,7 +91,7 @@ final class ReleaseResourceTests: XCTestCase {
 
         XCTAssertEqual(info["CFBundleIconFile"] as? String, "AppIcon")
         XCTAssertEqual(info["CFBundleIconName"] as? String, "AppIcon")
-        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0")
+        XCTAssertEqual(info["CFBundleShortVersionString"] as? String, "2.0.1")
         // No SU* keys: App Store apps may not ship their own updater, and Sparkle's
         // unsandboxed helpers fail upload validation outright.
         for sparkleKey in [

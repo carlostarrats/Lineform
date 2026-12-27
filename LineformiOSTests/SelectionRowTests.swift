@@ -95,10 +95,11 @@ final class SelectionRowTests: XCTestCase {
                        [.askAI, .format, .bold, .italic, .link, .replace])
         XCTAssertEqual(SelectionController.rowItems(aiConnected: false, selectedText: "two words", offersReplaceWith: false),
                        [.format, .bold, .italic, .link], "no Replace with nothing in it")
-        // The caret on a table row: Ask · Aa · + Row · + Column · Tidy.
+        // The caret on a table row: Ask · Aa · Edit Table · Tidy (2026-12-27: + Row and + Column
+        // moved into the Edit Table sheet).
         XCTAssertEqual(SelectionController.rowItems(aiConnected: true, selectedText: "", offersReplaceWith: false,
                                                     startsOnTableRow: true, hasSelection: false),
-                       [.askAI, .format, .addRow, .addColumn, .reformatTable])
+                       [.askAI, .format, .editTable, .reformatTable])
         // Replace's menu: Replace With… where History can keep the selection, Another Word for one word.
         XCTAssertEqual(SelectionController.replaceChoices(aiConnected: true, selectedText: "word", offersReplaceWith: true),
                        [.replaceWith, .anotherWord])
@@ -244,7 +245,7 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertTrue(editor.inputAccessoryView === controller.formatBar, "the bar comes back")
     }
 
-    /// + Row and + Column on a table row, one undo step each.
+    /// + Row on a table row (still a command, now in the sheet), one undo step.
     func testTableRowCommands() throws {
         let (editor, controller, _) = try makeEditor("| A | B |\n| - | - |\n| 1 | 2 |\n", connected: false)
         let undo = try XCTUnwrap(editor.undoManager)
@@ -252,11 +253,147 @@ final class SelectionRowTests: XCTestCase {
         editor.selectedRange = NSRange(location: 2, length: 0)
         controller.showRowNow()
         guard controller.phase == .row else { throw XCTSkip("the caret's row needs a software keyboard") }
-        XCTAssertEqual(Array(controller.items.suffix(3)), [.addRow, .addColumn, .reformatTable])
+        XCTAssertEqual(Array(controller.items.suffix(2)), [.editTable, .reformatTable])
         controller.perform(.addRow)
         XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n|     |     |\n| 1 | 2 |\n")
         undo.undo()
         XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n| 1 | 2 |\n")
+    }
+
+    /// Edit Table's one text field (Fable round 2: a letter typed straight after Return was lost):
+    /// Return moves the field to the next cell inside the key press, so the very next edit belongs
+    /// to that cell, across a row end too; a late SwiftUI update naming an older cell doesn't take
+    /// the field back, and a cell the writer picks does.
+    func testEditTableReturnMovesTheFieldBeforeTheNextKey() {
+        typealias Cell = EditTableSheet.Cell
+        let order = [Cell(row: -1, column: 1), Cell(row: 0, column: 0), Cell(row: 0, column: 1)]
+        var cells: [Cell: String] = [order[0]: "B", order[1]: "1", order[2]: "2"]
+        func view(_ cell: Cell, pickCount: Int) -> CellTextField {
+            CellTextField(
+                cell: cell, pickCount: pickCount, text: cells[cell] ?? "", isHeader: cell.row < 0,
+                accessibilityName: "",
+                onChange: { cells[$1] = $0 },
+                onReturn: { from in
+                    guard let index = order.firstIndex(of: from), index + 1 < order.count else { return nil }
+                    let next = order[index + 1]
+                    return (next, cells[next] ?? "")
+                },
+                onEnd: { _ in }
+            )
+        }
+        let first = view(order[0], pickCount: 1)
+        let coordinator = first.makeCoordinator()
+        let field = UITextField()
+        XCTAssertTrue(coordinator.update(field, from: first))
+        XCTAssertEqual(field.text, "B")
+
+        // "x", Return, "y", Return, "z" with nothing from SwiftUI in between.
+        func type(_ letter: String) {
+            field.text = (field.text ?? "") + letter
+            coordinator.edited(field)
+        }
+        type("x")
+        XCTAssertFalse(coordinator.textFieldShouldReturn(field), "Return never inserts or ends editing")
+        type("y")
+        XCTAssertFalse(coordinator.textFieldShouldReturn(field))
+        type("z")
+        XCTAssertEqual(cells, [order[0]: "Bx", order[1]: "1y", order[2]: "2z"])
+
+        // SwiftUI catching up late with the header cell is ignored: the next letter stays put.
+        XCTAssertFalse(coordinator.update(field, from: view(order[0], pickCount: 1)))
+        type("!")
+        XCTAssertEqual(cells[order[2]], "2z!")
+        XCTAssertEqual(cells[order[0]], "Bx")
+
+        // A tap on a cell moves the field there with that cell's text.
+        XCTAssertTrue(coordinator.update(field, from: view(order[1], pickCount: 2)))
+        XCTAssertEqual(field.text, "1y")
+        type("?")
+        XCTAssertEqual(cells[order[1]], "1y?")
+    }
+
+    /// Edit Table: Done writes the edited grid back as one undo step; the text around the table
+    /// is untouched; undo puts the table back exactly.
+    func testEditTableDoneIsOneUndoStep() throws {
+        let text = "Intro\r\n| A | B |\r\n| - | - |\r\n| 1 | 2 |\r\nEnd"
+        let (editor, controller, _) = try makeEditor(text, connected: false)
+        let undo = try XCTUnwrap(editor.undoManager)
+        undo.removeAllActions()
+        editor.selectedRange = NSRange(location: 33, length: 0)
+        controller.perform(.editTable)
+        var grid = try XCTUnwrap(controller.editingTable?.grid, "the sheet opens on the table")
+        XCTAssertEqual(grid.rows, [["1", "2"]])
+        grid.rows[0][1] = "two"
+        grid.insertRow(at: 1)
+        controller.commitTableEdit(grid)
+        XCTAssertNil(controller.editingTable)
+        XCTAssertEqual(editor.text, "Intro\r\n| A   | B   |\r\n| --- | --- |\r\n| 1   | two |\r\n|     |     |\r\nEnd")
+        // The caret was in the body row "| 1 | 2 |"; it stays on that row, at its first cell.
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 7 + 15 + 15 + 2, length: 0), "the caret stays on its row")
+        undo.undo()
+        XCTAssertEqual(editor.text, text, "one undo puts the table back")
+        XCTAssertFalse(undo.canUndo, "exactly one step")
+    }
+
+    /// Cancel, and Done with nothing changed, write nothing and add no undo step.
+    func testEditTableCancelAndUnchangedDoneWriteNothing() throws {
+        let text = "| A | B |\n| - | - |\n| 1 | 2 |\n"
+        let (editor, controller, _) = try makeEditor(text, connected: false)
+        let undo = try XCTUnwrap(editor.undoManager)
+        undo.removeAllActions()
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNotNil(controller.editingTable)
+        controller.editingTable = nil
+        controller.tableSheetDidClose()
+        XCTAssertEqual(editor.text, text)
+        controller.perform(.editTable)
+        controller.commitTableEdit(try XCTUnwrap(controller.editingTable?.grid))
+        XCTAssertEqual(editor.text, text, "an untidy table is not tidied by an unchanged Done")
+        XCTAssertFalse(undo.canUndo)
+    }
+
+    /// The table changed under the sheet (a reload): Done writes nothing and the sheet stays up
+    /// with its edits (it says so itself). A table with code in it, or too big for the grid, never
+    /// opens in it.
+    func testEditTableRefusesChangedCodeAndHugeTables() throws {
+        let (editor, controller, _) = try makeEditor("| A | B |\n| - | - |\n| 1 | 2 |\n", connected: false)
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        var grid = try XCTUnwrap(controller.editingTable?.grid)
+        grid.rows[0][0] = "9"
+        editor.setDocumentText("| A | B |\n| - | - |\n| 1 | 5 |\n")
+        XCTAssertFalse(controller.commitTableEdit(grid), "refused")
+        XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n| 1 | 5 |\n")
+        XCTAssertNotNil(controller.editingTable, "the sheet stays up, so nothing typed is lost")
+        XCTAssertNil(controller.tableNotice)
+        controller.editingTable = nil
+        controller.tableSheetDidClose()
+
+        editor.setDocumentText("| A | B |\n| - | - |\n| `x` | 2 |\n")
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNil(controller.editingTable)
+        XCTAssertEqual(controller.tableNotice, .hasCode)
+        controller.tableNotice = nil
+
+        let columns = 8
+        let rows = SelectionController.tableEditorCellLimit / columns
+        func table(bodyRows: Int) -> String {
+            let line = "|" + String(repeating: " x |", count: columns) + "\n"
+            return line + "|" + String(repeating: " - |", count: columns) + "\n" + String(repeating: line, count: bodyRows)
+        }
+        editor.setDocumentText(table(bodyRows: rows - 1))
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNotNil(controller.editingTable, "at the limit it opens")
+        controller.editingTable = nil
+        controller.tableSheetDidClose()
+        editor.setDocumentText(table(bodyRows: rows))
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNil(controller.editingTable)
+        XCTAssertEqual(controller.tableNotice, .tooBig)
     }
 
     /// Insert Table and Reformat Table moved to the row: one undo step each, through the editor.

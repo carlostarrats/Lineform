@@ -155,6 +155,10 @@ struct FilesSection: View {
         get { session.filesQuery }
         nonmutating set { session.filesQuery = newValue }
     }
+    private var tags: [String] {
+        get { session.filesTags }
+        nonmutating set { session.filesTags = newValue }
+    }
     private var scope: FilesSearchScope {
         get { session.filesScope }
         nonmutating set { session.filesScope = newValue }
@@ -167,7 +171,6 @@ struct FilesSection: View {
         Binding(get: { session.replacement }, set: { session.replacement = $0 })
     }
     private var replacement: String { session.replacement }
-    @FocusState private var isSearchFocused: Bool
     @FocusState private var isReplaceFocused: Bool
     @Environment(\.wordMenuPalette) private var palette
 
@@ -308,23 +311,52 @@ struct FilesSection: View {
             } else if !searchesOpenDocument {
                 // With the open document as the scope and nothing typed, nothing shows under the
                 // box and the scope pill (option C).
+                FilesTagChips(index: store.tagIndex) { addTag($0) }
                 roots
                 recent
             }
         }
         .onChange(of: document.textRevision) { search?.textChanged() }
-        .onChange(of: store.roots) { search?.rootsChanged() }
+        .onChange(of: store.roots) {
+            search?.rootsChanged()
+            refreshTags()
+        }
         .onAppear {
             // Reopened on this session (the ← after a card): the search catches up with the
             // document and the folders now on screen.
             search?.textChanged()
             search?.rootsChanged()
+            refreshTags()
         }
         // The search keeps running while the menu may be reopened on it; the session ends it.
+        // The tag scan is not stopped here: it is off the main thread and latest-wins, and a
+        // Files page fading out while a new one opens would cancel the new page's scan.
         .onDisappear { if !session.openedDocument { search?.stop() } }
     }
 
-    private var hasQuery: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Words typed, or a tag chosen: either is a search (tags only in All documents).
+    private var hasQuery: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !searchesOpenDocument && !tags.isEmpty
+    }
+
+    /// Every note's tags, counted off the main thread (only changed files are read again), only
+    /// while Files shows, never at launch. The chips already shown stay while it runs.
+    private func refreshTags() {
+        _ = store.tagIndex.refresh(entries: SearchController.entries(from: Self.phoneRoots(store.roots), excluding: nil))
+    }
+
+    /// A chip was tapped: its tag joins the field's tokens and the search runs on it.
+    private func addTag(_ tag: String) {
+        guard !tags.contains(where: { MarkdownTags.key($0) == MarkdownTags.key(tag) }) else { return }
+        setTags(tags + [tag])
+    }
+
+    private func setTags(_ newTags: [String]) {
+        tags = newTags
+        if !newTags.isEmpty { WordMenuTiming.begin(.search) }
+        makeSearchIfNeeded()
+        search?.setTags(newTags)
+    }
 
     /// The scope pill shows while a search is under way, or while this document is the scope.
     private var showsScope: Bool { hasQuery || searchesOpenDocument }
@@ -539,6 +571,7 @@ struct FilesSection: View {
         scope = newScope
         // Replace only ever touches the open document: leaving its scope closes the replace row.
         if newScope == .allDocuments { isReplaceShown = false }
+        search?.setTags(newScope == .openDocument ? [] : tags)
         search?.setFilter(newScope.filter)
     }
 
@@ -547,27 +580,23 @@ struct FilesSection: View {
     /// clear button or anything else that could change its height (the mockup has none).
     private var searchField: some View {
         HStack(spacing: Self.boxSpacing) {
-            if !hasQuery {
+            if !hasQuery, tags.isEmpty {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15))
                     .foregroundStyle(palette.color(palette.secondary))
                     .accessibilityHidden(true)
             }
-            TextField(
-                text: Binding(get: { query }, set: { setQuery($0) }),
-                prompt: Text(scope.prompt).foregroundStyle(palette.color(palette.tertiary))
-            ) {
-                Text(scope.prompt)
-            }
-            .focused($isSearchFocused)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .onSubmit {
-                if searchesOpenDocument { search?.selectNext() }
-            }
-            .font(.body)
-            .foregroundStyle(palette.color(palette.ink))
+            // UIKit's search field, for its tag tokens: Backspace at the start removes one.
+            FilesTokenField(
+                text: query,
+                tokens: searchesOpenDocument ? [] : tags,
+                prompt: scope.prompt,
+                promptColor: palette.tertiary,
+                textColor: palette.ink,
+                onText: { setQuery($0) },
+                onTokens: { setTags($0) },
+                onSubmit: { if searchesOpenDocument { search?.selectNext() } }
+            )
             .accessibilityIdentifier("files.search.field")
             if searchesOpenDocument, let position = search?.positionText {
                 Text(verbatim: position)
@@ -588,17 +617,21 @@ struct FilesSection: View {
     private func setQuery(_ newQuery: String) {
         if !newQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { WordMenuTiming.begin(.search) }
         query = newQuery
-        if search == nil, !newQuery.isEmpty {
-            let made = SearchController(
-                editor: editor ?? NoEditorCommands(document: document),
-                files: store,
-                currentURL: { [weak document] in document?.url },
-                open: SearchController.opener(for: document)
-            )
-            made.setFilter(scope.filter)
-            search = made
-        }
+        if !newQuery.isEmpty { makeSearchIfNeeded() }
         search?.setQuery(newQuery)
+    }
+
+    private func makeSearchIfNeeded() {
+        guard search == nil else { return }
+        let made = SearchController(
+            editor: editor ?? NoEditorCommands(document: document),
+            files: store,
+            currentURL: { [weak document] in document?.url },
+            open: SearchController.opener(for: document)
+        )
+        made.setFilter(scope.filter)
+        made.setTags(searchesOpenDocument ? [] : tags)
+        search = made
     }
 
     @ViewBuilder
@@ -1095,4 +1128,185 @@ private struct NoEditorCommands: EditorCommands {
 /// A button that draws its label exactly as it is, pressed or not.
 struct SteadyButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+// MARK: - Tags
+
+/// Under the search field, with nothing typed: the notes' tags, most used first, as chips. A tap
+/// makes the tag a token in the field (mockup `2026-12-27-tags-and-front-matter`, screen 1).
+private struct FilesTagChips: View {
+    @ObservedObject var index: MarkdownTagIndex
+    var onPick: (String) -> Void
+    @Environment(\.wordMenuPalette) private var palette
+
+    /// A calm handful: the rest are a `#` away in the field.
+    static let limit = 12
+
+    var body: some View {
+        let counts = Array(index.counts.prefix(Self.limit))
+        if !counts.isEmpty {
+            WordMenuGroupLabel(title: String(localized: "Tags"))
+            FilesChipFlow(spacing: 8) {
+                ForEach(counts) { count in
+                    Button { onPick(count.tag) } label: {
+                        HStack(spacing: 4) {
+                            Text(verbatim: "#\(count.tag)")
+                                .foregroundStyle(palette.color(palette.ink))
+                            Text(count.noteCount, format: .number)
+                                .font(.footnote)
+                                .foregroundStyle(palette.color(palette.secondary))
+                        }
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 32)
+                        .background(Capsule().fill(palette.color(palette.card)))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: "#\(count.tag)"))
+                    .accessibilityValue(Text("\(count.noteCount) notes"))
+                    .accessibilityHint(Text("Shows only notes with this tag"))
+                }
+            }
+            .padding(.bottom, 4)
+        }
+    }
+}
+
+/// Chips left to right, wrapping onto new rows.
+private struct FilesChipFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(0, rows.count - 1))
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: min(size.width, bounds.width), height: size.height))
+                x += min(size.width, bounds.width) + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let itemWidth = min(size.width, width)
+            if !row.items.isEmpty, row.width + spacing + itemWidth > width {
+                rows.append(row)
+                row = Row()
+            }
+            row.width += (row.items.isEmpty ? 0 : spacing) + itemWidth
+            row.height = max(row.height, size.height)
+            row.items.append(index)
+        }
+        if !row.items.isEmpty { rows.append(row) }
+        return rows
+    }
+}
+
+/// The search box's field: UIKit's `UISearchTextField` without its own glass or background (the
+/// box draws those), for its tokens. A tag token sits before the typed words; Backspace at the
+/// start of the words selects it, a second Backspace removes it (the system's behaviour).
+private struct FilesTokenField: UIViewRepresentable {
+    var text: String
+    var tokens: [String]
+    var prompt: String
+    var promptColor: UIColor
+    var textColor: UIColor
+    var onText: (String) -> Void
+    var onTokens: ([String]) -> Void
+    var onSubmit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UISearchTextField {
+        let field = BareSearchTextField()
+        field.borderStyle = .none
+        field.backgroundColor = .clear
+        field.leftView = nil
+        field.leftViewMode = .never
+        field.clearButtonMode = .never
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.returnKeyType = .search
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.allowsCopyingTokens = false
+        field.allowsDeletingTokens = true
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.edited(_:)), for: .editingChanged)
+        return field
+    }
+
+    func updateUIView(_ field: UISearchTextField, context: Context) {
+        context.coordinator.parent = self
+        field.textColor = textColor
+        // Lineform blue, as the mockup's token (white text on it is AA: 5.3:1).
+        field.tokenBackgroundColor = UIColor(FirstRunOverlay.lineformBlue)
+        if field.attributedPlaceholder?.string != prompt || context.coordinator.promptColor != promptColor {
+            context.coordinator.promptColor = promptColor
+            field.attributedPlaceholder = NSAttributedString(string: prompt, attributes: [.foregroundColor: promptColor])
+        }
+        let shown = field.tokens.compactMap { $0.representedObject as? String }
+        if shown != tokens {
+            field.tokens = tokens.map { tag in
+                let token = UISearchToken(icon: nil, text: "#\(tag)")
+                token.representedObject = tag
+                return token
+            }
+        }
+        if Coordinator.typed(in: field) != text {
+            field.replace(field.textualRange, withText: text)
+        }
+    }
+
+    final class Coordinator: NSObject, UISearchTextFieldDelegate {
+        var parent: FilesTokenField?
+        var promptColor: UIColor?
+
+        /// The words after the tokens.
+        static func typed(in field: UISearchTextField) -> String {
+            field.text(in: field.textualRange) ?? ""
+        }
+
+        @objc func edited(_ field: UISearchTextField) {
+            guard let parent else { return }
+            let shown = field.tokens.compactMap { $0.representedObject as? String }
+            if shown != parent.tokens { parent.onTokens(shown) }
+            let typed = Self.typed(in: field)
+            if typed != parent.text { parent.onText(typed) }
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            parent?.onSubmit()
+            return false
+        }
+    }
+}
+
+/// `UISearchTextField` keeps room for its glass even with none; the box draws its own, so the
+/// words and tokens start at the field's edge.
+private final class BareSearchTextField: UISearchTextField {
+    override func textRect(forBounds bounds: CGRect) -> CGRect { bounds }
+    override func editingRect(forBounds bounds: CGRect) -> CGRect { bounds }
+    override func placeholderRect(forBounds bounds: CGRect) -> CGRect { bounds }
 }

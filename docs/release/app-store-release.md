@@ -80,6 +80,12 @@ Use an **Apple Distribution** certificate and Mac App Store provisioning profile
       the `TV4QZT7A7X.*` app groups (the extension writes into `TV4QZT7A7X.com.lineform.app`). The
       iPhone share extension signs automatically; its App ID was registered by the first
       `-allowProvisioningUpdates` archive.
+- [ ] Both app profiles carry `com.apple.developer.declared-age-range` (added 2026-12-26 for AB 1043):
+      turn on the Declared Age Range capability for `com.lineform.app`, then regenerate both profiles.
+      Done for 2.0.1 (2026-12-27): the iPhone archive's `-allowProvisioningUpdates` turned it on;
+      the manual "Lineform Mac App Store" profile then showed INVALID and was recreated with
+      `asc profiles create` (move the old copy out of Xcode's profile folder). On a signed build,
+      the `AgeSignal` log line "finished: failed" with `TimedOut()` means the key is missing.
 - [ ] No unused App Group or temporary-exception entitlement is present.
 - [ ] After any certificate or capability change, confirm the selected certificate is embedded in
       the profile used by the archive.

@@ -70,7 +70,8 @@ final class ScopedSyntaxHighlightingTests: XCTestCase {
     // MARK: - Parity with the pre-move highlighter
 
     /// The token styling moved into LineformCore's `MarkdownTokenStyler` (2026-11). The Mac's
-    /// `highlight` / `refreshTokens` must still write byte-identical attributes, so this compares
+    /// `highlight` / `refreshTokens` must still write byte-identical attributes (plus Write's
+    /// heading line layout since 2026-12-26), so this compares
     /// them with a frozen copy of the pre-move implementation, for every theme, high contrast on and
     /// off, and every token kind, on a whole pass, a scoped pass and a refresh.
     @MainActor
@@ -104,6 +105,9 @@ final class ScopedSyntaxHighlightingTests: XCTestCase {
                 MarkdownSyntaxHighlighter().highlight(textView: textView, profile: profile, tokenScope: scope)
                 let expected = NSMutableAttributedString(string: doc)
                 Self.preMoveHighlight(expected, profile: profile, scope: scope ?? NSRange(location: 0, length: length))
+                // Write's line layout (2026-12-26) on top: the heading line at its Read size.
+                expected.addAttributes(MarkdownWriteLayout.attributes(for: .heading(1), profile: profile),
+                                       range: NSRange(location: 0, length: 10))
                 XCTAssertTrue(textView.textStorage!.isEqual(to: expected), "highlight differs for \(profile.themeID) scope \(String(describing: scope))")
 
                 let refresh = NSRange(location: 15, length: 30)

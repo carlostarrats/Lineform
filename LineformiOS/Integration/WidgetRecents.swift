@@ -9,8 +9,8 @@ import LineformCore
 
 // The home-screen widget's data, shared by the app and the widget extension (compiled into both
 // targets; `LINEFORM_WIDGET` is set in the extension). The app writes the newest documents to a
-// small JSON file in the App Group container; the widget only reads it. Titles and locations
-// only — never document contents. Nothing leaves the device.
+// small JSON file in the App Group container; the widget only reads it. Titles, locations and folder
+// names only — never document contents. Nothing leaves the device.
 
 /// One line of the Recent documents widget.
 struct WidgetRecentDocument: Codable, Hashable, Sendable {
@@ -19,6 +19,13 @@ struct WidgetRecentDocument: Codable, Hashable, Sendable {
     /// "iCloud" or "On My iPhone", already localized by the app.
     var location: String
     var modified: Date?
+    /// The folder holding the document, named as Files names it: the folder's own name, or the
+    /// root's location ("On My iPhone", "iCloud") for a document at the top. Optional so a list
+    /// written by an older build still decodes (it shows the location instead).
+    var folder: String? = nil
+
+    /// What the large widget shows under the title.
+    var place: String { folder ?? location }
 }
 
 enum WidgetRecents {
@@ -27,8 +34,9 @@ enum WidgetRecents {
     /// and that every iPhone target's entitlements carry it.
     static let appGroup = "group.com.lineform.app"
     static let fileName = "RecentDocuments.json"
-    /// The large widget shows this many; the smaller sizes show fewer.
-    static let limit = 8
+    /// The large widget shows this many; the smaller sizes show fewer (approved 2026-12-27:
+    /// small 2, medium 3, large 6).
+    static let limit = 6
     static let widgetKind = "LineformRecentDocuments"
 
     static var fileURL: URL? {
@@ -113,11 +121,14 @@ enum WidgetRecents {
                 let path = fileURL.standardizedFileURL.path
                 guard seen.insert(path).inserted else { continue }
                 let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                let parent = fileURL.deletingLastPathComponent().standardizedFileURL
+                let atTop = parent.path == root.url.standardizedFileURL.path
                 found.append(WidgetRecentDocument(
                     title: (name as NSString).deletingPathExtension,
                     path: path,
                     location: root.location,
-                    modified: modified
+                    modified: modified,
+                    folder: atTop ? root.location : parent.lastPathComponent
                 ))
             }
         }

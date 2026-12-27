@@ -138,7 +138,6 @@ final class StylingSheetTests: XCTestCase {
             "Font Size",
             "Line Height",
             "Block Spacing",
-            "(Read / Preview)",
             "Letter Spacing",
             "Column Width",
             "Line Focus",

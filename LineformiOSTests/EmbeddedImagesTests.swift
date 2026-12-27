@@ -92,6 +92,137 @@ final class EmbeddedImagesTests: XCTestCase {
         XCTAssertEqual(textView.embeddedImageFolds.folds.first?.foldRange.location, fold.foldRange.location + 3)
     }
 
+    /// Styled Write: an empty line (`\n` or `\r\n`) is laid out at half a body line, by the
+    /// same layout hook that keeps a picture on one row; body lines keep their full height.
+    /// Write's front matter folds to one gray line; the caret entering opens it, leaving folds it.
+    /// Layout only: the text, undo and typing elsewhere are untouched (CRLF and BOM included).
+    func testFrontMatterFoldsToOneLineAndOpensForTheCaret() throws {
+        for text in [
+            "---\ndate: 2026-12-20\nauthor: Sample Writer\ntags: [harbour, survey]\n---\n# Harbour survey\n\nBody\n",
+            "\u{FEFF}---\r\ntitle: T\r\ntags: [a]\r\n---\r\n# 見出し\r\n本文\r\n",
+        ] {
+            let textView = makeEditor(text: text)
+            let layoutManager = textView.layoutManager
+            let ns = textView.textStorage.string as NSString
+            func lineHeight(at character: Int) -> CGFloat {
+                layoutManager.ensureLayout(for: textView.textContainer)
+                return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).height
+            }
+            let block = try XCTUnwrap(textView.frontMatterFold.block)
+            XCTAssertNotNil(textView.frontMatterFold.folded, "opens folded")
+            XCTAssertGreaterThanOrEqual(textView.selectedRange.location, NSMaxRange(block), "the caret starts after the block")
+            let secondLine = ns.range(of: "\n").location + 1
+            func top(at character: Int) -> CGFloat {
+                layoutManager.ensureLayout(for: textView.textContainer)
+                return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+            }
+            let firstLine = lineHeight(at: block.location)
+            XCTAssertGreaterThan(firstLine, 10, "its first line shows the summary")
+            XCTAssertEqual(top(at: NSMaxRange(block)), firstLine, accuracy: 1, "the block takes one line: the next line sits right under it")
+            XCTAssertTrue(textView.frontMatterFold.summary.contains("harbour") || textView.frontMatterFold.summary == "T"
+                          || textView.frontMatterFold.summary.contains("a"))
+
+            textView.selectedRange = NSRange(location: secondLine, length: 0)
+            textView.updateFrontMatterFoldForSelection()
+            XCTAssertNil(textView.frontMatterFold.folded, "the caret inside opens it")
+            XCTAssertGreaterThan(top(at: NSMaxRange(block)), firstLine * 3, "every line shows")
+
+            textView.selectedRange = NSRange(location: ns.length, length: 0)
+            textView.updateFrontMatterFoldForSelection()
+            XCTAssertNotNil(textView.frontMatterFold.folded, "leaving folds it again")
+            textView.insertText("x")
+            XCTAssertEqual(textView.textStorage.string, text + "x", "layout only, never the text")
+            XCTAssertNotNil(textView.frontMatterFold.folded)
+        }
+    }
+
+    func testEmptyLinesAreHalfHeight() throws {
+        let textView = makeEditor(text: "First line\n\nSecond line\r\n\r\nThird\n")
+        let layoutManager = textView.layoutManager
+        layoutManager.ensureLayout(for: textView.textContainer)
+        let ns = textView.textStorage.string as NSString
+        func height(at character: Int) -> CGFloat {
+            layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).height
+        }
+        let half = MarkdownWriteLayout.emptyLineHeight(profile: .original)
+        let body = height(at: 0)
+        XCTAssertGreaterThan(body, half * 1.5)
+        XCTAssertEqual(height(at: ns.range(of: "\n\n").location + 1), half, accuracy: 0.5, "\\n empty line")
+        XCTAssertEqual(height(at: ns.range(of: "\r\n\r\n").location + 2), half, accuracy: 0.5, "\\r\\n empty line")
+        XCTAssertEqual(height(at: ns.range(of: "Second").location), body, accuracy: 0.5)
+        XCTAssertEqual(height(at: ns.range(of: "Third").location), body, accuracy: 0.5)
+    }
+
+    func testBlockSpacingWidensEmptyLinesInWrite() throws {
+        let textView = makeEditor(text: "First\n\nSecond\n")
+        let layoutManager = textView.layoutManager
+        func emptyHeight() -> CGFloat {
+            layoutManager.ensureLayout(for: textView.textContainer)
+            return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: 6), effectiveRange: nil).height
+        }
+        let atDefault = emptyHeight()
+        XCTAssertEqual(atDefault, MarkdownWriteLayout.emptyLineHeight(profile: .original), accuracy: 0.5, "the approved half line at the default")
+        // Every notch of the slider moves the gap, bottom to top, at a small and the default size.
+        for fontSize in [12.0, ReadingProfile.original.fontSize] {
+        var sized = ReadingProfile.original
+        sized.fontSize = fontSize
+        textView.profile = sized
+        layoutManager.ensureLayout(for: textView.textContainer)
+        let body = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).height
+        var previous: CGFloat = 0
+        for spacing in stride(from: 0.0, through: 24.0, by: 1.0) {
+            var changed = sized
+            changed.paragraphSpacing = spacing
+            textView.profile = changed
+            let height = emptyHeight()
+            XCTAssertGreaterThan(height, previous, "Block Spacing \(spacing) moves the gap")
+            XCTAssertGreaterThanOrEqual(height, body / 3 - 1, "a caret you can still see at \(spacing)")
+            XCTAssertLessThanOrEqual(height, body + 0.5, "never taller than a line at \(spacing)")
+            previous = height
+        }
+        }
+        XCTAssertEqual(textView.textStorage.string, "First\n\nSecond\n", "layout only, never the text")
+    }
+
+    /// Every page setting the panel offers changes what Write shows (owner, 2026-12-27: Block
+    /// Spacing did nothing in Write). Line Focus and the read-aloud highlight are Read only.
+    func testEveryPageSettingChangesWrite() throws {
+        let text = "# Title\n\nA paragraph long enough to wrap across the column at least once on a phone screen, so width and spacing both show.\n\nSecond paragraph.\n"
+        let textView = makeEditor(text: text)
+        func signature() -> String {
+            let layoutManager = textView.layoutManager
+            layoutManager.ensureLayout(for: textView.textContainer)
+            var parts = ["\(textView.textContainerInset)", "\(textView.textContainer.size.width)"]
+            for index in [0, 10, 40, 120, textView.textStorage.length - 3] {
+                let glyph = layoutManager.glyphIndexForCharacter(at: index)
+                let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                parts.append("\(fragment) \(layoutManager.location(forGlyphAt: glyph))")
+            }
+            parts.append("\(String(describing: textView.textStorage.attribute(.foregroundColor, at: 12, effectiveRange: nil)))")
+            parts.append("\(String(describing: textView.backgroundColor))")
+            return parts.joined(separator: " | ")
+        }
+        let settings: [(String, (inout ReadingProfile) -> Void)] = [
+            ("Font", { $0.fontID = $0.fontID == .newYork ? .sfPro : .newYork }),
+            ("Font Size", { $0.fontSize += 3 }),
+            ("Line Height", { $0.lineHeightMultiple += 0.3 }),
+            ("Block Spacing", { $0.paragraphSpacing += 10 }),
+            ("Letter Spacing", { $0.letterSpacing += 1 }),
+            ("Column Width", { $0.columnWidth = 300 }),
+            ("Theme", { $0.themeID = $0.themeID == .night ? .paper : .night }),
+        ]
+        for (name, change) in settings {
+            let base = ReadingProfile.original
+            textView.profile = base
+            let before = signature()
+            var changed = base
+            change(&changed)
+            textView.profile = changed
+            XCTAssertNotEqual(signature(), before, "\(name) changes nothing in Write")
+            XCTAssertEqual(textView.textStorage.string, text, "\(name) never touches the text")
+        }
+    }
+
     func testAHugePayloadLaysOutQuicklyAndTypingStaysLineLocal() throws {
         // About 6 MB of base64: a minute of layout when every character had its own null glyph.
         let payload = String(repeating: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg", count: 60_000)
@@ -111,6 +242,17 @@ final class EmbeddedImagesTests: XCTestCase {
             textView.layoutIfNeeded()
         }
         XCTAssertLessThan(Date().timeIntervalSince(typing), 1, "ten keystrokes elsewhere never rescan or re-lay the payload")
+        // Right under the picture's line: Write's per-edit heading check reads near the caret,
+        // never the 6 MB line above it.
+        let under = Date()
+        for character in "klmnopqrst" {
+            textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
+            textView.insertText(String(character))
+            textView.layoutIfNeeded()
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(under), 1, "ten keystrokes under the picture's line")
+        textView.selectedRange = NSRange(location: textView.textStorage.length - 10, length: 10)
+        textView.insertText("")
         XCTAssertEqual(textView.embeddedImageFolds.folds.first?.foldRange.length, (("data:image/png;base64," + payload) as NSString).length)
 
         // Still ONE line tall: every fragment of the definition line is on the chip's row, and

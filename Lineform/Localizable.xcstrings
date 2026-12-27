@@ -865,40 +865,6 @@
         }
       }
     },
-    "(Read / Preview)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lesen / Vorschau)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lectura / Vista previa)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lecture / Aperçu)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "（閲覧／プレビュー）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "（阅读 / 预览）"
-          }
-        }
-      }
-    },
     "A web page — your image and link paths kept exactly as written.": {
       "localizations": {
         "de": {
@@ -7167,36 +7133,36 @@
         }
       }
     },
-    "Simple markdown editing": {
+    "Calm Markdown writing": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einfaches Markdown-Schreiben"
+            "value": "Ruhiges Schreiben in Markdown"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edición sencilla de Markdown"
+            "value": "Escritura tranquila en Markdown"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’édition Markdown en toute simplicité"
+            "value": "L’écriture Markdown en toute sérénité"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "シンプルなMarkdown編集"
+            "value": "落ち着いて書けるMarkdown"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "简约的 Markdown 编辑"
+            "value": "安静的 Markdown 写作"
           }
         }
       }
@@ -13908,6 +13874,206 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法存储"
+          }
+        }
+      }
+    },
+    "%lld mention “%@”": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld erwähnt „%2$@“"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld erwähnen „%2$@“"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld mentions “%2$@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld mention “%2$@”"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld menciona «%2$@»"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld mencionan «%2$@»"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld mentionne « %2$@ »"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld mentionnent « %2$@ »"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "「%2$@」を含む %1$lld件"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 篇提到“%2$@”"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld notes tagged %@": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Notiz mit %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Notizen mit %2$@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld note tagged %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notes tagged %2$@"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld nota con %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notas con %2$@"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld note avec %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld notes avec %2$@"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%2$@のノート %1$lld件"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld 篇笔记带有 %2$@"
+                }
+              }
+            }
           }
         }
       }

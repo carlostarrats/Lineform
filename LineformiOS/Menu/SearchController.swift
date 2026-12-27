@@ -68,6 +68,11 @@ final class SearchController {
     typealias Opener = @MainActor (URL) async -> String?
 
     private(set) var query = ""
+    /// The field's tag tokens: only notes carrying every one of them are searched (owner,
+    /// 2026-12-27: tags are a filter inside search). All documents only.
+    private(set) var tags: [String] = []
+    /// Whether this document carries every tag (true without tags).
+    @ObservationIgnored private var documentIsTagged = true
     private(set) var filter: SearchFilter = .all
     /// The replacement text.
     var replacement = ""
@@ -172,6 +177,10 @@ final class SearchController {
     }
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Something to search for: words, tags, or both.
+    var isActive: Bool { !trimmedQuery.isEmpty || !tags.isEmpty }
+    /// What a finished file read answers: the words and the tags.
+    private var searchKey: String { ([trimmedQuery] + tags.map(MarkdownTags.key)).joined(separator: "\u{1}") }
     private var searchesDocument: Bool { filter != .files }
     private var searchesFiles: Bool { filter != .document }
 
@@ -180,6 +189,12 @@ final class SearchController {
     func setQuery(_ newQuery: String) {
         guard newQuery != query else { return }
         query = newQuery
+        reaim()
+    }
+
+    func setTags(_ newTags: [String]) {
+        guard newTags != tags else { return }
+        tags = newTags
         reaim()
     }
 
@@ -226,7 +241,7 @@ final class SearchController {
 
     /// The Files roots changed (a scan landed): search them again.
     func rootsChanged() {
-        guard searchesFiles, !trimmedQuery.isEmpty else { return }
+        guard searchesFiles, isActive else { return }
         searchFiles()
     }
 
@@ -245,7 +260,8 @@ final class SearchController {
 
     private func refreshDocument(selectFirstWhenNeeded: Bool) {
         let text = editor.currentText
-        matches = searchesDocument ? EditorSearchResolver.matches(in: text, query: query) : []
+        documentIsTagged = tags.isEmpty || MarkdownTags.contains(MarkdownTags.tags(in: text), all: tags)
+        matches = searchesDocument && documentIsTagged ? EditorSearchResolver.matches(in: text, query: query) : []
         let refresh = EditorSearchResolver.refreshState(
             currentActiveIndex: activeIndex,
             matches: matches,
@@ -270,6 +286,14 @@ final class SearchController {
 
     private func rebuildDocumentRows(in text: String) {
         let indicator = SearchRow.inDocumentIndicator
+        if !tags.isEmpty, trimmedQuery.isEmpty {
+            // Tags alone: this document is a card when it carries them (a tap closes the menu).
+            inDocumentRows = searchesDocument && documentIsTagged
+                ? [SearchRow(id: "document-tagged", kind: .inDocument(NSRange(location: 0, length: 0)), indicator: indicator)]
+                : []
+            rebuildRows()
+            return
+        }
         inDocumentRows = matches.prefix(documentRowLimit).enumerated().map { index, range in
             SearchRow(
                 id: "document-\(index)-\(range.location)",
@@ -381,7 +405,7 @@ final class SearchController {
     // MARK: - Files
 
     private func updateFiles() {
-        guard searchesFiles, files != nil, !trimmedQuery.isEmpty else {
+        guard searchesFiles, files != nil, isActive else {
             fileSearch.reset()
             pendingFileSearch = nil
             fileQueryInFlight = nil
@@ -410,20 +434,26 @@ final class SearchController {
         guard let files else { return }
         // Only the roots Files shows (iCloud, On My iPhone): the dormant Workspace never shows.
         let entries = Self.entries(from: FilesSection.phoneRoots(files.roots), excluding: currentURL())
-        nameRows = QuickOpenIndex.search(entries, query: query).map { entry in
+        // With tags, a name match must carry them too: the file read finds those (below).
+        nameRows = !tags.isEmpty ? [] : QuickOpenIndex.search(entries, query: query).map { entry in
             SearchRow(id: "name-\(entry.id)", kind: .fileName, url: entry.url, detail: entry.directoryDisplayPath, indicator: entry.name)
         }
         // Start the file read FIRST so `isSearching` holds these name rows back: the open
         // document's card and the name matches no longer appear before the content matches
         // (owner, 2026-11-28: results arrive all at once).
-        fileQueryInFlight = trimmedQuery
-        pendingFileSearch = fileSearch.search(query: query, entries: entries)
+        fileQueryInFlight = searchKey
+        pendingFileSearch = fileSearch.search(query: query, tags: tags, entries: entries)
         rebuildRows()
     }
 
     private func fileResultsChanged(_ results: [CrossFileSearchResult]) {
-        contentRows = results.flatMap { result in
-            result.snippets.enumerated().map { index, snippet in
+        let filtersByTag = !tags.isEmpty
+        contentRows = results.flatMap { result -> [SearchRow] in
+            if filtersByTag, result.snippets.isEmpty {
+                // A tagged note matched by its name only, or by its tags alone: its card.
+                return [SearchRow(id: "name-\(result.id)", kind: .fileName, url: result.url, indicator: result.name)]
+            }
+            return result.snippets.enumerated().map { index, snippet in
                 SearchRow(
                     id: "content-\(result.id)-\(index)",
                     kind: .fileContent(snippet.sourceRange),
@@ -459,11 +489,11 @@ final class SearchController {
 
     private func rebuildRows() {
         var built: [SearchRow] = []
-        if !trimmedQuery.isEmpty {
+        if isActive {
             if searchesDocument { built += inDocumentRows }
             if searchesFiles { built += nameRows + contentRows }
             // While files are still read, keep what is on screen: every result appears in one frame.
-            if searchesFiles, files != nil, fileQueryDone != trimmedQuery { return }
+            if searchesFiles, files != nil, fileQueryDone != searchKey { return }
         }
         if built != rows { rows = built }
     }
@@ -471,7 +501,7 @@ final class SearchController {
     /// The quiet line under the field: this document's count, "Searching…" while files are read,
     /// or "No matches". Nil with no query.
     var statusText: String? {
-        guard !trimmedQuery.isEmpty else { return nil }
+        guard isActive else { return nil }
         if searchesDocument, !matches.isEmpty { return String(localized: "\(matches.count) matches") }
         if searchesFiles, isSearchingFiles, files != nil { return String(localized: "Searching…") }
         if rows.isEmpty { return String(localized: "No matches") }
@@ -486,9 +516,10 @@ final class SearchController {
     /// every keystroke, pushing them down and back up (owner TestFlight review, 2026-11-27: "a
     /// flicker of stuff and then it goes away and then it shows the results").
     var visibleStatusText: String? {
-        guard !trimmedQuery.isEmpty, rows.isEmpty else { return nil }
+        guard isActive, rows.isEmpty else { return nil }
         if searchesFiles {
             if isSearchingFiles, files != nil { return String(localized: "Searching…") }
+            if !tags.isEmpty { return tagSummaryText ?? String(localized: "No matches") }
             return String(localized: "No documents contain “\(trimmedQuery)”.")
         }
         return searchesDocument && matches.isEmpty ? String(localized: "No matches in this document.") : nil
@@ -496,8 +527,21 @@ final class SearchController {
 
     /// The quiet line under the results when some iCloud documents could not be searched because
     /// they are not downloaded. Nil otherwise, and while files are still being read.
+    /// With tags, the line above the cards: "12 notes tagged #harbour · 3 mention “tide”". Nil
+    /// without tags or while files are still read.
+    var tagSummaryText: String? {
+        guard !tags.isEmpty, searchesFiles, files != nil, fileQueryDone == searchKey,
+              let taggedFiles = fileSearch.taggedCount else { return nil }
+        let tagged = taggedFiles + (searchesDocument && documentIsTagged ? 1 : 0)
+        let names = tags.map { "#\($0)" }.formatted(.list(type: .and))
+        let taggedText = String(localized: "\(tagged) notes tagged \(names)")
+        guard !trimmedQuery.isEmpty else { return taggedText }
+        let mentioning = Set(rows.compactMap { $0.url?.standardizedFileURL.path ?? ($0.kind == .fileName ? nil : "current") }).count
+        return taggedText + " · " + String(localized: "\(mentioning) mention “\(trimmedQuery)”")
+    }
+
     var notDownloadedNote: String? {
-        guard !trimmedQuery.isEmpty, searchesFiles, files != nil, !isSearchingFiles, skippedNotDownloadedFiles else { return nil }
+        guard isActive, searchesFiles, files != nil, !isSearchingFiles, skippedNotDownloadedFiles else { return nil }
         return Self.notDownloadedNoteText
     }
 

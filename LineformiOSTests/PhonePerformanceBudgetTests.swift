@@ -193,6 +193,84 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         rulerEditor.removeFromSuperview()
     }
 
+    // MARK: - Styled Write baseline (docs/research/2026-12-26-styled-write-plan.md)
+
+    /// "Before" numbers for the styled Write change, over the worst-case notes. Prints one
+    /// `[perf] styled-write` line per fixture; recorded in `docs/notes/styled-write-speed-baseline.md`,
+    /// never asserted.
+    func testStyledWriteBaselineCorpus() throws { try measureStyledWrite(0) }
+    func testStyledWriteBaselineHeadingDense() throws { try measureStyledWrite(1) }
+    func testStyledWriteBaselineChinese() throws { try measureStyledWrite(2) }
+    func testStyledWriteBaselineJapanese() throws { try measureStyledWrite(3) }
+    func testStyledWriteBaselineCRLFBOM() throws { try measureStyledWrite(4) }
+
+    private func measureStyledWrite(_ fixture: Int) throws {
+        let profile = ReadingProfile.original
+        let language = try XCTUnwrap(SpellCheckPass.language(primary: "en-US"))
+        let checker = UITextChecker()
+        do {
+            let (name, text) = StyledWriteFixtures.all(corpus: Self.corpus)[fixture]
+            let typed = StyledWriteFixtures.typedCharacter(for: name)
+            let ns = text as NSString
+            let data = MarkdownFileCodec.encode(text)
+
+            var open: [TimeInterval] = []
+            for _ in 0..<3 {
+                let editor = makeEditor(text, profile: profile, caretAtEnd: true)
+                editor.layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: ns.length), actualCharacterRange: nil)
+                open.append(StylingPerformanceTests.time { Self.open(data, in: editor) })
+                editor.removeFromSuperview()
+            }
+
+            let editor = makeEditor(text, profile: profile, caretAtEnd: true)
+            var body: [TimeInterval] = []
+            for _ in 0..<10 {
+                body.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker, typing: typed) })
+            }
+
+            let heading = StyledWriteFixtures.lastHeadingEnd(in: editor.textStorage.string)
+            editor.selectedRange = NSRange(location: heading, length: 0)
+            editor.scrollRangeToVisible(editor.selectedRange)
+            editor.layoutIfNeeded()
+            var inHeading: [TimeInterval] = []
+            for _ in 0..<10 {
+                inHeading.append(StylingPerformanceTests.time { Self.keystroke(in: editor, language: language, checker: checker, typing: typed) })
+            }
+
+            var makeHeading: [TimeInterval] = []
+            for _ in 0..<5 {
+                let start = StyledWriteFixtures.lastBodyLineStart(in: editor.textStorage.string)
+                editor.selectedRange = NSRange(location: start, length: 0)
+                editor.scrollRangeToVisible(editor.selectedRange)
+                editor.layoutIfNeeded()
+                makeHeading.append(StylingPerformanceTests.time {
+                    editor.textStorage.replaceCharacters(in: NSRange(location: start, length: 0), with: "## ")
+                    editor.selectedRange = NSRange(location: start + 3, length: 0)
+                    MarkdownTokenStyler.applyTokens(to: editor.textStorage, profile: editor.profile, scope: editor.currentTokenScope())
+                    editor.layoutIfNeeded()
+                })
+            }
+
+            var restyle: [TimeInterval] = []
+            var sized = profile
+            for step in 0..<3 {
+                sized.fontSize = step.isMultiple(of: 2) ? 18 : 17
+                restyle.append(StylingPerformanceTests.time {
+                    editor.profile = sized
+                    editor.layoutIfNeeded()
+                })
+            }
+
+            var toWrite: [TimeInterval] = []
+            for _ in 0..<3 { toWrite.append(modeRoundTrip(editor: editor, text: editor.textStorage.string, profile: profile).toWrite) }
+            editor.removeFromSuperview()
+
+            let ms = { (values: [TimeInterval]) in StylingPerformanceTests.median(values) * 1000 }
+            print(String(format: "[perf] styled-write %@ (%d KB): open %.1f ms · keystroke body %.2f ms · keystroke in heading %.2f ms · type \"## \" %.2f ms · font-size restyle %.1f ms · Read→Write %.1f ms",
+                         name, ns.length / 1024, ms(open), ms(body), ms(inHeading), ms(makeHeading), ms(restyle), ms(toWrite)))
+        }
+    }
+
     // MARK: - Gates
 
     /// (c) One keystroke at the end (edit, scoped tokens, visible spell pass) against a token
@@ -522,7 +600,10 @@ final class PhonePerformanceBudgetTests: XCTestCase {
             for button in reader.overlayButtons {
                 let pill = try XCTUnwrap(all.first { $0.kind == button.kind && NSEqualRanges($0.sourceRange, button.sourceRange) },
                                          "\(place): a placed pill the whole set does not have")
-                XCTAssertEqual(button.frame, pill.rect, place)
+                // Within a hair: a frame 1 M pt down differs in the last bits between two layouts.
+                XCTAssertEqual(button.frame.minX, pill.rect.minX, accuracy: 0.01, place)
+                XCTAssertEqual(button.frame.minY, pill.rect.minY, accuracy: 0.01, place)
+                XCTAssertEqual(button.frame.size, pill.rect.size, place)
                 XCTAssertEqual(button.codeBlockNumber, pill.codeBlockNumber, place)
             }
         }
@@ -604,7 +685,10 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         for pill in expected {
             let button = try XCTUnwrap(reader.overlayButtons.first { $0.kind == pill.kind && NSEqualRanges($0.sourceRange, pill.sourceRange) },
                                        "\(place): a pill on the page was not placed")
-            XCTAssertEqual(button.frame, pill.rect, place)
+            // Within a hair: a frame 1 M pt down differs in the last bits between two layouts.
+            XCTAssertEqual(button.frame.minX, pill.rect.minX, accuracy: 0.01, place)
+            XCTAssertEqual(button.frame.minY, pill.rect.minY, accuracy: 0.01, place)
+            XCTAssertEqual(button.frame.size, pill.rect.size, place)
             XCTAssertEqual(button.codeBlockNumber, pill.codeBlockNumber, place)
         }
     }
@@ -622,9 +706,15 @@ final class PhonePerformanceBudgetTests: XCTestCase {
 
     /// (c): one character typed at the caret, then the token pass for the visible window and the
     /// spell pass over it, as the typing pauses run them.
-    static func keystroke(in editor: LineformTextView, language: String, checker: UITextChecker) {
+    static func keystroke(in editor: LineformTextView, language: String, checker: UITextChecker, typing character: String? = nil) {
         let caret = editor.selectedRange.location
-        editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0), with: "a")
+        if let character {
+            // As typing gives it: the typing attributes (the base), not the neighbour's run.
+            editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0),
+                                                 with: NSAttributedString(string: character, attributes: editor.typingAttributes))
+        } else {
+            editor.textStorage.replaceCharacters(in: NSRange(location: caret, length: 0), with: "a")
+        }
         editor.selectedRange = NSRange(location: caret + 1, length: 0)
         let scope = editor.currentTokenScope()
         MarkdownTokenStyler.applyTokens(to: editor.textStorage, profile: editor.profile, scope: scope)
@@ -812,5 +902,84 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         }
         editor.layoutIfNeeded()
         return editor
+    }
+}
+
+/// Worst-case notes for the styled Write speed gate. Shared shape on Mac and iPhone (each test
+/// target keeps its own copy; neither links a test-support module).
+enum StyledWriteFixtures {
+    static let target = 1_024 * 1_024
+
+    static func all(corpus: String) -> [(String, String)] {
+        [("corpus", corpus), ("heading-dense", headingDense()), ("chinese", cjk(chinese)),
+         ("japanese", cjk(japanese)), ("crlf-bom", "\u{FEFF}" + corpus.replacingOccurrences(of: "\n", with: "\r\n"))]
+    }
+
+    /// Every other line a heading, levels 1 to 6 in turn.
+    static func headingDense() -> String {
+        var parts: [String] = []
+        var size = 0
+        var index = 0
+        while size < target {
+            index += 1
+            let line = String(repeating: "#", count: index % 6 + 1) + " Heading \(index) about the harbour survey"
+            let body = "The tide came in slowly and the water rose by a hand's width every ten minutes."
+            parts += [line, body]
+            size += line.utf16.count + body.utf16.count + 2
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    static let chinese = "满潮之前，我们沿着东边的码头走了一遍，把每一个护舷的磨损情况都记了下来。船坞闸门的漏水比预想的少。"
+    static let japanese = "満潮の前に東の岸壁を歩き、防舷材の傷み具合を一つずつ記録した。乾ドックの門扉からの漏水は、思ったより少なかった。"
+
+    /// About 1 MB (UTF-16) of CJK prose, a heading every ten paragraphs.
+    static func cjk(_ sentence: String) -> String {
+        var parts: [String] = ["---", "title: CJK Fixture", "---", ""]
+        var size = 0
+        var index = 0
+        while size < target {
+            index += 1
+            let block = index % 10 == 0 ? ["## 第\(index)節", ""] : [sentence + sentence, ""]
+            parts += block
+            size += block.reduce(0) { $0 + $1.utf16.count + 1 }
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    /// What a writer of each note types: a kana or hanzi in the CJK notes (a fallback-font
+    /// character), a letter elsewhere.
+    static func typedCharacter(for fixture: String) -> String {
+        switch fixture {
+        case "japanese": return "あ"
+        case "chinese": return "字"
+        default: return "a"
+        }
+    }
+
+    /// The end of the last heading line's text (where a caret typing in a heading sits).
+    static func lastHeadingEnd(in text: String) -> Int {
+        let ns = text as NSString
+        var location = ns.length
+        while location > 0 {
+            let line = ns.lineRange(for: NSRange(location: location - 1, length: 0))
+            let content = ns.substring(with: line).trimmingCharacters(in: .newlines)
+            if content.hasPrefix("#") { return line.location + (content as NSString).length }
+            location = line.location
+        }
+        return ns.length
+    }
+
+    /// The start of the last plain prose line (where typing "## " turns it into a heading).
+    static func lastBodyLineStart(in text: String) -> Int {
+        let ns = text as NSString
+        var location = ns.length
+        while location > 0 {
+            let line = ns.lineRange(for: NSRange(location: location - 1, length: 0))
+            let content = ns.substring(with: line).trimmingCharacters(in: CharacterSet.newlines.union(["\u{FEFF}"]))
+            if let first = content.first, first.isLetter { return line.location }
+            location = line.location
+        }
+        return 0
     }
 }

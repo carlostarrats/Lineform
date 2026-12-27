@@ -187,8 +187,8 @@ slides (owner, 2026-11-27; `OrientationGate`).
   (`FormatBarAccessoryView`), so it rides the keyboard. Items are spread evenly, every target at
   least 44 pt, menus are native SwiftUI `Menu`s. It holds Ask (connected only), Aa, then by state:
   typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a selection:
-  B, I, Link, Replace (Replace With…, Another Word); the caret on a table row: + Row, + Column,
-  Tidy. A settled selection raises it (0.35 s); while the editor has the SOFTWARE keyboard up it
+  B, I, Link, Replace (Replace With…, Another Word); the caret on a table row: Edit Table, Tidy
+  (2026-12-27; + Row and + Column moved into the sheet). A settled selection raises it (0.35 s); while the editor has the SOFTWARE keyboard up it
   shows for a caret too (it goes with the keyboard; a hardware keyboard alone raises none; nothing
   about it changes while an input method composes). With a caret, Ask opens the AI sheet for the
   whole document (`askAIForWholeDocument`, `WholeDocumentAIPolicy`); each command is ONE undo
@@ -318,6 +318,35 @@ for line alike. Do not switch it to TextKit 2.
   3,000 characters (`MarkdownTokenScope`). The token pass runs 0.25 s after the last edit, and on
   scroll only when the window is no longer covered. **Every pass is skipped while there is marked
   text**, the typing-delay pass included; a skipped full pass runs once composition ends.
+- **Styled Write (2026-12-26).** Write shows headings at Read's size and weight
+  (`MarkdownTextStyle.headingFont`, one table for Write and Read on both apps: +11/+6/+3/+1/0/0 pt)
+  with half a body line above them, and empty lines at half height. Every styler call passes
+  `writeLayout: true`; `MarkdownWriteLayout` decides which lines are headings (≤3 spaces, 1–6 `#`,
+  then a space or tab; a bare `#` or `#tag` stays body text, setext stays plain) and skips code
+  blocks and front matter. Heading lines carry `.writeLine` (display only). The per-edit check is
+  `MarkdownWriteLineTracker` (LineformCore), shared with the Mac so the two can't drift: after
+  every edit `fixLineLayoutAfterEdit` re-checks each line the edit touched (a join or split
+  included), so `## ` becomes a heading at once, not at the 0.25 s pass. It reads at most 4,096
+  characters around the edit (never a 6 MB picture line) and remembers where the code blocks are,
+  moving them with each edit (an unclosed last block grows with text typed at its end). A "whole
+  check" compares the code blocks before and after and re-checks only where they differ (a fence
+  typed mid-note: 14–74 ms on 1 MB). It runs when the edit touches a fence or `---` line before or
+  after (only each line's first 64 characters are read), for a paste over 2,000 characters, undo,
+  redo, History, the first edit after opening, and any edit `noteLineLayoutReplacing` did not
+  announce with its exact range (a drop, an AI accept). `insertText`/`deleteBackward` announce
+  too, since a hardware key skips the delegate; a missed announcement only costs a whole check.
+  The AI review overlay styles with `writeLayout: true` and its own `WriteEmptyLineLayout`, so it
+  lays out line for line like the editor. Empty lines are NOT an attribute: a paragraph style per
+  empty line made Japanese 100× slower. `EmbeddedImageFoldLayout` calls
+  `WriteEmptyLineLayout.shrink` at layout time (blank lines inside code blocks shrink too). Block
+  Spacing sets that height (2026-12-27, both apps; `MarkdownWriteLayout.emptyLineHeight`): a third
+  of a body line at 0, exactly the half line at the page default, a full body line at the top, so
+  every notch moves Write's paragraph gap. Speed record: `docs/notes/styled-write-speed-baseline.md`.
+- **Page defaults.** `PageDefaults` (both apps): line height ×1.3, no letter spacing, 8 pt paragraph
+  spacing; the Mac's column is 600 pt, the iPhone's stays 820 (landscape Read and print only). `ReadingProfileStore` drops a saved theme override equal to
+  the old page (`ReadingPreset.pageBeforeTightening`), so an untouched page moves to the new one
+  and an edited one is kept. With no letter spacing the styler puts kern 0.5 on large embedded
+  picture payloads (CoreText lays out a 6 MB base64 line ~5× slower at kern 0).
 - **Editing rules** (`LineformiOSTextView+Editing.swift`) use the package's pure rules. Return is
   decided in the delegate's `shouldChangeTextIn` with `"\n"`, never from a raw key event, and
   only with no marked text: `MarkdownListContinuation` continues or ends a list, task or quote,
@@ -327,6 +356,40 @@ for line alike. Do not switch it to TextKit 2.
   an ordinary Tab. The Mac's Format shortcuts (⌘1–⌘6, ⌘0, ⌘B, ⌘I, ⌘`, ⌘⇧X, ⌘⇧8, ⌘⇧7, ⌘L,
   ⌃⌘T, ⌃⌘R) are key commands with priority over the system's. The public commands for later
   steps are `insertTable()`, `reformatTable()`, `setHeadingLevel(_:)` and `apply(_:)`.
+- **Edit Table** (owner, 2026-12-27, `docs/mockups/2026-12-27-table-grid`, v2). Write keeps a
+  table as text the writer can type in; Edit Table on the writing bar is the other way. Nothing is
+  drawn over the table. `SelectionController.openTableEditor` reads the caret's table with
+  `MarkdownTableGrid.read` (LineformCore; the renderer's table definition via
+  `MarkdownTableEditing.locate`, cells split by the renderer's own `MarkdownTableParser.split`, so
+  `\|` stays in a cell everywhere) and `DocumentScreen` (`EditTablePresentation`) shows
+  `EditTableSheet`: a two-way `ScrollView` over a `LazyVStack` of `LazyHStack` rows, column widths
+  measured once from the cells (96–280 pt at the default size, scaled with Dynamic Type up to
+  200–320 pt; they only grow while typing), every cell a `Text`. ONE text field, `CellTextField` (a
+  stock `UITextField`), is laid over the cell being edited and never leaves while editing: Return
+  (`textFieldShouldReturn`) swaps in the next cell's text inside the key press, so a key typed
+  straight after Return lands in the next cell. The field, not SwiftUI, owns which cell it is on:
+  SwiftUI moves it only when the writer picks a cell (`pickCount`), because during fast Returns
+  SwiftUI can hand it an older cell; do not go back to a `TextField` per cell with `@FocusState`
+  (it dropped the key after Return) or let `updateUIView` push text. The cell under the field has NO accessibility element
+  (not `.accessibilityHidden`, which leaves it listed) and its row is rebuilt when the field moves
+  in or out, so VoiceOver finds the cell once. No autocorrection, smart
+  quotes or dashes in the field (as in Write: no silent rewrites). + Row and + Column sit under it
+  (capped at the first accessibility size, with the large content viewer); row and column actions
+  are a `contextMenu` on the `Text` cells and the same actions as VoiceOver custom actions on each
+  cell (VoiceOver's activate edits the cell). Medium detent
+  for up to 5 body rows and large above, large as soon as a cell is focused; a swipe down is held
+  while there are changes. Tables over `SelectionController.tableEditorCellLimit` (2,000 cells,
+  header included) are not opened: the writer is told to edit them as text in Write.
+  Done → `commitTableEdit` → `MarkdownTableGrid.writeBack`: nothing when unchanged (an untidy
+  table is NOT tidied by a Done with no edit); when the table's source changed under the sheet
+  (literal comparison), NOTHING is written and the sheet STAYS UP with its edits and an alert:
+  Copy Table (the grid as Markdown to the clipboard), Discard Edits, Keep Editing. Otherwise ONE
+  `applyRuleEdit` over the table's own range, aligned as Tidy writes it. Kept: the indent, colons
+  per column, the line ending in force, a leading BOM (outside the range), ragged rows' extra
+  cells (the grid is as wide as the widest row), NFD text. A typed `|` is written `\|`; a line
+  break in a cell becomes a space. A table with a backtick anywhere is never opened in the grid
+  (GFM splits on pipes inside code spans; Tidy refuses the same tables): the writer is told to
+  edit it as text. The caret returns to the row it was on; the keyboard comes back if it was up.
 - **One edit path.** Every rule edit goes through `applyRuleEdit`: one localized
   `replaceCharacters` (a whole-text `MarkdownEdit` is reduced to the span between its common
   prefix and suffix), one undo step, then the delegate's `textViewDidChange` so `OpenDocument`
@@ -940,7 +1003,7 @@ later launch opens straight into a fresh Untitled document, as on the Mac.
     of the width and lifted 5 % of the screen height above the centre
     (`FirstRunLayout.welcomeLiftFraction`, owner review 2026-11-24: with Get Started below, the
     true centre read low), over the shader's colour field at `colorBoost` (1.8×). When the page marks itself
-    complete it posts "written" once, and the native tagline ("Simple markdown editing", SF Pro
+    complete it posts "written" once, and the native tagline ("Calm Markdown writing", SF Pro
     regular) and Get Started (SF Pro medium, ink capsule, `arrow.right`) fade in below it. If the
     page never says so (no WebGL, a crashed web process) they show after `getStartedCap` (7 s);
     under VoiceOver they show at once.
@@ -1269,6 +1332,15 @@ puts the keyboard away first.
 `FilesSection`, `FolderView` (a folder's page) and `FilesStore`. It keeps the Mac's rules
 (files-sidebar.md) and adds iPhone ones:
 
+- **Tags** (2026-12-27): with nothing typed, the most used tags show as chips under the field
+  (`FilesTagChips`, at most 12, each with its note count); a tap makes the tag a token in the
+  field (`FilesTokenField`, a stock `UISearchTextField` in a representable so its tokens and
+  Backspace are the system's). Tokens and words combine (search.md § Tags in search). The counts
+  come from `FilesStore.tagIndex` (one for the app's life, so the chips are already there when
+  Files opens), refreshed (latest wins, off the main thread) when Files appears and when its
+  roots change; it is not stopped when Files goes, so a page opening as another fades keeps its
+  scan. While a section slides in, the card's strip takes no taps, so a tap on a
+  chip as Files arrives lands on the chip instead of closing the menu.
 - **Search** sits at the top. It is `SearchController`, made on the first query (never in
   `init`). Search stays here, in ⋯ ▸ Files: there is never a find bar on the document page
   (owner's option C, §24 of the TestFlight feedback, `mockups/find-replace.html`). Under the field,
@@ -1753,7 +1825,8 @@ format row of 2026-11-24.
   typing: List (Bulleted List, Numbered List), Table, the paperclip; a selection: B, I, Link, Replace
   (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
   one word while connected; absent when it would be empty); the caret on a table row (`|`):
-  + Row, + Column, Tidy. A selection wins over the table state.
+  Edit Table, Tidy (2026-12-27; + Row and + Column moved into the Edit Table sheet, the
+  **Edit Table** bullet earlier in this file). A selection wins over the table state.
 - **Aa and the Format sheet.** Notes' treatment, matched against the owner's Notes screenshots
   (2026-12-02). Aa swaps the editor's keyboard for an empty input view and drops the bar (the
   caret stays in the page) and presents `FormatSheetController`, Apple's standard page sheet: the
@@ -1776,12 +1849,12 @@ format row of 2026-11-24.
   Scanned Text, the system's Live Text camera (`captureTextFromCamera`), which types what it reads
   at the caret; hidden where the editor can't perform it. Pickers come 0.4 s after the menu closes.
 - **Table commands** (`MarkdownTableEditing.addRow` / `addColumn` in LineformCore, also the Mac's
-  Format ▸ Add Row / Add Column): + Row inserts an empty row below the caret's (below the delimiter
+  Format ▸ Add Row / Add Column; on iPhone no longer on the bar since 2026-12-27): + Row inserts an empty row below the caret's (below the delimiter
   from the header); + Column inserts an empty column right of the caret's and rewrites the table
   aligned, declining where Tidy declines (`\|`, backticks). Tidy is the old Reformat Table renamed.
   In Write a table's pipes and its delimiter row are drawn in the marker ink
   (`MarkdownTokenKind.tableSyntax`, line-local: only lines that start with `|`).
-- **Accessibility.** VoiceOver hears each command ("Format", "Attach", "Add Row", "Tidy Table");
+- **Accessibility.** VoiceOver hears each command ("Format", "Attach", "Edit Table", "Tidy Table");
   Voice Control also takes the word on the key. Text stops at xxxLarge with the Large Content
   Viewer beyond. Aa carries the selected trait while its panel is up.
 
@@ -2203,6 +2276,35 @@ in the iPhone catalog with the Mac's translations.
   only, never text. Debounced refresh on scene active, on `document.url` changes and on a Files
   rescan of a note root; the first refresh in a process replaces everything, later ones send only
   the diff. Inert under XCTest. A tap runs Open Lineform Note.
+
+## Home Screen widget
+
+`LineformWidgets` (iPhone only, `SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"`; the Mac has no widget) holds the
+Recent Documents widget and Control Center's New Lineform Note. The app writes the newest documents
+to `RecentDocuments.json` in the App Group (`WidgetRecents`, titles, locations and folder names
+only, never contents); the widget only reads it and never links `LineformCore`.
+
+- **Look** (owner, 2026-12-27; mockup `docs/mockups/2026-12-27-widgets/`, large option A). Every
+  size: the app icon's L mark, then "Recent" in secondary gray. Small: two notes, time under the
+  title. Medium: three rows, title left and time right, one line. Large: six rows, title and time,
+  the note's folder below. Neutral `.separator` hairlines (the green separators were dropped), the
+  system content margins, `.background` container. Text size is capped at xLarge. If the rows
+  don't fit (iPhone SE, large text), `ViewThatFits` tightens the row spacing first, then shows
+  one row fewer, rather than clip the last row.
+- **The mark** is `LineformWidgets/Assets.xcassets/LineformMark`, a copy of the icon's
+  `lineform 2.svg` kept as a vector template image. The path has both a black fill and a 10-unit
+  black outline; as a template both take the foreground colour, so the mark is one solid shape in
+  light, dark, tinted and clear. (Recolouring only the fill left a black edge on dark in the
+  mockup.) If the icon artwork changes, copy the new SVG here too.
+- **Folder name** (`WidgetRecentDocument.folder`): the parent folder's own name, or the root's
+  location ("On My iPhone", "iCloud") for a note at the top, as Files names it. It is optional so
+  a list written by an older build still decodes; the widget shows the location until the app
+  rewrites the list (`WidgetRecentsTests`).
+- **Taps**: small opens the newest note (`widgetURL`, one link only); medium and large rows are
+  each a `Link` to `lineform://open?path=…`. An empty list opens a new note.
+- The list is rewritten when the app becomes active or goes to the background; a widget showing paths from before a
+  simulator reinstall fails to open until the app has run once (the app container moved).
+
 ## Share extension
 
 `LineformShareiOS` puts Lineform in every app's share sheet (spec

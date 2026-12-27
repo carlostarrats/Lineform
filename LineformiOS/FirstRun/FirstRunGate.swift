@@ -119,7 +119,7 @@ struct FirstRunPoint: Equatable {
 enum FirstRunCopy {
     /// Under the wordmark on the welcome screen.
     static var tagline: String {
-        String(localized: "Simple markdown editing", comment: "First run tagline under the wordmark. The owner edits this copy in FirstRunCopy.")
+        String(localized: "Calm Markdown writing", comment: "First run tagline under the wordmark. The owner edits this copy in FirstRunCopy.")
     }
 
     static var getStarted: String {

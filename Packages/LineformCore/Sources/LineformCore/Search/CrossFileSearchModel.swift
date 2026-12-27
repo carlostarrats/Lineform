@@ -79,6 +79,9 @@ public final class CrossFileSearchModel: ObservableObject {
     /// True when the last search skipped at least one iCloud file that is not downloaded, so its
     /// text was not searched (its name still was).
     @Published public private(set) var skippedNotDownloaded = false
+    /// With tag tokens: how many notes carry every tag (before the typed words narrow them); nil
+    /// without tags. "12 notes tagged #harbour · 3 mention “tide”".
+    @Published public private(set) var taggedCount: Int?
 
     private let reader: CrossFileSearchFileReading
     private let debounceInterval: TimeInterval
@@ -93,17 +96,21 @@ public final class CrossFileSearchModel: ObservableObject {
     /// Latest-wins (the ICloudSettingViewModel generation-guard pattern): each call bumps
     /// the generation and cancels the prior task; a stale task re-checks before publishing.
     /// Returns the search task so tests can await it; nil when the query is empty.
+    ///
+    /// `tags` (the field's tag tokens) keep only notes that carry every one of them
+    /// (`MarkdownTags`); with tags and no words, every such note is a result, newest first.
     @discardableResult
-    public func search(query: String, entries: [QuickOpenEntry]) -> Task<Void, Never>? {
+    public func search(query: String, tags: [String] = [], entries: [QuickOpenEntry]) -> Task<Void, Never>? {
         generation += 1
         let expected = generation
         pendingTask?.cancel()
 
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        guard !trimmed.isEmpty || !tags.isEmpty else {
             results = []
             isSearching = false
             if skippedNotDownloaded { skippedNotDownloaded = false }
+            if taggedCount != nil { taggedCount = nil }
             return nil
         }
 
@@ -115,11 +122,12 @@ public final class CrossFileSearchModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
             guard !Task.isCancelled else { return }
-            let (found, skipped) = await Self.scan(entries: entries, query: trimmed, reader: reader)
+            let (found, skipped, tagged) = await Self.scan(entries: entries, query: trimmed, tags: tags, reader: reader)
             guard let self, !Task.isCancelled else { return }
             guard self.generation == expected else { return }
             self.results = found
             if self.skippedNotDownloaded != skipped { self.skippedNotDownloaded = skipped }
+            if self.taggedCount != tagged { self.taggedCount = tagged }
             self.isSearching = false
         }
         pendingTask = task
@@ -133,6 +141,7 @@ public final class CrossFileSearchModel: ObservableObject {
         results = []
         isSearching = false
         if skippedNotDownloaded { skippedNotDownloaded = false }
+        if taggedCount != nil { taggedCount = nil }
     }
 
     /// Reads and matches each candidate file. `nonisolated` (not `Task.detached`) so this
@@ -144,12 +153,14 @@ public final class CrossFileSearchModel: ObservableObject {
     private nonisolated static func scan(
         entries: [QuickOpenEntry],
         query: String,
+        tags: [String],
         reader: CrossFileSearchFileReading
-    ) async -> (results: [CrossFileSearchResult], skippedNotDownloaded: Bool) {
+    ) async -> (results: [CrossFileSearchResult], skippedNotDownloaded: Bool, taggedCount: Int?) {
         var collected: [CrossFileSearchResult] = []
         var skipped = false
+        var tagged = 0
         for entry in entries {
-            guard !Task.isCancelled else { return (collected, skipped) }
+            guard !Task.isCancelled else { return (collected, skipped, tags.isEmpty ? nil : tagged) }
             // A filename match must remain useful even when an iCloud file is evicted or
             // its contents cannot be read. Content search remains best-effort as before.
             var text: String?
@@ -158,10 +169,22 @@ public final class CrossFileSearchModel: ObservableObject {
             case .notDownloaded: skipped = true
             case .unreadable: break
             }
+            if !tags.isEmpty {
+                // A tag lives in the text: a note that could not be read carries none.
+                guard let text, MarkdownTags.contains(MarkdownTags.tags(in: text), all: tags) else { continue }
+                tagged += 1
+                if query.isEmpty {
+                    collected.append(CrossFileSearchResolver.taggedResult(for: entry, text: text, tags: tags, modified: MarkdownTagIndex.stamp(of: entry.url).modified))
+                    continue
+                }
+            }
             if let result = CrossFileSearchResolver.result(for: entry, text: text, query: query) {
                 collected.append(result)
             }
         }
-        return (CrossFileSearchResolver.ranked(collected), skipped)
+        let ranked = !tags.isEmpty && query.isEmpty
+            ? CrossFileSearchResolver.newestFirst(collected)
+            : CrossFileSearchResolver.ranked(collected)
+        return (ranked, skipped, tags.isEmpty ? nil : tagged)
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import LineformCore
 
 /// The words of the word menu, in the order the list shows them: three large words, two large grey
 /// words (things you set rather than places you go), then the small words. The raw value is
@@ -206,6 +207,8 @@ final class WordMenuSession {
     var replacement = ""
     /// Files' search, made on the first query.
     var search: SearchController?
+    /// The tag filter's tokens in Files' search (All documents).
+    var filesTags: [String] = []
     /// "Search this document": the menu closes and the page's find bar opens with the query.
     /// Nil where the page has no text view to search (the list in the menu stays).
     @ObservationIgnored var findInDocument: ((String) -> Void)?

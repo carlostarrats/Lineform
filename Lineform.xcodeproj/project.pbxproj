@@ -12,6 +12,7 @@
 		5CA000000000000000000103 /* ScanFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA000000000000000000003 /* ScanFlow.swift */; };
 		5CA000000000000000000105 /* ScanFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA000000000000000000005 /* ScanFlowTests.swift */; };
 		5CA000000000000000000104 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 5CA000000000000000000004 /* InfoPlist.xcstrings */; };
+		1F00F1000000000000000017 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1F00F1000000000000000006 /* Assets.xcassets */; };
 		1F00F1000000000000000011 /* LineformWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F1000000000000000001 /* LineformWidgets.swift */; };
 		1F00F1000000000000000012 /* WidgetRecents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F1000000000000000002 /* WidgetRecents.swift */; };
 		1F00F1000000000000000013 /* WidgetRecents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00F1000000000000000002 /* WidgetRecents.swift */; };
@@ -89,6 +90,7 @@
 		1F000041000000000000001C /* LineformiOSTextView+ReadingAssists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001C /* LineformiOSTextView+ReadingAssists.swift */; };
 		1F000041000000000000001B /* ReadingAssistsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001B /* ReadingAssistsTests.swift */; };
 		1F0000010000000000000001 /* LineformDocumentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000001 /* LineformDocumentTests.swift */; };
+		1F00000100000000000009A1 /* StyledWriteLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */; };
 		1F0000010000000000000327 /* ScopedSyntaxHighlightingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */; };
 		1F0000010000000000000329 /* LargeDocumentLayoutReentrancyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */; };
 		1F0000010000000000000085 /* MarkdownListContinuationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000085 /* MarkdownListContinuationTests.swift */; };
@@ -170,6 +172,8 @@
 		1F0000320000000000000001 /* SystemMenuItemTitles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000320000000000000011 /* SystemMenuItemTitles.swift */; };
 		1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */; };
 		1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000A10000000000000302 /* WhatsNewCard.swift */; };
+		1F00A6E10000000000000001 /* AgeSignalCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00A6E00000000000000001 /* AgeSignalCheck.swift */; };
+		1F00A6E10000000000000002 /* AgeSignalCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00A6E00000000000000001 /* AgeSignalCheck.swift */; };
 		1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000052 /* SystemAppearanceMonitor.swift */; };
 		1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000055 /* ReadingExperiencePopover.swift */; };
 		1F0000010000000000000065 /* LineformAppNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000065 /* LineformAppNotification.swift */; };
@@ -190,6 +194,7 @@
 		1F0000010000000000000106 /* LineformTextViewEmptyStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */; };
 		1F000001000000000000044B3 /* LineformTextViewInsetAnimationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */; };
 		1F0000010000000000000107 /* LargeDocumentPerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */; };
+		1F00009A00000000000000E1 /* StyledWriteSpeedHostedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */; };
 		ABD4CAEB8788F95F72FF6A62 /* ReadPillWindowingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */; };
 		AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */; };
 		AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */; };
@@ -256,6 +261,7 @@
 		5DE700000000000000000011 /* PhoneReadingLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE700000000000000000001 /* PhoneReadingLayout.swift */; };
 		1F0000410000000000000015 /* MarkdownEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000015 /* MarkdownEditor.swift */; };
 		1F0000410000000000000016 /* LineformiOSTextView+Editing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */; };
+		7AB1E0000000000000000002 /* EditTableSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB1E0000000000000000001 /* EditTableSheet.swift */; };
 		1F000041000000000000001A /* EditingRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F000040000000000000001A /* EditingRulesTests.swift */; };
 		1F0000410000000000000017 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 1F0000020000000000000120 /* Fonts */; };
 		1F0000B20000000000000005 /* FirstRunTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0000B10000000000000005 /* FirstRunTests.swift */; };
@@ -425,6 +431,7 @@
 		5CA000000000000000000003 /* ScanFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanFlow.swift; sourceTree = "<group>"; };
 		5CA000000000000000000005 /* ScanFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanFlowTests.swift; sourceTree = "<group>"; };
 		5CA000000000000000000004 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		1F00F1000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1F00F1000000000000000001 /* LineformWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformWidgets.swift; sourceTree = "<group>"; };
 		1F00F1000000000000000002 /* WidgetRecents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetRecents.swift; sourceTree = "<group>"; };
 		1F00F1000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -497,6 +504,7 @@
 		1F000040000000000000001C /* LineformiOSTextView+ReadingAssists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+ReadingAssists.swift"; sourceTree = "<group>"; };
 		1F000040000000000000001B /* ReadingAssistsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingAssistsTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000001 /* LineformDocumentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformDocumentTests.swift; sourceTree = "<group>"; };
+		1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledWriteLayoutTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScopedSyntaxHighlightingTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeDocumentLayoutReentrancyTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000085 /* MarkdownListContinuationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownListContinuationTests.swift; sourceTree = "<group>"; };
@@ -580,6 +588,7 @@
 		1F0000320000000000000011 /* SystemMenuItemTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemMenuItemTitles.swift; sourceTree = "<group>"; };
 		1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstLaunchIntroOverlay.swift; sourceTree = "<group>"; };
 		1F0000A10000000000000302 /* WhatsNewCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewCard.swift; sourceTree = "<group>"; };
+		1F00A6E00000000000000001 /* AgeSignalCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeSignalCheck.swift; sourceTree = "<group>"; };
 		1F0000020000000000000052 /* SystemAppearanceMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemAppearanceMonitor.swift; sourceTree = "<group>"; };
 		1F0000020000000000000055 /* ReadingExperiencePopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingExperiencePopover.swift; sourceTree = "<group>"; };
 		1F0000020000000000000120 /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fonts; sourceTree = "<group>"; };
@@ -603,6 +612,7 @@
 		1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewEmptyStateTests.swift; sourceTree = "<group>"; };
 		1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineformTextViewInsetAnimationTests.swift; sourceTree = "<group>"; };
 		1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeDocumentPerformanceTests.swift; sourceTree = "<group>"; };
+		1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StyledWriteSpeedHostedTests.swift; sourceTree = "<group>"; };
 		AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadPillWindowingTests.swift; sourceTree = "<group>"; };
 		ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadTableLayoutTests.swift; sourceTree = "<group>"; };
 		AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadLineFocusTests.swift; sourceTree = "<group>"; };
@@ -674,6 +684,7 @@
 		5DE700000000000000000001 /* PhoneReadingLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReadingLayout.swift; sourceTree = "<group>"; };
 		1F0000400000000000000015 /* MarkdownEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownEditor.swift; sourceTree = "<group>"; };
 		1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LineformiOSTextView+Editing.swift"; sourceTree = "<group>"; };
+		7AB1E0000000000000000001 /* EditTableSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditTableSheet.swift; sourceTree = "<group>"; };
 		1F000040000000000000001A /* EditingRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditingRulesTests.swift; sourceTree = "<group>"; };
 		1F0000400000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		1F0000400000000000000005 /* LineformiOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = LineformiOS.entitlements; sourceTree = "<group>"; };
@@ -887,6 +898,7 @@
 			isa = PBXGroup;
 			children = (
 				1F00F1000000000000000001 /* LineformWidgets.swift */,
+				1F00F1000000000000000006 /* Assets.xcassets */,
 				1F00F1000000000000000003 /* Info.plist */,
 				1F00F1000000000000000004 /* LineformWidgets.entitlements */,
 			);
@@ -1002,6 +1014,7 @@
 				AB31B3000000000000000002 /* WorkspaceFoldersSettingsRows.swift */,
 				1F0000020000000000000130 /* FirstLaunchIntroOverlay.swift */,
 				1F0000A10000000000000302 /* WhatsNewCard.swift */,
+				1F00A6E00000000000000001 /* AgeSignalCheck.swift */,
 				1F0000020000000000000036 /* AppCommands.swift */,
 				1F00000200000000000004B1 /* MainMenuIconDecorator.swift */,
 				1F0000320000000000000011 /* SystemMenuItemTitles.swift */,
@@ -1116,6 +1129,7 @@
 			children = (
 				1F0000020000000000000001 /* LineformDocumentTests.swift */,
 				1F0000020000000000000327 /* ScopedSyntaxHighlightingTests.swift */,
+				1F00000200000000000009A1 /* StyledWriteLayoutTests.swift */,
 				1F0000020000000000000329 /* LargeDocumentLayoutReentrancyTests.swift */,
 				1F0000020000000000000085 /* MarkdownListContinuationTests.swift */,
 				1F00000200000000000004BA /* MarkdownHeadingEditingTests.swift */,
@@ -1163,6 +1177,7 @@
 				1F0000020000000000000106 /* LineformTextViewEmptyStateTests.swift */,
 				1F000002000000000000044B3 /* LineformTextViewInsetAnimationTests.swift */,
 				1F0000020000000000000107 /* LargeDocumentPerformanceTests.swift */,
+				1F00009B00000000000000E1 /* StyledWriteSpeedHostedTests.swift */,
 				AB0A86E9A8FA906B456DC6EA /* ReadPillWindowingTests.swift */,
 				ABAEAA6DB6975C2254993214 /* ReadTableLayoutTests.swift */,
 				AB44B5C443243FDDE4336FE2 /* ReadLineFocusTests.swift */,
@@ -1361,6 +1376,7 @@
 				5DE700000000000000000001 /* PhoneReadingLayout.swift */,
 				1F0000400000000000000015 /* MarkdownEditor.swift */,
 				1F0000400000000000000016 /* LineformiOSTextView+Editing.swift */,
+				7AB1E0000000000000000001 /* EditTableSheet.swift */,
 				1F000040000000000000001F /* LineformiOSTextView+SpellCheck.swift */,
 				1F0045A20000000000000005 /* LineformiOSTextView+ImagePicker.swift */,
 				1F00E1A20000000000000001 /* LineformiOSTextView+EmbeddedImages.swift */,
@@ -1766,6 +1782,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1F00F1000000000000000015 /* Localizable.xcstrings in Resources */,
+				1F00F1000000000000000017 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1939,6 +1956,7 @@
 				1F00000100000000000004C8 /* AnnouncementCard.swift in Sources */,
 				1F0000010000000000000130 /* FirstLaunchIntroOverlay.swift in Sources */,
 				1F0000A20000000000000302 /* WhatsNewCard.swift in Sources */,
+				1F00A6E10000000000000001 /* AgeSignalCheck.swift in Sources */,
 				1F0000010000000000000052 /* SystemAppearanceMonitor.swift in Sources */,
 				1F0000010000000000000055 /* ReadingExperiencePopover.swift in Sources */,
 				1F0000010000000000000065 /* LineformAppNotification.swift in Sources */,
@@ -1976,6 +1994,7 @@
 				1F0000010000000000000001 /* LineformDocumentTests.swift in Sources */,
 				1F00000300000000000004A5 /* QuickLookMarkdownRenderer.swift in Sources */,
 				1F0000010000000000000327 /* ScopedSyntaxHighlightingTests.swift in Sources */,
+				1F00000100000000000009A1 /* StyledWriteLayoutTests.swift in Sources */,
 				1F0000010000000000000329 /* LargeDocumentLayoutReentrancyTests.swift in Sources */,
 				1F0000010000000000000085 /* MarkdownListContinuationTests.swift in Sources */,
 				1F00000100000000000004BA /* MarkdownHeadingEditingTests.swift in Sources */,
@@ -2025,6 +2044,7 @@
 				1F0000010000000000000106 /* LineformTextViewEmptyStateTests.swift in Sources */,
 				1F000001000000000000044B3 /* LineformTextViewInsetAnimationTests.swift in Sources */,
 				1F0000010000000000000107 /* LargeDocumentPerformanceTests.swift in Sources */,
+				1F00009A00000000000000E1 /* StyledWriteSpeedHostedTests.swift in Sources */,
 				ABD4CAEB8788F95F72FF6A62 /* ReadPillWindowingTests.swift in Sources */,
 				AB74453E71E8AD73D691E67B /* ReadTableLayoutTests.swift in Sources */,
 				AB3657E84B0BC2EC08EAA15B /* ReadLineFocusTests.swift in Sources */,
@@ -2073,6 +2093,7 @@
 				5DE700000000000000000011 /* PhoneReadingLayout.swift in Sources */,
 				1F0000410000000000000015 /* MarkdownEditor.swift in Sources */,
 				1F0000410000000000000016 /* LineformiOSTextView+Editing.swift in Sources */,
+				7AB1E0000000000000000002 /* EditTableSheet.swift in Sources */,
 				1F000041000000000000001F /* LineformiOSTextView+SpellCheck.swift in Sources */,
 				1F0045A10000000000000005 /* LineformiOSTextView+ImagePicker.swift in Sources */,
 				1F00E1A10000000000000001 /* LineformiOSTextView+EmbeddedImages.swift in Sources */,
@@ -2161,6 +2182,7 @@
 				1F0001C10000000000000002 /* PhoneAnnouncementStore.swift in Sources */,
 				1F0001C10000000000000003 /* PhoneAnnouncementCard.swift in Sources */,
 				1F0001C10000000000000004 /* PhoneReviewPrompt.swift in Sources */,
+				1F00A6E10000000000000002 /* AgeSignalCheck.swift in Sources */,
 				1F0001C10000000000000005 /* PhoneAppIntents.swift in Sources */,
 				1F00F4000000000000000012 /* PhoneSharedNotePickup.swift in Sources */,
 				1F00F1000000000000000013 /* WidgetRecents.swift in Sources */,
@@ -2290,7 +2312,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformShareiOS/LineformShareiOSDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformShareiOS/Info.plist;
@@ -2300,7 +2322,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2317,7 +2339,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformShareiOS/LineformShareiOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformShareiOS/Info.plist;
@@ -2327,7 +2349,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2344,7 +2366,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformShareMac/LineformShareMacDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformShareMac/Info.plist;
@@ -2354,7 +2376,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2368,7 +2390,7 @@
 				CODE_SIGN_ENTITLEMENTS = LineformShareMac/LineformShareMac.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformShareMac/Info.plist;
@@ -2378,7 +2400,7 @@
 					"@executable_path/../../../../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PROVISIONING_PROFILE_SPECIFIER = "Lineform Share Mac App Store";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2392,7 +2414,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformWidgets/LineformWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformWidgets/Info.plist;
@@ -2402,7 +2424,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2420,7 +2442,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformWidgets/LineformWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformWidgets/Info.plist;
@@ -2430,7 +2452,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2567,7 +2589,7 @@
 				CODE_SIGN_ENTITLEMENTS = Lineform/LineformDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Lineform/Info.plist;
@@ -2575,7 +2597,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 6.0;
@@ -2590,7 +2612,7 @@
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Lineform/Info.plist;
@@ -2598,7 +2620,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PROVISIONING_PROFILE_SPECIFIER = "Lineform Mac App Store";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2639,7 +2661,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = LineformQuickLook/LineformQuickLook.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
  				DEVELOPMENT_TEAM = "";
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = LineformQuickLook/Info.plist;
@@ -2651,7 +2673,7 @@
  					"@executable_path/../../../../Frameworks",
  				);
  				MACOSX_DEPLOYMENT_TARGET = "$(MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
  				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.debug.quicklook;
  				PRODUCT_NAME = "$(TARGET_NAME)";
  				SKIP_INSTALL = YES;
@@ -2665,7 +2687,7 @@
 				CODE_SIGN_ENTITLEMENTS = LineformQuickLook/LineformQuickLook.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Distribution";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
  				GENERATE_INFOPLIST_FILE = YES;
  				INFOPLIST_FILE = LineformQuickLook/Info.plist;
@@ -2677,7 +2699,7 @@
  					"@executable_path/../../../../Frameworks",
  				);
  				MACOSX_DEPLOYMENT_TARGET = "$(MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PROVISIONING_PROFILE_SPECIFIER = "Lineform Quick Look Mac App Store";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app.quicklook;
  				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -2693,7 +2715,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LineformiOS/LineformiOSDebug.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformiOS/Info.plist;
@@ -2702,7 +2724,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -2722,7 +2744,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = LineformiOS/LineformiOS.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 61;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = TV4QZT7A7X;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = LineformiOS/Info.plist;
@@ -2731,7 +2753,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.lineform.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

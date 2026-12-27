@@ -43,6 +43,9 @@ public enum WhatsNewGate {
         guard release.isEnabled, finishedOnboardingBefore else { return false }
         guard AppVersionOrder.isAtLeast(appVersion, release.id) else { return false }
         guard !seenIDs(defaults).contains(release.id) else { return false }
+        // Apple's age-range sheet comes first (`AgeSignal`): the card waits until that check has
+        // run on an earlier launch, so the two never show in the same launch.
+        guard AgeSignal.hasChecked(defaults: defaults) else { return false }
         // Something else showed lately: the card waits for a later launch.
         return PromptSpacing.allowsShowing(defaults: defaults, now: now)
     }

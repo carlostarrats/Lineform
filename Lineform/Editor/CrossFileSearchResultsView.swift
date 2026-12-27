@@ -10,6 +10,9 @@ import LineformCore
 /// stays in the toolbar search field.
 struct CrossFileSearchResultsView: View {
     let query: String
+    /// The tag tokens, and how many notes carry them all (nil while unknown).
+    var tags: [String] = []
+    var taggedCount: Int? = nil
     let results: [CrossFileSearchResult]
     let isSearching: Bool
     let theme: Theme
@@ -112,8 +115,15 @@ struct CrossFileSearchResultsView: View {
 
     private var headerText: String {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return String(localized: "Search All Files") }
+        if trimmed.isEmpty, tags.isEmpty { return String(localized: "Search All Files") }
         if isSearching && results.isEmpty { return String(localized: "Searching\u{2026}") }
+        if !tags.isEmpty, let taggedCount {
+            // "12 notes tagged #harbour · 3 mention “tide”" (the iPhone's words).
+            let names = tags.map { "#\($0)" }.formatted(.list(type: .and))
+            let tagged = String(localized: "\(taggedCount) notes tagged \(names)")
+            guard !trimmed.isEmpty else { return tagged }
+            return tagged + " · " + String(localized: "\(results.count) mention \u{201C}\(trimmed)\u{201D}")
+        }
         // The count goes through catalog plural variations, not a `== 1` ternary.
         let files = String(localized: "\(results.count) files")
         return String(localized: "\(files) matching \u{201C}\(trimmed)\u{201D}")
@@ -122,7 +132,7 @@ struct CrossFileSearchResultsView: View {
     @ViewBuilder
     private func content(availableWidth: CGFloat) -> some View {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
+        if trimmed.isEmpty, tags.isEmpty {
             hint(String(localized: "Type to search all files…"))
         } else if results.isEmpty && !isSearching {
             hint(String(localized: "No matches in any file."))
@@ -229,9 +239,12 @@ struct CrossFileSearchResultsView: View {
             // ternary hard-codes English's "singular is exactly 1" rule, and French puts 0 in
             // the singular category too ("0 match"). Letting the catalog pick the form is the
             // only way the other four languages get their own rule.
-            Text("\(result.matchCount) matches")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(sortLabelColor)
+            // A note found by its tag alone has no word matches to count.
+            if !showsTagOnly(result) {
+                Text("\(result.matchCount) matches")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(sortLabelColor)
+            }
         }
     }
 
@@ -284,8 +297,13 @@ struct CrossFileSearchResultsView: View {
     }
 
     private func accessibilityText(_ result: CrossFileSearchResult) -> String {
+        guard !showsTagOnly(result) else { return "\(result.name), \(locationText(result))" }
         let matches = String(localized: "\(result.matchCount) matches")
         return "\(result.name), \(locationText(result)), \(matches)"
+    }
+
+    private func showsTagOnly(_ result: CrossFileSearchResult) -> Bool {
+        !tags.isEmpty && result.matchCount == 0
     }
 }
 

@@ -31,7 +31,12 @@ final class ReadingAssistsTests: XCTestCase {
         let ruler = try XCTUnwrap(textView.readingRulerView)
         XCTAssertFalse(ruler.isHidden)
         let expected = Self.expectedBand(textView, line: ns.lineRange(for: NSRange(location: ns.range(of: "second").location, length: 0)))
-        XCTAssertEqual(ruler.frame, expected, "the band covers the current line's enclosing rects, full column width")
+        // To a hundredth of a point: the band and the expectation sum the same line rects in a
+        // different order, which differs in the last binary digit at some line heights.
+        XCTAssertEqual(ruler.frame.minX, expected.minX, accuracy: 0.01)
+        XCTAssertEqual(ruler.frame.minY, expected.minY, accuracy: 0.01, "the band covers the current line's enclosing rects")
+        XCTAssertEqual(ruler.frame.width, expected.width, accuracy: 0.01, "full column width")
+        XCTAssertEqual(ruler.frame.height, expected.height, accuracy: 0.01)
         XCTAssertGreaterThan(ruler.frame.height, textView.font?.lineHeight ?? 1, "a wrapped line is covered in full")
 
         // Behind the glyphs: the lowest subview, below UIKit's text container view.

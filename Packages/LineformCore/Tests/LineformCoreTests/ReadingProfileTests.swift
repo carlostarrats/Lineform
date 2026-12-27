@@ -8,7 +8,7 @@ final class ReadingProfileTests: XCTestCase {
         XCTAssertEqual(profile.name, "Original")
         XCTAssertGreaterThanOrEqual(profile.fontSize, 16)
         XCTAssertGreaterThan(profile.lineHeightMultiple, 1)
-        XCTAssertEqual(profile.columnWidth, 820)
+        XCTAssertEqual(profile.columnWidth, PageDefaults.columnWidth)
     }
 
     func testReadingProfileCodableRoundTripPreservesValues() throws {

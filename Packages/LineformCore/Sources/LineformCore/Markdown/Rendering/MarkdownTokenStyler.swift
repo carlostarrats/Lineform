@@ -12,27 +12,44 @@ import UIKit
 /// Mac writes the same attributes as before and the iPhone editor writes the same ones too.
 public enum MarkdownTokenStyler {
     /// Full refresh: resets the whole document to base attributes and colours tokens only within
-    /// `tokenScope`. `nil` colours the whole document.
-    public static func apply(to storage: NSTextStorage, profile: ReadingProfile, tokenScope: NSRange?) {
+    /// `tokenScope`. `nil` colours the whole document. Takes any mutable attributed string, so
+    /// a caller can style a plain one before handing it to a text view (`setDocumentText`).
+    /// `writeLayout` (iPhone): heading lines at their sizes and half-height empty lines over the
+    /// WHOLE document, like the base, so line heights off screen are right too. `protected`: the
+    /// code blocks and front matter when the caller already knows them
+    /// (`MarkdownWriteLineTracker.protectedRanges`); finding them costs ~8 ms per MB.
+    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?,
+                             writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let fullRange = NSRange(location: 0, length: storage.length)
         let scope = NSIntersectionRange(tokenScope ?? fullRange, fullRange)
 
         storage.beginEditing()
         storage.setAttributes(MarkdownTextStyle.baseAttributes(for: profile), range: fullRange)
-        addTokenAttributes(to: AttributeSink(direct: storage), text: storage.string as NSString, profile: profile, scope: scope)
+        let sink = AttributeSink(direct: storage)
+        let text = storage.string as NSString
+        if writeLayout {
+            addLineLayout(to: sink, text: text, profile: profile, scope: fullRange, protected: protected)
+        }
+        addTokenAttributes(to: sink, text: text, profile: profile, scope: scope)
+        if profile.letterSpacing == 0 {
+            for payload in largeEmbeddedPayloads(in: text, scope: fullRange) {
+                storage.addAttributes(hiddenPayloadAttributes, range: payload)
+            }
+        }
         storage.endEditing()
     }
 
     /// Resets the whole document to base attributes, with no token inks.
-    public static func applyBase(to storage: NSTextStorage, profile: ReadingProfile) {
-        apply(to: storage, profile: profile, tokenScope: NSRange(location: 0, length: 0))
+    public static func applyBase(to storage: NSTextStorage, profile: ReadingProfile, writeLayout: Bool = false) {
+        apply(to: storage, profile: profile, tokenScope: NSRange(location: 0, length: 0), writeLayout: writeLayout)
     }
 
     /// Incremental token pass: resets ONLY `scope` to base (clearing stale token colours there)
     /// and re-applies tokens within it. Does not touch the rest of the document — base is already
     /// whole-document from the last full pass, and edits preserve attributes. The per-pass cost is
     /// bounded to the scope.
-    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange) {
+    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange,
+                                   writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let clamped = NSIntersectionRange(scope, NSRange(location: 0, length: storage.length))
         guard clamped.length > 0 else {
             return
@@ -52,8 +69,39 @@ public enum MarkdownTokenStyler {
         for piece in subtracting(skipped, from: clamped) {
             sink.set(base, range: piece)
         }
+        if writeLayout {
+            addLineLayout(to: sink, text: text, profile: profile, scope: clamped, protected: protected)
+        }
         addTokenAttributes(to: sink, text: text, profile: profile, scope: clamped, skipping: skipped)
         sink.commit()
+    }
+
+    /// Sets Write's heading lines (size and spacing, base included) over the whole of `storage`,
+    /// nothing else. For a caller that has just reset the text to base attributes and runs a
+    /// full pass right after: with the headings already right, that pass changes nothing the
+    /// layout depends on (a Mac font-size change on 1 MB of Japanese laid the note out an extra
+    /// time, 7.2 s against 4.6 s, measured 2026-12-27).
+    public static func applyWriteLines(to storage: NSMutableAttributedString, profile: ReadingProfile, protected: [NSRange]? = nil) {
+        let text = storage.string as NSString
+        addLineLayout(to: AttributeSink(direct: storage), text: text, profile: profile,
+                      scope: NSRange(location: 0, length: text.length), protected: protected)
+    }
+
+    /// Write's line layout (`MarkdownWriteLayout`) for the lines starting in `scope`.
+    private static func addLineLayout(to sink: AttributeSink, text: NSString, profile: ReadingProfile, scope: NSRange,
+                                      protected known: [NSRange]?) {
+        let protected = known ?? MarkdownWriteLayout.protectedRanges(in: text)
+        // Built once per kind, base included, and SET (not added) over the line, which runs
+        // before the tokens: a 1 MB note has thousands of empty lines.
+        let base = MarkdownTextStyle.baseAttributes(for: profile)
+        var attributes: [Int: [NSAttributedString.Key: Any]] = [:]
+        for (range, line) in MarkdownWriteLayout.lines(in: text, scope: scope, protected: protected) {
+            let key = line.rawValue
+            if attributes[key] == nil {
+                attributes[key] = base.merging(MarkdownWriteLayout.attributes(for: line, profile: profile)) { $1 }
+            }
+            sink.set(attributes[key]!, range: NSIntersectionRange(range, scope))
+        }
     }
 
     /// The paragraphs (clipped to `scope`) that hold a skipped payload, sorted and disjoint.
@@ -80,11 +128,11 @@ public enum MarkdownTokenStyler {
     ///   and regenerates glyphs over that whole paragraph-extended range, so a transaction must
     ///   never span a paragraph holding a big payload.
     final class AttributeSink {
-        private let storage: NSTextStorage
+        private let storage: NSMutableAttributedString
         private let diffing: Bool
         private var copies: [(range: NSRange, copy: NSMutableAttributedString)]
 
-        init(direct storage: NSTextStorage) {
+        init(direct storage: NSMutableAttributedString) {
             self.storage = storage
             diffing = false
             copies = []
@@ -117,9 +165,26 @@ public enum MarkdownTokenStyler {
             }
         }
 
-        /// Writes back each piece whose styling changed.
+        /// Writes back each piece whose styling changed. The comparison uses a twin of the copy
+        /// with the storage's font substitution applied (`fixAttributes`), and both sides
+        /// without the private `NSOriginalFont`, which UIKit and AppKit text views both add to
+        /// substituted runs (a bare storage with a layout manager may not). The strip is needed
+        /// on BOTH platforms. An unfixed copy never compared equal: Japanese
+        /// falls back to three fonts (kanji, kana, `、。`), about 1,900 runs a screen, so every
+        /// pause rewrote the window and the text was re-fixed and re-laid (267 ms a keystroke on
+        /// the iPhone, 230 ms on the Mac, 1 MB, measured 2026-12-26). The UNFIXED copy is what
+        /// gets written, so the storage does its own single substitution, as after a full pass:
+        /// writing already-substituted fonts made text-style symbols (`☺︎`, `↩︎`) substitute a
+        /// second time to a different font, and the window never settled.
         func commit() {
-            for (piece, copy) in copies where !storage.attributedSubstring(from: piece).isEqual(to: copy) {
+            for (piece, copy) in copies {
+                let fixed = NSMutableAttributedString(attributedString: copy)
+                let whole = NSRange(location: 0, length: fixed.length)
+                fixed.fixAttributes(in: whole)
+                fixed.removeAttribute(Self.originalFont, range: whole)
+                let current = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: piece))
+                current.removeAttribute(Self.originalFont, range: NSRange(location: 0, length: current.length))
+                guard !current.isEqual(to: fixed), !Self.asksForTheSame(storage.attributedSubstring(from: piece), copy) else { continue }
                 storage.beginEditing()
                 copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: NSRange(location: piece.location + range.location, length: range.length))
@@ -127,6 +192,28 @@ public enum MarkdownTokenStyler {
                 storage.endEditing()
             }
         }
+
+        /// The stored text, with each substituted run's font put back to the one it asked for
+        /// (`NSOriginalFont`), equals the unfixed copy: the requested styling is unchanged, only
+        /// the fallback differs. macOS 26 fixes `☺︎` in a bold heading to Helvetica-Bold in the
+        /// storage but Menlo-Bold in `fixAttributes`, so the fixed comparison alone rewrote such a
+        /// piece on every typing pass (`testLaidOutPassWithLineLayoutSettles`, CI 2026-12-27).
+        /// Only a second chance: where a storage records no `NSOriginalFont` this is false and
+        /// the fixed comparison decides, as before.
+        static func asksForTheSame(_ stored: NSAttributedString, _ copy: NSAttributedString) -> Bool {
+            let requested = NSMutableAttributedString(attributedString: stored)
+            let whole = NSRange(location: 0, length: requested.length)
+            requested.enumerateAttribute(originalFont, in: whole) { value, range, _ in
+                if let value { requested.addAttribute(.font, value: value, range: range) }
+            }
+            requested.removeAttribute(originalFont, range: whole)
+            let wanted = NSMutableAttributedString(attributedString: copy)
+            wanted.removeAttribute(originalFont, range: whole)
+            return requested.isEqual(to: wanted)
+        }
+
+        /// The font a substituted run asked for, recorded by UIKit and AppKit text views alike.
+        static let originalFont = NSAttributedString.Key("NSOriginalFont")
     }
 
     /// Base64 picture payloads longer than this are left alone by the incremental pass: Write
@@ -134,6 +221,15 @@ public enum MarkdownTokenStyler {
     /// attributes makes TextKit re-lay a multi-megabyte line after every typing pause. The full
     /// pass (`apply`) still styles them.
     static let skippedPayloadLength = 2_048
+
+    /// Set on every large picture payload by the full pass when the page has no letter spacing
+    /// (Write hides the payload). Letter spacing
+    /// keeps CoreText on its cheap path for that one huge line: with none (the iPhone's tighter
+    /// page, or the Code preset) a 6 MB payload took 16 s to open instead of 3, and each
+    /// keystroke elsewhere 1.3 s instead of 0.01 (`EmbeddedImagesTests`, measured 2026-12-26;
+    /// turning ligatures off did not help). The text is folded into a chip, so the spacing is
+    /// never seen. The typing pass skips payloads, so it stays.
+    static var hiddenPayloadAttributes: [NSAttributedString.Key: Any] { [.kern: 0.5] }
 
     /// The `data:image/…` runs in `scope` longer than `skippedPayloadLength`, in document order.
     static func largeEmbeddedPayloads(in text: NSString, scope: NSRange) -> [NSRange] {

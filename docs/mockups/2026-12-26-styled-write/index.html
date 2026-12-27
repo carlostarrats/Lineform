@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lineform: Write looks like Read (mockup v2)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../../../Lineform/Resources/Fonts/AtkinsonHyperlegibleNext[wght].ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../../../Lineform/Resources/Fonts/AtkinsonHyperlegibleNext-Italic[wght].ttf"); font-weight: 200 800; font-style: italic; }
+@font-face { font-family: "OpenDyslexic"; src: url("../../../Lineform/Resources/Fonts/OpenDyslexic-Regular.otf"); }
+@font-face { font-family: "OpenDyslexic"; src: url("../../../Lineform/Resources/Fonts/OpenDyslexic-Bold.otf"); font-weight: 700; }
+@font-face { font-family: "OpenDyslexic"; src: url("../../../Lineform/Resources/Fonts/OpenDyslexic-Italic.otf"); font-style: italic; }
+
+:root {
+  --page: #ffffff; --ink: #1f1f1f; --soft: #6f7379; --rule: #e3e5e8;
+  --chrome: #f4f5f7; --side: #f7f7f8; --link: #0a66d1; --code: #00519e; --codebg: #f3f4f6;
+  --canvas: #e9eaed; --label: #55595f;
+  --mk: var(--soft);              /* symbol gray: AA, about 4.8:1 on white */
+  --font: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --mono: "SF Mono", ui-monospace, Menlo, monospace;
+  /* page settings (set by JS) */
+  --fs: 17px; --lh: 30px; --ls: .5px; --pg: 12px; --blank: 42px; --col: 820px; --rgap: 22px;
+  --h1: 28px; --h2: 20px; --h3: 19px; --h4: 18px; --h5: 17px; --h6: 17px; --hgap: 30px;
+}
+body.dark {
+  --page: #1e1f21; --ink: #e9e9ea; --soft: #8b9098; --rule: #34363a;
+  --chrome: #2a2b2e; --side: #252628; --link: #6aa9ff; --code: #99c2ff; --codebg: #2a2c30;
+  --canvas: #121314; --label: #b5b8bd;
+}
+body.contrast { --mk: var(--ink); }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--label); font: 14px/1.45 -apple-system, system-ui, sans-serif; }
+header.top { position: sticky; top: 0; z-index: 10; background: var(--canvas); padding: 12px 28px; border-bottom: 1px solid var(--rule); display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; }
+header.top h1 { font-size: 16px; margin: 0 8px 0 0; color: var(--ink); font-weight: 600; }
+.ctl { display: flex; gap: 6px; align-items: center; }
+.ctl > span { font-size: 12px; color: var(--soft); }
+.seg { display: inline-flex; background: var(--chrome); border: 1px solid var(--rule); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: transparent; color: var(--ink); font: 12.5px -apple-system, system-ui; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.seg button.on { background: var(--page); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-weight: 600; }
+main { padding: 8px 28px 80px; }
+section { margin-top: 34px; }
+section > h2 { font-size: 15px; color: var(--ink); margin: 0 0 4px; }
+section > p.lead { margin: 0 0 16px; max-width: 900px; }
+.row { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+.cap { font-size: 12px; color: var(--soft); margin: 10px 2px 0; max-width: 400px; }
+.cap b { color: var(--ink); font-weight: 600; }
+img.shot { display: block; border-radius: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.18); }
+
+/* ---------- Mac window ---------- */
+.mac { width: 1340px; height: 760px; border-radius: 12px; overflow: hidden; display: flex; box-shadow: 0 10px 40px rgba(0,0,0,.22); background: var(--page); border: 1px solid var(--rule); }
+.mac .side { width: 230px; background: var(--side); border-right: 1px solid var(--rule); padding: 14px 12px; font: 13px -apple-system, system-ui; color: var(--ink); flex: none; }
+.mac .side .dots { display: flex; gap: 8px; margin-bottom: 30px; }
+.mac .side .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--rule); display: block; }
+.mac .side .it { padding: 5px 8px; opacity: .85; }
+.mac .side .it.sub { padding-left: 22px; opacity: .7; }
+.mac .side .it.cur { background: rgba(127,127,127,.14); border-radius: 6px; opacity: 1; }
+.mac .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mac .bar { height: 52px; display: flex; align-items: center; padding: 0 16px; gap: 12px; flex: none; }
+.mac .bar .name { color: var(--soft); font: 13px -apple-system, system-ui; flex: 1; }
+.mac .scroll { flex: 1; overflow: auto; }
+.mac .doc { width: var(--col); margin: 0 auto; padding: 22px 0 160px; }
+.mac .status { font: 11px -apple-system, system-ui; color: var(--soft); text-align: right; padding: 6px 14px; flex: none; }
+
+/* ---------- iPhone ---------- */
+.phone { width: 393px; height: 852px; border-radius: 54px; background: var(--page); box-shadow: 0 0 0 10px #111, 0 14px 40px rgba(0,0,0,.3); overflow: hidden; display: flex; flex-direction: column; position: relative; margin: 10px; }
+.phone .sb { height: 54px; display: flex; justify-content: space-between; align-items: center; padding: 6px 34px 0; font: 600 15px -apple-system, system-ui; color: var(--ink); flex: none; }
+.phone .island { position: absolute; top: 11px; left: 50%; width: 124px; height: 36px; margin-left: -62px; background: #000; border-radius: 20px; }
+.phone .pbar { display: flex; justify-content: center; padding: 4px 0 8px; flex: none; }
+.phone .scroll { flex: 1; overflow: auto; }
+.phone .doc { padding: 6px 20px 160px; }
+.phone .more { position: absolute; right: 18px; bottom: 30px; width: 40px; height: 40px; border-radius: 50%; background: var(--chrome); display: grid; place-items: center; color: var(--ink); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+
+/* ---------- The page ---------- */
+.doc { font-family: var(--font); color: var(--ink); font-size: var(--fs); letter-spacing: var(--ls); }
+.mk { color: var(--mk); font-weight: 400; font-style: normal; text-decoration: none; }
+.doc code { font-family: var(--mono); font-size: .88em; color: var(--code); letter-spacing: 0; }
+.doc a { color: var(--link); text-decoration: none; }
+
+/* Write: one div per source line, exactly like the text view */
+.w .wl { position: relative; line-height: var(--lh); padding-bottom: var(--pg); white-space: pre-wrap; word-break: break-word; }
+.w .blank { height: var(--blank); }
+.w .h { font-weight: 700; line-height: 1.25; padding-top: 0; }
+.w .h .mk { font-weight: 400; }
+.w .hang { position: absolute; right: 100%; padding-right: .3em; white-space: nowrap; }
+.w .fm { color: var(--soft); }
+.w .code { font-family: var(--mono); font-size: 14.5px; letter-spacing: 0; background: var(--codebg); padding-left: 12px; padding-right: 12px; }
+.w .code.first { border-radius: 8px 8px 0 0; }
+.w .code.last { border-radius: 0 0 8px 8px; }
+.w .tbl { font-family: var(--mono); font-size: 14.5px; letter-spacing: 0; white-space: pre; }
+.w .quote { border-left: 1.5px solid var(--mk); padding-left: 12px; }
+.w .props { color: var(--soft); font-size: 14px; cursor: pointer; }
+.w .props b { color: var(--ink); font-weight: 500; }
+
+/* Read: rendered blocks, today's look */
+.r .head { color: var(--soft); font-size: 14px; margin-bottom: 6px; }
+.r p, .r .task, .r ul, .r table, .r pre, .r .callout { margin: 0 0 var(--rgap); line-height: var(--lh); }
+.r .hd { font-weight: 700; line-height: 1.25; margin: var(--hgap) 0 calc(var(--rgap) * .6); }
+.r .hd.l1 { margin-top: 4px; }
+.r .callout { padding-left: 18px; color: var(--soft); }
+.r .callout .t { color: var(--ink); font-weight: 600; }
+.r .tasks { margin: 0 0 var(--rgap); }
+.r .task { display: flex; gap: 10px; align-items: baseline; margin: 0; }
+.r .task.sub { padding-left: 28px; }
+.r .box { width: 17px; height: 17px; border: 1.5px solid var(--soft); border-radius: 4px; flex: none; position: relative; top: 3px; }
+.r .box.done { background: var(--ink); border-color: var(--ink); }
+.r .task.done .t { color: var(--soft); text-decoration: line-through; }
+.r table { border-collapse: collapse; font-size: 15px; }
+.r th, .r td { text-align: left; padding: 3px 18px 3px 0; border-bottom: 1px solid var(--rule); line-height: 1.6; }
+.r th { font-weight: 600; border-bottom-color: var(--ink); }
+.r pre { font-family: var(--mono); font-size: 14.5px; letter-spacing: 0; line-height: 1.6; background: var(--codebg); border-radius: 8px; padding: 10px 14px; overflow-x: auto; }
+.r sup { font-size: .7em; color: var(--link); }
+
+.l1 { font-size: var(--h1); } .l2 { font-size: var(--h2); } .l3 { font-size: var(--h3); }
+.l4 { font-size: var(--h4); } .l5 { font-size: var(--h5); } .l6 { font-size: var(--h6); }
+
+.caret { display: inline-block; width: 2px; height: 1.1em; background: var(--link); vertical-align: -0.15em; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.notes { background: var(--page); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 22px; max-width: 980px; color: var(--ink); }
+.notes h3 { margin: 14px 0 8px; font-size: 14px; }
+.notes h3:first-child { margin-top: 0; }
+.notes ul, .notes ol { margin: 0; padding-left: 20px; }
+.notes li { margin-bottom: 7px; }
+.btn { border: 1px solid var(--rule); background: var(--page); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; font: 13px -apple-system, system-ui; }
+.settings { display: grid; grid-template-columns: 170px 1fr 1fr; gap: 0; font-size: 13px; color: var(--ink); background: var(--page); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; max-width: 980px; margin-bottom: 18px; }
+.settings > div { padding: 7px 14px; border-bottom: 1px solid var(--rule); }
+.settings .hdr { font-weight: 600; background: var(--chrome); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>Write looks like Read · v2</h1>
+  <div class="ctl"><span>Page settings</span>
+    <div class="seg" id="pageSeg"><button class="on" data-v="today">Today's</button><button data-v="tight">Tighter</button></div></div>
+  <div class="ctl"><span>Font</span>
+    <div class="seg" id="fontSeg">
+      <button class="on" data-f='-apple-system, "SF Pro Text", system-ui, sans-serif'>SF Pro</button>
+      <button data-f='"New York", ui-serif, Georgia, serif'>New York</button>
+      <button data-f='"Atkinson Hyperlegible Next", sans-serif'>Atkinson</button>
+      <button data-f='"OpenDyslexic", sans-serif'>OpenDyslexic</button>
+      <button data-f='"JetBrains Mono", ui-monospace, Menlo, monospace'>JetBrains Mono</button>
+    </div></div>
+  <div class="ctl"><span>Theme</span><div class="seg" id="themeSeg"><button class="on" data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+  <div class="ctl"><span>Increase Contrast</span><div class="seg" id="contrastSeg"><button class="on" data-v="off">Off</button><button data-v="on">On</button></div></div>
+  <div class="ctl"><span>Front matter in Write</span><div class="seg" id="fmSeg"><button class="on" data-v="block">Lines</button><button data-v="row">One row</button></div></div>
+  <div class="ctl"><span>iPhone heading #</span><div class="seg" id="hashSeg"><button class="on" data-v="inline">Inline</button><button data-v="margin">In margin</button></div></div>
+</header>
+
+<main>
+
+<section>
+  <h2>How to use this</h2>
+  <p class="lead">The windows and phones below are drawn from one real note, written the way people actually write: a blank line between blocks, a long heading that wraps, headings 1 to 6, a nested list, a table, a code block with a <code>#</code> comment, and a Japanese paragraph. Spacing matches the app's real measurements: "line height 1.5" draws 30 pt lines on screen. Use the switches at the top. <b>Page settings</b> compares today's page with a tighter one, and both Write and Read follow it, because Write now shares the page.</p>
+  <div class="settings">
+    <div class="hdr">Setting</div><div class="hdr">Today's</div><div class="hdr">Tighter (proposal)</div>
+    <div>Line length (Mac)</div><div>820 px column, about 90 characters</div><div>600 px column, about 68 characters</div>
+    <div>Letter spacing</div><div>+0.5 pt on all text</div><div>None (the font's own spacing)</div>
+    <div>Line height</div><div>30 pt lines at 17 pt</div><div>26 pt lines at 17 pt</div>
+    <div>Empty lines in Write</div><div>Full height (30 + 12 pt)</div><div>Half height, so a blank line reads as a paragraph gap</div>
+    <div>Heading steps</div><div>+11, +3, +2, +1, +0, +0 pt</div><div>+11, +6, +3, +1, +0, +0 pt, with more space above than below</div>
+  </div>
+</section>
+
+<section>
+  <h2>Mac</h2>
+  <p class="lead">Top: today's Write (screenshot). Bottom: proposed, live. Click <b>Write</b> and <b>Read</b> in its toolbar. On the Mac, heading hashes hang in a margin to the left of the column, so heading text lines up with the body. They're real characters at the heading's size, so the cursor and selection work as usual.</p>
+  <img class="shot" src="today-mac-write.png" width="1100" alt="Lineform Mac Write today">
+  <p class="cap"><b>Today, Write.</b> Same size and weight on every line; symbols as dark as the text.</p>
+  <div style="height:26px"></div>
+  <div class="mac">
+    <div class="side">
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="it cur">Outline</div><div class="it">Files</div><div class="it">Markdown Basics</div>
+      <div style="height:16px"></div>
+      <div class="it">Field report on the harbour survey…</div>
+      <div class="it sub">Summary</div><div class="it sub">Sites</div><div class="it sub">Section 1: observations…</div>
+    </div>
+    <div class="main">
+      <div class="bar"><div class="name">Harbour survey.md</div>
+        <div class="seg" id="macMode"><button class="on" data-v="write">Write</button><button data-v="read">Read</button><button data-v="preview">Preview</button></div>
+      </div>
+      <div class="scroll"><div class="doc" id="macDoc"></div></div>
+      <div class="status">2,497 words</div>
+    </div>
+  </div>
+  <p class="cap" style="max-width:1100px"><b>Proposed, live.</b> On the Mac, Preview stays as today: Write and Read side by side. It's shown here as Read.</p>
+</section>
+
+<section>
+  <h2>iPhone</h2>
+  <p class="lead">Left: today (screenshots). Right: proposed Write and Read side by side. The iPhone margin is only about 20 pt, too narrow for <code>###</code> and deeper. So by default the hashes stay inline in gray and the heading text starts after them. Switch <b>iPhone heading #</b> to "In margin" to see the other option and where it breaks.</p>
+  <div class="row">
+    <div><img class="shot" src="today-iphone-write.png" width="393" alt="iPhone Write today"><p class="cap"><b>Today, Write.</b></p></div>
+    <div><img class="shot" src="today-iphone-read.png" width="393" alt="iPhone Read today"><p class="cap"><b>Today, Read.</b></p></div>
+    <div>
+      <div class="phone"><div class="island"></div><div class="sb"><span>9:41</span><span>●●● ▲ ▮</span></div>
+        <div class="pbar"><div class="seg"><button class="on">Write</button><button>Read</button><button>Preview</button></div></div>
+        <div class="scroll"><div class="doc" id="phoneWrite"></div></div><div class="more">···</div></div>
+      <p class="cap"><b>Proposed, Write.</b></p>
+    </div>
+    <div>
+      <div class="phone"><div class="island"></div><div class="sb"><span>9:41</span><span>●●● ▲ ▮</span></div>
+        <div class="pbar"><div class="seg"><button>Write</button><button class="on">Read</button><button>Preview</button></div></div>
+        <div class="scroll"><div class="doc" id="phoneRead"></div></div><div class="more">···</div></div>
+      <p class="cap"><b>Proposed, Read.</b> Read is drawn as it is today. Only the page settings switch changes it.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Typing a heading</h2>
+  <p class="lead">Today's styling engine waits about a quarter of a second after you stop typing before it restyles. Making the heading appear the instant you type the space needs an engine change, which is part of the build. Compare the two.</p>
+  <div class="row">
+    <div class="phone" style="height:520px"><div class="island"></div><div class="sb"><span>9:41</span><span>●●● ▲ ▮</span></div>
+      <div class="scroll"><div class="doc" id="typeDoc"></div></div></div>
+    <div style="padding-top:20px; display:flex; flex-direction:column; gap:10px; align-items:flex-start">
+      <div class="seg" id="delaySeg"><button class="on" data-v="0">Instant</button><button data-v="250">0.25 s (today's engine)</button></div>
+      <button class="btn" id="replay">Replay typing</button>
+      <p class="cap" style="max-width:320px">When a line becomes a heading, it gets taller and the lines below move down. Turning a long paragraph into a heading reflows all of it at once. That's expected, and it's the cost of seeing the page while you write.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="notes">
+    <h3>Decided</h3>
+    <ul>
+      <li>Write uses the page you read on. Symbols stay visible in gray and are never hidden. Read stays its own mode, with no editing and nothing that changes on a tap.</li>
+      <li>Speed can't get worse. We measure first, then build.</li>
+    </ul>
+    <h3>For you to choose</h3>
+    <ol>
+      <li><b>Page settings:</b> today's, or tighter (the table at the top). They change Write and Read together.</li>
+      <li><b>Front matter in Write:</b> show the lines in gray, or fold them into one row like Tolvien's properties line. Click the row to open it.</li>
+      <li><b>iPhone heading hashes:</b> inline (recommended), or hanging in the margin.</li>
+      <li><b>Preview on iPhone:</b> it would become two near-copies stacked. I'd drop it on iPhone and keep it on the Mac, where it shows what Write can't: diagrams, math, pictures and table grids.</li>
+    </ol>
+    <h3>What changed from v1</h3>
+    <ul>
+      <li>Real spacing: blank lines and the app's 30 pt lines. v1 was tighter than the app can be.</li>
+      <li>The gray passes the readability rule (about 4.8:1). Increase Contrast turns symbols back to full ink.</li>
+      <li>Tables in Write are plain monospaced rows with gray pipes. They line up only when the rows are padded, which the table tidy-up does. The editable grid is gone from this plan.</li>
+      <li>Removed things nobody decided: crossed-out tasks in Write, smaller front matter, the fade between modes.</li>
+      <li>Added the hard cases: a <code># comment</code> inside code that must not become a heading, headings 4 to 6, a nested list, and Japanese text.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<script>
+const NOTE = `---
+title: Field report on the harbour survey at the east quay
+date: 2026-12-20
+author: Sample Writer
+status: draft
+tags: [survey, harbour]
+---
+
+# Field report on the harbour survey at the east quay
+
+> [!NOTE]
+> This is a sample note made for a review. It is long on purpose.
+
+A short opening paragraph that says what the report is about. The survey ran for three weeks in November and covered the east quay, the dry dock and the ferry landing. This paragraph has **bold**, *italic*, \`inline code\`, a [link](https://example.com/survey) and a footnote marker.[^1]
+
+## Summary
+
+- [x] Walk the quay at low tide
+- [ ] Measure the gate leak
+  - [ ] North side
+  - [ ] South side
+- [ ] Photograph every fender
+
+## Sites
+
+| Site          | Visits | Condition |
+| ------------- | ------ | --------- |
+| East quay     | 6      | Good      |
+| Dry dock      | 4      | Poor      |
+| Ferry landing | 5      | Fair      |
+
+### Section 1: observations from week 1
+
+The tide came in slowly that morning and the water at the gate rose by a hand's width every ten minutes. We marked the wall with chalk and wrote the times in the notebook.
+
+#### Detail 1.1
+
+満潮の前に東の岸壁を歩き、防舷材の傷み具合を一つずつ記録した。乾ドックの門扉からの漏水は、思ったより少なかった。
+
+##### Notes for next time
+
+Bring a second tape and start an hour earlier.
+
+###### Small print
+
+\`\`\`python
+# measured at low tide
+flow = litres / minutes
+\`\`\``;
+
+const LINES = NOTE.split("\n");
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const M = s => `<span class="mk">${esc(s)}</span>`;
+const S = { page: "today", fm: "block", hash: "inline", delay: 0 };
+
+function inline(s, write) {
+  let out = "", i = 0, m;
+  const re = /(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(`([^`]+)`)|(\[([^\]]+)\]\(([^)]+)\))|(\[\^(\d+)\])/g;
+  while ((m = re.exec(s))) {
+    out += esc(s.slice(i, m.index)); i = re.lastIndex;
+    if (m[1]) out += write ? `${M("**")}<b>${esc(m[2])}</b>${M("**")}` : `<b>${esc(m[2])}</b>`;
+    else if (m[3]) out += write ? `${M("*")}<i>${esc(m[4])}</i>${M("*")}` : `<i>${esc(m[4])}</i>`;
+    else if (m[5]) out += write ? `${M("`")}<code>${esc(m[6])}</code>${M("`")}` : `<code>${esc(m[6])}</code>`;
+    else if (m[7]) out += write ? `${M("[")}<a>${esc(m[8])}</a>${M("](" + m[9] + ")")}` : `<a>${esc(m[8])}</a>`;
+    else if (m[10]) out += write ? M(`[^${m[11]}]`) : `<sup>${m[11]}</sup>`;
+  }
+  return out + esc(s.slice(i));
+}
+
+/* ---------- Write: one element per source line ---------- */
+function renderWrite(lines, { hang, caret } = {}) {
+  const out = [];
+  let i = 0;
+  if (lines[0] === "---") {
+    const end = lines.indexOf("---", 1);
+    if (S.fm === "row") {
+      const kv = lines.slice(1, end).map(l => { const c = l.indexOf(":"); return `${esc(l.slice(0, c))} <b>${esc(l.slice(c + 1).trim().replace(/^\[|\]$/g, ""))}</b>`; });
+      out.push(`<div class="wl props" onclick="S.fm='block'; syncSeg('fmSeg','block'); drawAll()">${kv.join("  ·  ")}  ⌄</div>`);
+    } else {
+      for (let k = 0; k <= end; k++) out.push(`<div class="wl fm">${esc(lines[k])}</div>`);
+    }
+    i = end + 1;
+  }
+  let inCode = false, codeStart = 0;
+  for (; i < lines.length; i++) {
+    const l = lines[i], last = i === lines.length - 1;
+    const c = caret && last ? `<span class="caret"></span>` : "";
+    let m;
+    if (l.startsWith("```")) {
+      const cls = inCode ? "code last" : "code first";
+      out.push(`<div class="wl ${cls}">${M(l)}${c}</div>`); inCode = !inCode; continue;
+    }
+    if (inCode) { out.push(`<div class="wl code">${esc(l)}${c}</div>`); continue; }   // fence-aware: "# comment" stays code
+    if (l === "") { out.push(`<div class="wl blank">${c}</div>`); continue; }
+    if ((m = l.match(/^(#{1,6}) (.*)$/))) {
+      const lv = m[1].length;
+      const hashes = hang ? `<span class="mk hang">${m[1]}</span>` : `${M(m[1])} `;
+      out.push(`<div class="wl h l${lv}">${hashes}${inline(m[2], true)}${c}</div>`); continue;
+    }
+    if (l.startsWith(">")) { const mm = l.match(/^(>\s?)(.*)$/); out.push(`<div class="wl quote">${M(mm[1])}${/^\[!\w+\]$/.test(mm[2]) ? M(mm[2]) : inline(mm[2], true)}${c}</div>`); continue; }
+    if ((m = l.match(/^(\s*)([-*] \[[ x]\] |[-*] |\d+\. )(.*)$/))) { out.push(`<div class="wl">${esc(m[1])}${M(m[2])}${inline(m[3], true)}${c}</div>`); continue; }
+    if (l.startsWith("|")) { out.push(`<div class="wl tbl">${esc(l).replace(/\|/g, '<span class="mk">|</span>').replace(/-{3,}/g, x => `<span class="mk">${x}</span>`)}${c}</div>`); continue; }
+    out.push(`<div class="wl">${inline(l, true)}${c}</div>`);
+  }
+  return out.join("");
+}
+
+/* ---------- Read: today's rendered look ---------- */
+function renderRead(lines) {
+  let html = "", i = 0;
+  if (lines[0] === "---") {
+    const end = lines.indexOf("---", 1);
+    const fm = lines.slice(1, end), get = k => (fm.find(l => l.startsWith(k + ":")) || "").slice(k.length + 1).trim();
+    html += `<div class="head">Dec 20, 2026 · ${esc(get("author"))}</div>`;
+    i = end + 1;
+  }
+  while (i < lines.length) {
+    const l = lines[i]; let m;
+    if (l === "") { i++; continue; }
+    if ((m = l.match(/^(#{1,6}) (.*)$/))) { html += `<div class="hd l${m[1].length}">${inline(m[2], false)}</div>`; i++; continue; }
+    if (l.startsWith("> [!")) {
+      const kind = l.match(/\[!(\w+)\]/)[1], body = []; i++;
+      while (i < lines.length && lines[i].startsWith(">")) { body.push(lines[i].replace(/^>\s?/, "")); i++; }
+      html += `<div class="callout"><div class="t">ⓘ ${kind[0] + kind.slice(1).toLowerCase()}</div>${body.map(b => inline(b, false)).join(" ")}</div>`; continue;
+    }
+    if (/^\s*- \[[ x]\] /.test(l)) {
+      html += `<div class="tasks">`;
+      while (i < lines.length && (m = lines[i].match(/^(\s*)- \[( |x)\] (.*)$/))) {
+        const done = m[2] === "x";
+        html += `<div class="task${m[1] ? " sub" : ""}${done ? " done" : ""}"><span class="box${done ? " done" : ""}"></span><span class="t">${inline(m[3], false)}</span></div>`; i++;
+      }
+      html += `</div>`; continue;
+    }
+    if (l.startsWith("|")) {
+      const rows = []; while (i < lines.length && lines[i].startsWith("|")) { rows.push(lines[i]); i++; }
+      const cells = r => r.split("|").slice(1, -1).map(x => x.trim());
+      const body = rows.filter((_, k) => k !== 1);
+      html += `<table><tr>${cells(body[0]).map(x => `<th>${esc(x)}</th>`).join("")}</tr>${body.slice(1).map(r => `<tr>${cells(r).map(x => `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table>`; continue;
+    }
+    if (l.startsWith("```")) {
+      const code = []; i++;
+      while (i < lines.length && !lines[i].startsWith("```")) { code.push(lines[i]); i++; }
+      i++; html += `<pre>${esc(code.join("\n"))}</pre>`; continue;
+    }
+    html += `<p>${inline(l, false)}</p>`; i++;
+  }
+  return html;
+}
+
+/* ---------- page settings ---------- */
+const PAGES = {
+  today: { "--lh": "30px", "--ls": ".5px", "--pg": "12px", "--blank": "42px", "--col": "820px", "--rgap": "22px",
+           "--h1": "28px", "--h2": "20px", "--h3": "19px", "--h4": "18px", "--h5": "17px", "--h6": "17px", "--hgap": "30px" },
+  tight: { "--lh": "26px", "--ls": "0px", "--pg": "8px", "--blank": "13px", "--col": "600px", "--rgap": "14px",
+           "--h1": "28px", "--h2": "23px", "--h3": "20px", "--h4": "18px", "--h5": "17px", "--h6": "17px", "--hgap": "34px" }
+};
+function applyPage() { Object.entries(PAGES[S.page]).forEach(([k, v]) => document.documentElement.style.setProperty(k, v)); }
+
+let macMode = "write";
+function drawAll() {
+  applyPage();
+  const mac = document.getElementById("macDoc");
+  mac.className = "doc " + (macMode === "write" ? "w" : "r");
+  mac.innerHTML = macMode === "write" ? renderWrite(LINES, { hang: true }) : renderRead(LINES);
+  const pw = document.getElementById("phoneWrite");
+  pw.className = "doc w"; pw.style.paddingLeft = S.hash === "margin" ? "20px" : "20px";
+  pw.innerHTML = renderWrite(LINES, { hang: S.hash === "margin" });
+  const pr = document.getElementById("phoneRead");
+  pr.className = "doc r"; pr.innerHTML = renderRead(LINES);
+}
+
+function syncSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
+function seg(id, fn) {
+  document.getElementById(id).addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    document.querySelectorAll(`#${id} button`).forEach(x => x.classList.toggle("on", x === b));
+    fn(b);
+  });
+}
+seg("pageSeg", b => { S.page = b.dataset.v; drawAll(); });
+seg("fontSeg", b => document.documentElement.style.setProperty("--font", b.dataset.f));
+seg("themeSeg", b => document.body.classList.toggle("dark", b.dataset.v === "dark"));
+seg("contrastSeg", b => document.body.classList.toggle("contrast", b.dataset.v === "on"));
+seg("fmSeg", b => { S.fm = b.dataset.v; drawAll(); });
+seg("hashSeg", b => { S.hash = b.dataset.v; drawAll(); });
+seg("macMode", b => { macMode = b.dataset.v === "write" ? "write" : "read"; drawAll(); });
+seg("delaySeg", b => { S.delay = +b.dataset.v; playTyping(); });
+
+/* ---------- typing demo ---------- */
+const START = ["We walked the east quay first. The fenders were worn but holding.", ""];
+const SCRIPT = ["## This afternoon", "", "- [ ] Belém Tower", "- [ ] Buy tickets"];
+let timer, styleTimer;
+function playTyping() {
+  clearTimeout(timer); clearTimeout(styleTimer);
+  const el = document.getElementById("typeDoc"); el.className = "doc w";
+  let done = START.slice(), li = 0, ci = 0, styled = true;
+  const show = cur => {
+    const lines = done.concat([cur]);
+    if (styled) el.innerHTML = renderWrite(lines, { caret: true });
+    else { // engine hasn't restyled yet: the current line is still plain body text
+      const html = renderWrite(done, {}) + `<div class="wl">${esc(cur)}<span class="caret"></span></div>`;
+      el.innerHTML = html;
+    }
+  };
+  const step = () => {
+    if (li >= SCRIPT.length) return;
+    const target = SCRIPT[li];
+    if (target === "") { done.push(""); li++; timer = setTimeout(step, 300); show(""); return; }
+    ci++;
+    const cur = target.slice(0, ci);
+    if (S.delay) { styled = false; clearTimeout(styleTimer); styleTimer = setTimeout(() => { styled = true; show(cur); }, S.delay); }
+    show(cur);
+    if (ci >= target.length) { done.push(target); li++; ci = 0; timer = setTimeout(step, 650); }
+    else timer = setTimeout(step, ci <= 3 ? 320 : 90);
+  };
+  show("");
+  timer = setTimeout(step, 700);
+}
+document.getElementById("replay").addEventListener("click", playTyping);
+
+drawAll();
+playTyping();
+</script>
+</body>
+</html>

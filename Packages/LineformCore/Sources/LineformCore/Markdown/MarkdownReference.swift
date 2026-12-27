@@ -155,7 +155,7 @@ public struct MarkdownReference {
                 explanation: String(localized: "Inside a table, moves to the next cell. Shift-Tab goes back.", bundle: bundle),
                 rendersSyntaxAsCode: false),
             Row(identifier: "block-spacing", syntax: String(localized: "Block Spacing", bundle: bundle),
-                explanation: String(localized: "Adds space around blocks in Read and Preview.", bundle: bundle),
+                explanation: String(localized: "Adds space between paragraphs and around blocks.", bundle: bundle),
                 rendersSyntaxAsCode: false),
         ]),
         Section(id: "diagrams", title: String(localized: "Diagrams", bundle: bundle), rows: [

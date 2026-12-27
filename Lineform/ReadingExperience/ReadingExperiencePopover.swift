@@ -24,7 +24,6 @@ struct ReadingExperienceInspector: View {
         "Font Size",
         "Line Height",
         "Block Spacing",
-        "(Read / Preview)",
         "Letter Spacing",
         "Column Width",
         "Line Focus",
@@ -127,7 +126,6 @@ struct ReadingExperienceInspector: View {
 
                 InspectorSliderRow(
                     title: String(localized: "Block Spacing"),
-                    subtitle: String(localized: "(Read / Preview)"),
                     valueText: Self.valueText(for: \.paragraphSpacing, in: store.activeProfile),
                     value: numericBinding(\.paragraphSpacing, range: ReadingExperienceControls.blockSpacingRange),
                     range: ReadingExperienceControls.blockSpacingRange

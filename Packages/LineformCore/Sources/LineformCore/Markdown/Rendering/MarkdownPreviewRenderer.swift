@@ -49,14 +49,6 @@ public struct MarkdownPreviewRenderer {
     /// Table cell text renders at this fraction of the reading font size — denser than prose, but
     /// still relative so it scales with the user's size setting. Dial-able.
     public static let tableTextScale: CGFloat = 0.9
-    private static let headingSizeBoosts: [Int: CGFloat] = [
-        1: 11,
-        2: 3,
-        3: 2,
-        4: 1,
-        5: 0,
-        6: 0
-    ]
 
     public init() {}
 
@@ -1264,19 +1256,8 @@ public struct MarkdownPreviewRenderer {
 
     private func headingAttributes(level: Int, profile: ReadingProfile, usesBlockSpacing: Bool, headingScale: CGFloat = 1.0) -> [NSAttributedString.Key: Any] {
         let theme = Theme.theme(for: profile)
-        // `resolved(for:)`, not `option(for:)?` + a bare `?? .systemFont(…)` tail: a RETIRED
-        // FontID resolves to nil here. The tail renders the SAME face today (the default option
-        // is SF Pro), so this is forward insurance against the next retirement — not a fix for a
-        // visible defect. See `FontOption.resolved(for:)`.
-        let bodyFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
-        let sizeBoost = Self.headingSizeBoosts[level] ?? 0
-        let headingFont = lineformFont(bodyFont, adding: .bold)
-        var resolvedHeadingFont = Self.font(headingFont, size: bodyFont.pointSize + sizeBoost * headingScale)
-        // Atkinson's title (#) is a lighter bold; every other font keeps its bold.
-        if level == 1, AtkinsonNextFace.isNext(resolvedHeadingFont),
-           let lighter = AtkinsonNextFace.font(size: resolvedHeadingFont.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
-            resolvedHeadingFont = lighter
-        }
+        // One heading font for Read and Write (`MarkdownTextStyle.headingFont`).
+        let resolvedHeadingFont = MarkdownTextStyle.headingFont(level: level, profile: profile, scale: headingScale)
         let paragraphStyle = MarkdownTextStyle.headingParagraphStyle(
             for: profile, font: resolvedHeadingFont,
             blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) + 4 : 0

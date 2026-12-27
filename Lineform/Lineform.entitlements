@@ -36,6 +36,11 @@
 	<array>
 		<string>iCloud.com.lineform.app</string>
 	</array>
+	<!-- Apple's age range at launch (AB 1043, 2027-01-01; AgeSignalCheck). Release only, like
+	     iCloud: an ad-hoc Debug build cannot carry it. The App ID needs the Declared Age Range
+	     capability and the profile must be regenerated before the next archive. -->
+	<key>com.apple.developer.declared-age-range</key>
+	<true/>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>$(TeamIdentifierPrefix)com.lineform.app</string>
 </dict>

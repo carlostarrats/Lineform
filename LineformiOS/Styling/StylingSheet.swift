@@ -76,7 +76,6 @@ struct StylingSheet: View {
     static var fontSizeTitle: String { String(localized: "Font Size") }
     static var lineHeightTitle: String { String(localized: "Line Height") }
     static var blockSpacingTitle: String { String(localized: "Block Spacing") }
-    static var blockSpacingQualifier: String { String(localized: "(Read / Preview)") }
     static var letterSpacingTitle: String { String(localized: "Letter Spacing") }
     static var columnWidthTitle: String { String(localized: "Column Width") }
     static var readingRulerTitle: String { String(localized: "Reading Ruler") }
@@ -108,7 +107,6 @@ struct StylingSheet: View {
             fontSizeTitle,
             lineHeightTitle,
             blockSpacingTitle,
-            blockSpacingQualifier,
             letterSpacingTitle,
             columnWidthTitle,
             lineFocusTitle,
@@ -204,12 +202,7 @@ struct StylingSheet: View {
 
                     sliderRow(Self.fontSizeTitle, \.fontSize, ReadingExperienceControls.fontSizeRange)
                     sliderRow(Self.lineHeightTitle, \.lineHeightMultiple, ReadingExperienceControls.lineHeightRange)
-                    sliderRow(
-                        Self.blockSpacingTitle,
-                        subtitle: Self.blockSpacingQualifier,
-                        \.paragraphSpacing,
-                        ReadingExperienceControls.blockSpacingRange
-                    )
+                    sliderRow(Self.blockSpacingTitle, \.paragraphSpacing, ReadingExperienceControls.blockSpacingRange)
                     sliderRow(Self.letterSpacingTitle, \.letterSpacing, ReadingExperienceControls.letterSpacingRange)
                     sliderRow(Self.columnWidthTitle, \.columnWidth, ReadingExperienceControls.columnWidthRange)
 

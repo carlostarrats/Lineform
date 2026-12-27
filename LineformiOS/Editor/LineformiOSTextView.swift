@@ -64,6 +64,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var needsSpellingUnderlineRedraw = false
         var lastHighlightedTokenRange: NSRange?
         var needsFullHighlight = false
+        /// Styled Write's per-edit line check, shared with the Mac (`MarkdownWriteLineTracker`).
+        let lineTracker = MarkdownWriteLineTracker()
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
         let pageInsets = PageInsets()
@@ -281,6 +283,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         textView.observeKeyboardForTypewriterMode()
         textView.observeTextStorageForSpellCheck()
         textView.observeTextStorageForHistory()
+        textView.observeTextStorageForLineLayout()
         textView.observeTextStorageForChangeMarks()
         textView.configureImagePasteAndDrop()
         textView.configureEmbeddedImageFolds()
@@ -540,16 +543,27 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             around = NSRange(location: 0, length: 0)
         }
         let preScope = MarkdownTokenScope.scopedTokenRange(in: ns, around: around, margin: Self.highlightMargin)
-        let styled = NSTextStorage(string: text, attributes: attributes)
-        MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope)
+        // A plain attributed string, not an `NSTextStorage`: a text storage fixes its fonts
+        // lazily, so 1 MB of Japanese (kanji, kana and `、。` each fall back to a different font)
+        // arrived as ~300,000 font runs, and UITextView inserted them one by one into a storage
+        // already holding as many: a 69 s freeze on a reload with the page near the end
+        // (measured 2026-12-26). Unfixed, it arrives as a few runs and is fixed once in place.
+        let styled = NSMutableAttributedString(string: text, attributes: attributes)
+        MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope, writeLayout: true)
+        // A note opens with its front matter folded to one line (a reload of a note already
+        // showing front matter keeps it open or folded as it was).
+        let foldsFrontMatter = isNewDocument || frontMatterFold.block == nil
+        if foldsFrontMatter { reloadFrontMatterFold(for: text) }
         state.isReplacingWholeText = true
         attributedText = styled
         state.isReplacingWholeText = false
+        state.lineTracker.reset()
         typingAttributes = attributes
         let length = (text as NSString).length
         let location = min(selection.location, length)
         // The app's own selection (a position restore): it never raises the selection row.
         selectProgrammatically(NSRange(location: location, length: min(selection.length, length - location)))
+        updateFrontMatterFoldForSelection(snappingOut: foldsFrontMatter)
         if isNewDocument {
             // No persistent restore of the old document may pull the page back down.
             state.persistentScrollTarget = nil
@@ -569,8 +583,10 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         for _ in 0..<2 where abs(contentOffset.y + adjustedContentInset.top) > 0.5 {
             setContentOffset(CGPoint(x: contentOffset.x, y: -adjustedContentInset.top), animated: false)
         }
+        // The caret the note opened with (after a folded front matter, not always 0).
+        let openingCaret = selectedRange
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isTracking, !self.isDecelerating, self.selectedRange == NSRange(location: 0, length: 0) else { return }
+            guard let self, !self.isTracking, !self.isDecelerating, self.selectedRange == openingCaret else { return }
             let top = -self.adjustedContentInset.top
             if abs(self.contentOffset.y - top) > 0.5 {
                 self.setContentOffset(CGPoint(x: self.contentOffset.x, y: top), animated: false)
@@ -589,7 +605,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
+        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope, writeLayout: true,
+                                  protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         // After the token colours, in the same scope: the lighter AI ink.
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
@@ -607,7 +624,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -623,7 +641,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             return
         }
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -641,7 +660,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         if let last = lastHighlightedTokenRange, MarkdownTokenScope.range(last, covers: scope) {
             return
         }
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -650,10 +670,43 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// Called for every text change: schedules the typing-delay pass and the spell-check pass,
     /// never a synchronous one.
     func textDidChangeForHighlighting() {
+        fixLineLayoutAfterEdit()
         let selector = #selector(refreshHighlightingAfterTypingDelay)
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: selector, object: nil)
         perform(selector, with: nil, afterDelay: Self.typingHighlightDelay, inModes: [.common])
         scheduleSpellCheck()
+    }
+
+    /// The instant half of Write's line layout: every line the edit touched gets its heading size
+    /// now (`MarkdownWriteLineTracker`, shared with the Mac). Skipped while an input method is
+    /// composing; the pause pass catches up.
+    func fixLineLayoutAfterEdit() {
+        guard markedTextRange == nil else { return }
+        guard let caretLine = state.lineTracker.fix(textStorage, profile: profile, caret: selectedRange.location) else { return }
+        // After the storage's `endEditing`: setting typing attributes can make the view lay out.
+        typingAttributes = MarkdownWriteLineTracker.typingAttributes(for: caretLine, profile: profile)
+    }
+
+    /// The writer is about to replace `range` (Return, typing, Delete, paste, a rule edit).
+    func noteLineLayoutReplacing(_ range: NSRange, replacementLength: Int) {
+        state.lineTracker.noteReplacing(range, replacementLength: replacementLength, in: textStorage.string as NSString)
+    }
+
+    func observeTextStorageForLineLayout() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(textStorageDidProcessEditingForLineLayout(_:)),
+            name: NSTextStorage.didProcessEditingNotification,
+            object: textStorage
+        )
+    }
+
+    @objc private func textStorageDidProcessEditingForLineLayout(_ notification: Notification) {
+        let storage = textStorage
+        guard storage.editedMask.contains(.editedCharacters), !state.isReplacingWholeText else { return }
+        state.lineTracker.storageDidProcessEditing(
+            editedRange: storage.editedRange, changeInLength: storage.changeInLength, textLength: storage.length,
+            untracked: undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit)
     }
 
     /// Called from `scrollViewDidScroll` and on a size change.

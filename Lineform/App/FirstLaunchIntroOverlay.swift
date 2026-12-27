@@ -122,6 +122,10 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
             if showsWhatsNew {
                 WhatsNewPresenter.shared.showWhenWindowAppears()
             }
+            // Apple's age-range ask (AB 1043), once per launch, over the first writing window.
+            if !AnnouncementStore.isRunningUnderTests {
+                AgeSignalCheck.runWhenWindowAppears()
+            }
             #if DEBUG
             // Checking the welcome card on its own, without the full-screen intro.
             if ProcessInfo.processInfo.environment["LINEFORM_SHOW_FIRST_LAUNCH_WELCOME"] == "1" {
@@ -591,6 +595,14 @@ struct FirstLaunchIntroWebView: NSViewRepresentable {
         if let script = Self.localizationUserScript() {
             configuration.userContentController.addUserScript(script)
         }
+        // Before the intro's script makes its WebGL context: draw the colour field premultiplied
+        // so it shows as the lavender melt (as on the iPhone and lineform.app), not grey, at the
+        // iPhone welcome's colour strength (FirstRunLineView.colorBoost).
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.lineformIntroPremultiplied = true; window.lineformIntroColorBoost = 1.8;",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
 
         let webView = FirstLaunchIntroArtworkWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
@@ -611,7 +623,7 @@ struct FirstLaunchIntroWebView: NSViewRepresentable {
     /// falls back to the page's own English text rather than crashing first launch.
     private static func localizationUserScript() -> WKUserScript? {
         let l10n: [String: String] = [
-            "tagline": String(localized: "Simple markdown editing"),
+            "tagline": String(localized: "Calm Markdown writing"),
             "replay": String(localized: "Replay")
         ]
         guard

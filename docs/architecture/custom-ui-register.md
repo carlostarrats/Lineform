@@ -85,5 +85,6 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 
 | Piece | Imitates / replaces | Where | Why custom | Re-check after an OS redesign |
 | --- | --- | --- | --- | --- |
+| Front matter summary line (Write) | A collapsed disclosure row | Drawn in `drawBackground`: `Lineform/Editor/LineformTextView+EmbeddedImages.swift` (`drawFrontMatterSummary`), `LineformiOS/Editor/LineformiOSTextView+EmbeddedImages.swift` (`EmbeddedFoldLayoutManager`) | Layout-only fold of text the writer edits in place | Body ink at 0.6, truncation, line height |
 | Highlighter selection model | System selection colour | `Packages/LineformCore/Sources/LineformCore/Editor/HighlighterSelection.swift` | One definition for both apps' marker strokes and caret | Colour next to the new system selection and accent |
 | Task checkboxes in Read | Native checkboxes | The task-checkbox attachment in `Packages/LineformCore/Sources/LineformCore/Markdown/Rendering/MarkdownPreviewRenderer.swift` (SF Symbols `square` / `checkmark.square.fill`) | Drawn inside rendered text | Symbol shapes vs. the new checkbox look |
