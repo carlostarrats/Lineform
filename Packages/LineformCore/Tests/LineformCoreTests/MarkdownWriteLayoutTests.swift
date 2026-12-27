@@ -97,6 +97,12 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         // One typed at 15, inside the first.
         XCTAssertEqual(MarkdownWriteLayout.shifted(ranges, editedRange: NSRange(location: 15, length: 1), changeInLength: 1),
                        [NSRange(location: 10, length: 21), NSRange(location: 51, length: 10)])
+        // An unclosed block runs to the end: text typed at the end joins it.
+        XCTAssertEqual(MarkdownWriteLayout.shifted([NSRange(location: 10, length: 20)], editedRange: NSRange(location: 30, length: 3),
+                                                   changeInLength: 3, endsOpen: true, textLength: 33),
+                       [NSRange(location: 10, length: 23)])
+        XCTAssertTrue(MarkdownWriteLayout.protectedRangesAndOpenEnd(in: "a\n```\ncode\n").endsOpen)
+        XCTAssertFalse(MarkdownWriteLayout.protectedRangesAndOpenEnd(in: "a\n```\ncode\n```\n").endsOpen)
         XCTAssertTrue(MarkdownWriteLayout.isProtected(55, in: ranges))
         XCTAssertFalse(MarkdownWriteLayout.isProtected(30, in: ranges))
         XCTAssertFalse(MarkdownWriteLayout.isProtected(9, in: ranges))

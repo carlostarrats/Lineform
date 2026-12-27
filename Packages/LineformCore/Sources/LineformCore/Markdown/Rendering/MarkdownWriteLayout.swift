@@ -76,6 +76,12 @@ public enum MarkdownWriteLayout {
     /// searches. Same open/close rule as `MarkdownWritingToolsProtection.fencedCodeRanges`
     /// (`MermaidFence`, closing checked before opening).
     public static func protectedRanges(in text: NSString) -> [NSRange] {
+        protectedRangesAndOpenEnd(in: text).ranges
+    }
+
+    /// `protectedRanges`, and whether the last one is a code block never closed (it runs to the
+    /// end of the text and so grows with text added at the end).
+    public static func protectedRangesAndOpenEnd(in text: NSString) -> (ranges: [NSRange], endsOpen: Bool) {
         var ranges: [NSRange] = []
         if let frontMatter = MarkdownFrontMatter.range(in: text) { ranges.append(frontMatter) }
         var fenceLines: [Int] = []
@@ -89,7 +95,7 @@ public enum MarkdownWriteLayout {
                 from = Self.lineBounds(text, lineStart: found.location).next
             }
         }
-        guard !fenceLines.isEmpty else { return ranges }
+        guard !fenceLines.isEmpty else { return (ranges, false) }
         var open: (start: Int, character: unichar, length: Int)?
         var previous = -1
         for lineStart in fenceLines.sorted() where lineStart != previous {
@@ -107,7 +113,7 @@ public enum MarkdownWriteLayout {
             }
         }
         if let current = open { ranges.append(NSRange(location: current.start, length: text.length - current.start)) }
-        return ranges.sorted { $0.location < $1.location }
+        return (ranges.sorted { $0.location < $1.location }, open != nil)
     }
 
     /// Every heading line starting inside `scope` (line-snapped by the caller), with
@@ -209,9 +215,12 @@ public enum MarkdownWriteLayout {
 
     /// `ranges` after an edit that changed no fence or front matter line: ranges after the edit
     /// move by `changeInLength`, one holding it grows or shrinks with it.
-    public static func shifted(_ ranges: [NSRange], editedRange: NSRange, changeInLength: Int) -> [NSRange] {
+    /// `endsOpen`: the last range is an unclosed code block, which runs to the end of the text, so
+    /// it still does after the edit (`textLength`: the text's length after it).
+    public static func shifted(_ ranges: [NSRange], editedRange: NSRange, changeInLength: Int,
+                               endsOpen: Bool = false, textLength: Int? = nil) -> [NSRange] {
         let before = NSRange(location: editedRange.location, length: max(0, editedRange.length - changeInLength))
-        return ranges.compactMap { range in
+        var result = ranges.compactMap { range -> NSRange? in
             if NSMaxRange(range) <= before.location { return range }
             if range.location >= NSMaxRange(before) {
                 return NSRange(location: range.location + changeInLength, length: range.length)
@@ -219,6 +228,10 @@ public enum MarkdownWriteLayout {
             let length = range.length + changeInLength
             return length > 0 ? NSRange(location: range.location, length: length) : nil
         }
+        if endsOpen, let textLength, let last = result.last, last.location < textLength {
+            result[result.count - 1] = NSRange(location: last.location, length: textLength - last.location)
+        }
+        return result
     }
 
     /// Whether text holds something that opens or closes a code block or the front matter

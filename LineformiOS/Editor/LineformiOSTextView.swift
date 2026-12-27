@@ -70,6 +70,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var lineLayoutEdit: NSRange?
         var lineLayoutNeedsWholeCheck = false
         var protectedLineRanges: [NSRange]?
+        var protectedLineRangesEndOpen = false
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
         let pageInsets = PageInsets()
@@ -688,6 +689,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         guard text.length > 0 else { return }
         var whole = state.lineLayoutNeedsWholeCheck
         state.lineLayoutNeedsWholeCheck = false
+        // Where code blocks were before this edit (moved along with it); nil: not known.
+        let before = state.protectedLineRanges
         var lines: [(range: NSRange, line: MarkdownWriteLayout.Line?)] = []
         var location = min(edit.location, text.length)
         let end = min(NSMaxRange(edit), text.length)
@@ -705,7 +708,6 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         if whole {
             // Code blocks before this edit (moved along with it) and after: only where they
             // disagree can a heading have turned into code or back. Unknown before: everywhere.
-            let before = state.protectedLineRanges
             state.protectedLineRanges = nil
             let protected = protectedLineRanges(in: text)
             let spans = before.map { MarkdownWriteLayout.changedSpans($0, protected) }
@@ -715,12 +717,19 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
                     ($0.range, MarkdownWriteLayout.isProtected($0.range.location, in: protected) ? nil : $0.line)
                 }
             }
-            // And every line of the edit itself (a paste brings its own headings).
+            // And every line of the edit itself (a paste brings its own headings). A line longer
+            // than the per-line limit is a paragraph, never a heading to find here: skip it.
             var location = min(edit.location, text.length)
-            while let found = MarkdownWriteLayout.line(in: text, at: location, protected: protected), found.range.length > 0 {
-                lines.append(found)
-                location = NSMaxRange(found.range)
-                if location > end || location >= text.length { break }
+            while location < text.length, location <= end {
+                if let found = MarkdownWriteLayout.line(in: text, at: location, protected: protected) {
+                    guard found.range.length > 0 else { break }
+                    lines.append(found)
+                    location = NSMaxRange(found.range)
+                } else {
+                    let newline = text.range(of: "\n", options: .literal, range: NSRange(location: location, length: text.length - location))
+                    guard newline.location != NSNotFound else { break }
+                    location = newline.location + 1
+                }
             }
         }
         let base = MarkdownTextStyle.baseAttributes(for: profile)
@@ -753,9 +762,10 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// The remembered code blocks and front matter, found again when unknown.
     private func protectedLineRanges(in text: NSString) -> [NSRange] {
         if let known = state.protectedLineRanges { return known }
-        let found = MarkdownWriteLayout.protectedRanges(in: text)
-        state.protectedLineRanges = found
-        return found
+        let found = MarkdownWriteLayout.protectedRangesAndOpenEnd(in: text)
+        state.protectedLineRanges = found.ranges
+        state.protectedLineRangesEndOpen = found.endsOpen
+        return found.ranges
     }
 
     /// A line that is (or now looks like) a fence or a `---` delimiter: lines below may have
@@ -779,6 +789,23 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         if range.length > Self.lineLayoutLocalLimit || replacementLength > Self.lineLayoutLocalLimit
             || (range.length > 0 && MarkdownWriteLayout.mayChangeBlocks(text.substring(with: range) as NSString)) {
             state.lineLayoutNeedsWholeCheck = true
+            return
+        }
+        // A line the edit touches that IS a fence or `---` line now: changing it (one backtick
+        // deleted, a character typed before it, a join) can open or close a block.
+        var location = range.location
+        while true {
+            guard let line = MarkdownWriteLayout.line(in: text, at: location, protected: []) else {
+                state.lineLayoutNeedsWholeCheck = true // too long to read: assume the worst
+                return
+            }
+            if line.range.length > 0, Self.changesBlocks(text, line: line.range) {
+                state.lineLayoutNeedsWholeCheck = true
+                return
+            }
+            let next = NSMaxRange(line.range)
+            guard line.range.length > 0, next <= NSMaxRange(range), next < text.length else { return }
+            location = next
         }
     }
 
@@ -801,7 +828,9 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         guard edited.location != NSNotFound else { return }
         let delta = storage.changeInLength
         if let known = state.protectedLineRanges {
-            state.protectedLineRanges = MarkdownWriteLayout.shifted(known, editedRange: edited, changeInLength: delta)
+            state.protectedLineRanges = MarkdownWriteLayout.shifted(
+                known, editedRange: edited, changeInLength: delta,
+                endsOpen: state.protectedLineRangesEndOpen, textLength: storage.length)
         }
         if let pending = state.lineLayoutEdit {
             // An earlier edit not yet checked: cover both (its end moved with this edit's length).

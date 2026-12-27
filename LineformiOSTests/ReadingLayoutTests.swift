@@ -217,6 +217,65 @@ final class ReadingLayoutTests: XCTestCase {
         edit(NSRange(location: end, length: 0), "```\n# comment\n```\n")
         XCTAssertNil(level(at: ns.range(of: "# comment").location))
     }
+
+    /// Fable's round-2 cases, typed one key at a time: after every keystroke, before any pause,
+    /// each line's size must match a full check of the note.
+    func testEveryKeystrokeMatchesAFullCheck() {
+        let filler = String(repeating: "Prose line.\n", count: 300)
+        let long = String(repeating: "word ", count: 1_000) // a 5,000-character paragraph
+        let textView = LineformTextView.make(profile: .original)
+        textView.frame = CGRect(x: 0, y: 0, width: 393, height: 700)
+        var ns: NSString { textView.textStorage.string as NSString }
+        func assertMatches(_ step: String, file: StaticString = #filePath, line: UInt = #line) {
+            let protected = MarkdownWriteLayout.protectedRanges(in: ns)
+            for (range, heading) in MarkdownWriteLayout.headingShapedLines(in: ns, scope: NSRange(location: 0, length: ns.length)) {
+                let wanted = MarkdownWriteLayout.isProtected(range.location, in: protected) ? nil : heading.rawValue
+                let shown = textView.textStorage.attribute(.writeLine, at: range.location, effectiveRange: nil) as? Int
+                XCTAssertEqual(shown, wanted, "\(step): \(ns.substring(with: range).debugDescription)", file: file, line: line)
+            }
+        }
+        func type(_ string: String, at location: Int? = nil, _ step: String) {
+            var at = location ?? ns.length
+            for character in string {
+                let piece = String(character)
+                XCTAssertTrue(textView.applyRuleEdit(replacing: NSRange(location: at, length: 0), with: piece))
+                textView.textDidChangeForHighlighting()
+                at += (piece as NSString).length
+                assertMatches("\(step) after \(piece.debugDescription)")
+            }
+        }
+        func delete(_ range: NSRange, _ step: String) {
+            XCTAssertTrue(textView.applyRuleEdit(replacing: range, with: ""))
+            textView.textDidChangeForHighlighting()
+            assertMatches(step)
+        }
+
+        // 1. A code block at the end, never closed yet: its comment stays body text.
+        textView.setDocumentText("# Top\n" + filler)
+        type("```\n# x\n", "unclosed fence at the end")
+
+        // 2. One backtick of a fence deleted, a character typed before a fence, a fence joined
+        //    onto the line above.
+        textView.setDocumentText("# Top\n```\n# a\n```\n\n# Title\n" + filler + "## Far\n")
+        type("", "warm the cache")
+        type("x", at: ns.length, "fill the cache")
+        delete(NSRange(location: ns.range(of: "```").location, length: 1), "one backtick deleted")
+        type("`", at: ns.range(of: "``\n").location, "backtick restored")
+        type("x", at: ns.range(of: "```").location, "typed before the fence")
+        delete(NSRange(location: ns.range(of: "x```").location, length: 1), "removed again")
+        delete(NSRange(location: ns.range(of: "\n```").location, length: 1), "fence joined onto the line above")
+
+        // 3. The first edit after opening completes a fence.
+        textView.setDocumentText("``\n# a\n" + filler + "## Far\n")
+        type("`", at: 0, "third backtick as the first edit")
+
+        // 4. A paste holding a paragraph longer than the per-line limit.
+        textView.setDocumentText("# Top\n" + filler)
+        XCTAssertTrue(textView.applyRuleEdit(replacing: NSRange(location: ns.length, length: 0),
+                                             with: "# One\n\(long)\n# Two\n## Three\n"))
+        textView.textDidChangeForHighlighting()
+        assertMatches("paste with a long paragraph")
+    }
 }
 
 private struct NoEditor: Error {}
