@@ -147,7 +147,9 @@ the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules
   sets `typingAttributes` only after the storage's `endEditing`. `refreshMarkdownHighlighting`
   resets the tracker: a full pass leaves every line right.
 - Empty lines shrink at layout time in `EmbeddedImageFoldLayout`'s `shouldSetLineFragmentRect`
-  (`WriteEmptyLineLayout.shrink`); `applyTypography` sets the height. The AI review overlay's
+  (`WriteEmptyLineLayout.shrink`); `applyTypography` sets the height. Block Spacing moves it
+  (`MarkdownWriteLayout.emptyLineHeight`: a third of a body line at 0, half at the default, a full
+  line at the top), as on the iPhone. The AI review overlay's
   plain layout manager uses a `WriteEmptyLineLayout` delegate. Never a paragraph-style attribute
   (Japanese 100× slower).
 - Page: `PageDefaults` 1.3 / 0 / 8 and a 600 pt column on the Mac (was 1.5 / 0.5 / 12, 820).

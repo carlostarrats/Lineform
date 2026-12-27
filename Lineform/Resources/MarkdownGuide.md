@@ -57,6 +57,22 @@ switched off under Edit ▸ Spelling and Grammar.
 
 - **Diagrams**, in a fenced block marked `mermaid`.
 
+## Front Matter and Tags
+
+A note can start with front matter: a block of `key: value` lines between two `---` lines.
+
+    ---
+    title: Harbour survey
+    date: 2026-12-20
+    tags: [harbour, survey]
+    ---
+
+In Write it folds to one gray line; click it, or move the caret into it, to edit it.
+
+Tags come from `tags:` in the front matter and from `#tag` words in your text, such as `#draft`.
+A tag can't be only numbers, so `#12` is not a tag, and `# Heading` with a space is a heading.
+In All Files search, type `#` to pick a tag.
+
 ## Writing Tips
 
 - Use headings to shape the document outline.
