@@ -155,3 +155,8 @@ Fable round 3 fixes (2026-12-27):
   check (UIKit caps them and shows the large content viewer).
 - Proof: fast typing with Return still lands every letter (3×3 table 9 cells; 20-column table
   40 cells over two rows, all 1,980 cells checked).
+
+Fable round 4 fixes (2026-12-27): no text loss found (37,061 random round trips). The audit's
+Dynamic Type exception now covers only the Edit Table sheet's Cancel and Done, not every nav-bar
+button. `looksLikeRow` and `isDelimiterRow` look for the pipe scalar by scalar, like `split`
+(test: a row whose only pipe carries a combining mark).

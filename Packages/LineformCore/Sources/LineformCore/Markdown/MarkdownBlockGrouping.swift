@@ -110,16 +110,20 @@ public enum MarkdownTableParser {
     /// header line still begins with U+FEFF: `hasPrefix("|")` was then false, the leading pipe was
     /// not dropped, the header yielded one cell too many, and `locate` returned nil. Reformat
     /// became a silent no-op and Tab inserted a LITERAL TAB into the table row.
+    /// The pipe is looked for scalar by scalar, as `split` reads it: a row whose only pipe is
+    /// followed by a combining mark (one Character) is still a row.
     public static func looksLikeRow(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: markdownLineTrimCharacters)
-        return !trimmed.isEmpty && trimmed.contains("|")
+        return !trimmed.isEmpty && trimmed.unicodeScalars.contains("|")
     }
 
     /// A delimiter row: it must contain a pipe (a bare `---` with no pipe is a setext/thematic
     /// break, never a 1-column table delimiter), and every cell is dashes with optional
     /// leading/trailing colons (`:--`, `--:`, `:-:`, `---`).
     public static func isDelimiterRow(_ line: String) -> Bool {
-        guard line.contains("|") else { return false }
+        // Scalars, like `split`: `|` + a combining mark is one Character, so `String.contains`
+        // missed a pipe the splitter cuts at.
+        guard line.unicodeScalars.contains("|") else { return false }
         let cellStrings = cells(in: line)
         guard !cellStrings.isEmpty else { return false }
         return cellStrings.allSatisfy { cell in

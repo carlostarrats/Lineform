@@ -75,7 +75,7 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         XCTAssertEqual(app.buttons["B, row 1"].firstMatch.value as? String, "2x", "The left cell lost its edit")
         assertListedOnce("C, row 1", "After Return")
         XCTAssertTrue(app.buttons["B, row 1"].exists, "The cell left behind is a button again")
-        try audit(app, screen: "Edit Table", sheetIsUp: true)
+        try audit(app, screen: "Edit Table", sheetIsUp: true, isEditTableSheet: true)
     }
 
     // MARK: - Screens
@@ -244,12 +244,13 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
     ///   vertical: true)` inside a ScrollView, so it can grow but never clip.
     private func audit(
         _ app: XCUIApplication, screen: String, sheetIsUp: Bool = false, textGrowsInScrollView: Bool = false,
-        sheetIsScaled: Bool = false
+        sheetIsScaled: Bool = false, isEditTableSheet: Bool = false
     ) throws {
         // Let a sheet or a section switch finish drawing before the audit samples it.
         Thread.sleep(forTimeInterval: 1)
         let exceptions = AuditExceptions(
-            app: app, sheetIsUp: sheetIsUp, textGrowsInScrollView: textGrowsInScrollView, sheetIsScaled: sheetIsScaled
+            app: app, sheetIsUp: sheetIsUp, textGrowsInScrollView: textGrowsInScrollView, sheetIsScaled: sheetIsScaled,
+            isEditTableSheet: isEditTableSheet
         )
         try XCTContext.runActivity(named: "Audit \(screen)") { activity in
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -274,6 +275,8 @@ private struct AuditExceptions {
     var sheetIsUp: Bool
     var textGrowsInScrollView = false
     var sheetIsScaled = false
+    /// Only the Edit Table sheet has a system navigation bar with Cancel and Done (in English).
+    var isEditTableSheet = false
 
     /// AA for text. The audit's contrast check is re-measured on the screen's own pixels.
     static let minimumContrast = 4.5
@@ -295,8 +298,9 @@ private struct AuditExceptions {
             // choice in Styling, and never tracks Dynamic Type (`docs/architecture/iphone-app.md`
             // § Accessibility): parity with the Mac, and exports would re-paginate.
             return "document text follows the reading profile"
-        case .dynamicType where element.elementType == .button && isInNavigationBar(element):
-            // The system navigation bar's own buttons (Edit Table's Cancel and Done): UIKit caps
+        case .dynamicType where isEditTableSheet && element.elementType == .button
+            && ["Cancel", "Done"].contains(element.label) && isInNavigationBar(element):
+            // The Edit Table sheet's system navigation bar buttons, Cancel and Done: UIKit caps
             // their size and shows them large in the Large Content Viewer on a long press, as in
             // every app's sheets.
             return "system navigation bar button"
