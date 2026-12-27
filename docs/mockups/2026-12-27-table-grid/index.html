@@ -20,7 +20,7 @@
   .h2 { font-size:23px; font-weight:700; margin:13px 0 0; }
   .h2 span, .sym { color:var(--gray); font-weight:400; }
   .mono { font:14px/24px ui-monospace, "SF Mono", Menlo, monospace; white-space:pre; overflow:hidden; }
-  .tablewrap { position:relative; margin:6px -8px; padding:2px 8px; border-radius:8px; background:rgba(10,108,255,.08); }
+  .tablewrap { position:relative; margin:6px 0; }
   .hint { position:absolute; right:6px; top:-10px; background:var(--page); border:1px solid var(--line); border-radius:12px; font-size:12px; padding:1px 8px; color:var(--accent); }
   .dim { position:absolute; inset:0; background:rgba(0,0,0,.25); }
   .sheet { position:absolute; left:0; right:0; bottom:0; top:56px; background:var(--bg); border-radius:14px 14px 0 0; }
@@ -41,11 +41,19 @@
   .menu { position:absolute; left:40px; top:250px; width:220px; background:rgba(250,250,250,.97); border-radius:13px; box-shadow:0 10px 40px rgba(0,0,0,.25); font-size:16px; }
   .menu div { padding:11px 16px; border-bottom:1px solid #e3e3e6; }
   .menu div:last-child { border-bottom:none; color:#e5241b; }
+  .bar { position:absolute; left:16px; right:16px; bottom:30px; height:54px; border:1px solid var(--line); border-radius:27px; background:#fff; box-shadow:0 4px 18px rgba(0,0,0,.08); display:flex; align-items:center; justify-content:space-around; font-size:17px; }
+  .bar .b { color:var(--accent); font-weight:500; }
+  .cursor { display:inline-block; width:2px; height:18px; background:var(--accent); vertical-align:-3px; }
+  .sheet.half { top:auto; height:360px; }
+  .grid.wide { overflow:hidden; position:relative; }
+  .grid.wide table { width:auto; }
+  .fade { position:absolute; top:0; right:0; bottom:0; width:40px; background:linear-gradient(to right, rgba(255,255,255,0), #fff); }
+  .scrollbar { height:3px; width:110px; background:#c7c7cc; border-radius:2px; margin:6px 0 0 26px; }
 </style>
 </head>
 <body>
 <h1>Table grid: an “Edit table” sheet</h1>
-<p class="q">Write keeps the table as lined-up text. Tap it and a sheet opens with real cells to type in; Done writes the Markdown back. Does this shape work?</p>
+<p class="q">v2: no button over the text; the sheet sizes to the table and scrolls sideways.</p>
 
 <div class="row">
   <div>
@@ -55,35 +63,36 @@
       <div class="doc">
         <div class="h2"><span>## </span>Packing list</div>
         <div>What each of us carries.</div>
-        <div class="tablewrap"><span class="hint">Edit table</span><div class="mono"><span class="sym">|</span> Item     <span class="sym">|</span> Who   <span class="sym">|</span> Done <span class="sym">|</span>
+        <div class="tablewrap"><div class="mono"><span class="sym">|</span> Item     <span class="sym">|</span> Who   <span class="sym">|</span> Done <span class="sym">|</span>
 <span class="sym">|----------|-------|------|</span>
 <span class="sym">|</span> Tent     <span class="sym">|</span> Ana   <span class="sym">|</span> yes  <span class="sym">|</span>
-<span class="sym">|</span> Stove    <span class="sym">|</span> Carlos<span class="sym">|</span> no   <span class="sym">|</span>
+<span class="sym">|</span> Stove<span class="cursor"></span>    <span class="sym">|</span> Carlos<span class="sym">|</span> no   <span class="sym">|</span>
 <span class="sym">|</span> Maps     <span class="sym">|</span> Ana   <span class="sym">|</span> no   <span class="sym">|</span></div></div>
         <div style="margin-top:13px">Leave Friday at 7.</div>
       </div>
+      <div class="bar"><span>Aa</span><span class="b">Edit Table</span><span>Tidy</span></div>
     </div>
-    <div class="cap">1 · Tap anywhere in the table</div>
+    <div class="cap">1 · Caret in a table: the writing bar offers Edit Table<br>(no button over the text)</div>
   </div>
 
   <div>
     <div class="phone">
       <div class="status"><span>9:41</span><span>●●● 100%</span></div>
       <div class="dim"></div>
-      <div class="sheet">
+      <div class="sheet half">
         <div class="grab"></div>
         <div class="nav"><span class="a">Cancel</span><b>Edit Table</b><span class="done">Done</span></div>
-        <div class="grid"><table>
-          <tr class="head"><td>Item</td><td>Who</td><td>Done</td></tr>
-          <tr><td>Tent</td><td>Ana</td><td>yes</td></tr>
-          <tr><td>Stove</td><td class="focus">Carlos<span class="caret"></span></td><td>no</td></tr>
-          <tr><td>Maps</td><td>Ana</td><td>no</td></tr>
-        </table></div>
+        <div class="grid wide"><table>
+          <tr class="head"><td>Item</td><td>Who</td><td>Done</td><td>Weight</td><td>Notes</td></tr>
+          <tr><td>Tent</td><td>Ana</td><td>yes</td><td>2.1 kg</td><td>new pegs</td></tr>
+          <tr><td>Stove</td><td class="focus">Carlos<span class="caret"></span></td><td>no</td><td>0.4 kg</td><td>gas?</td></tr>
+          <tr><td>Maps</td><td>Ana</td><td>no</td><td>0.1 kg</td><td></td></tr>
+        </table><div class="fade"></div></div>
+        <div class="scrollbar"></div>
         <div class="adds"><div>+ Row</div><div>+ Column</div></div>
-        <div class="astext">Edit as Text</div>
       </div>
     </div>
-    <div class="cap">2 · Type in cells; Done writes the Markdown back</div>
+    <div class="cap">2 · A short table opens at half height; wide tables scroll sideways.<br>Drag up for full height (typing in a cell goes full height too).</div>
   </div>
 
   <div>
@@ -98,12 +107,12 @@
           <tr><td>Tent</td><td>Ana</td><td>yes</td></tr>
           <tr><td style="background:#e8f0ff">Stove</td><td>Carlos</td><td>no</td></tr>
           <tr><td>Maps</td><td>Ana</td><td>no</td></tr>
-        </table></div>
+        <tr><td>Water filter</td><td>Carlos</td><td>no</td></tr><tr><td>First aid</td><td>Ana</td><td>no</td></tr><tr><td>Headlamps</td><td>Ana</td><td>no</td></tr><tr><td>Rope</td><td>Carlos</td><td>no</td></tr><tr><td>Food bags</td><td>Ana</td><td>no</td></tr><tr><td>Rain shell</td><td>Carlos</td><td>no</td></tr><tr><td>Sleeping mats</td><td>Ana</td><td>no</td></tr><tr><td>Lighter</td><td>Carlos</td><td>no</td></tr><tr><td>Sunscreen</td><td>Ana</td><td>no</td></tr></table></div>
         <div class="adds"><div>+ Row</div><div>+ Column</div></div>
       </div>
       <div class="menu"><div>Insert Row Above</div><div>Insert Row Below</div><div>Insert Column Left</div><div>Insert Column Right</div><div>Delete Row</div></div>
     </div>
-    <div class="cap">3 · Long-press a cell for row and column actions</div>
+    <div class="cap">3 · A long table opens full height. Long-press a cell for row and column actions.</div>
   </div>
 </div>
 </body>
