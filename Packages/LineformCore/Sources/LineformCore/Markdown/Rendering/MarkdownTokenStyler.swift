@@ -117,9 +117,16 @@ public enum MarkdownTokenStyler {
             }
         }
 
-        /// Writes back each piece whose styling changed.
+        /// Writes back each piece whose styling changed. The copy gets the storage's font
+        /// substitution first (`fixAttributes`): the storage holds a fallback font per run of
+        /// characters the profile font lacks, and an unfixed copy never compares equal. Japanese
+        /// mixes three fallback fonts (kanji, kana, `、。`), about 1,900 runs a screen, so every
+        /// pause rewrote the window and the text was re-fixed and re-laid: 267 ms a keystroke on
+        /// the iPhone, 230 ms on the Mac, measured 2026-12-26.
         func commit() {
-            for (piece, copy) in copies where !storage.attributedSubstring(from: piece).isEqual(to: copy) {
+            for (piece, copy) in copies {
+                copy.fixAttributes(in: NSRange(location: 0, length: copy.length))
+                guard !storage.attributedSubstring(from: piece).isEqual(to: copy) else { continue }
                 storage.beginEditing()
                 copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: NSRange(location: piece.location + range.location, length: range.length))

@@ -1992,6 +1992,18 @@ Spec `docs/superpowers/specs/2026-11-30-embedded-images-design.md`; rendering si
   (`_updateContentSize`), which froze a 6 MB note ~4 s per typing pause. A pass with nothing new to
   style now writes nothing (`testRepeatTypingPassLeavesAPayloadParagraphUnedited`). The full pass
   still styles everything.
+- **Compare after font fallback (2026-12-26).** The sink runs `fixAttributes` on each copy before
+  comparing it with the storage. The storage holds a substituted font per run of characters the
+  profile font lacks, and an unfixed copy never compared equal, so the "write only what changed"
+  pass rewrote the window on EVERY pause. Japanese falls back to three fonts (kanji, kana, `、。`):
+  ~1,900 runs a screen, 267 ms a keystroke on the iPhone and 230 ms on the Mac in a 1 MB note, and
+  a 69 s freeze when the iPhone replaced the text with the page near the end. After: 7–8 ms.
+  Guarded by `MarkdownTokenStylerTests.testRepeatTokenPassOverFallbackFontsWritesNothing`.
+- **Mac font or theme change resets to one run first (2026-12-26).** `applyTypography` sets the
+  whole text to base attributes before `font =` / `textColor =`: NSTextView applies those setters
+  run by run, and 1 MB of Japanese (~300,000 fallback runs) took over 45 s; now ~5 s, which is
+  TextKit laying the text out again. The full highlight right after writes the same base anyway.
+  Measured with the styled Write speed tests (branch `styled-write-baseline`).
 - **Other per-keystroke costs found by profiling a 6 MB note** (each was a whole-document walk):
   `DocumentSaveStatus.isDirty` compares the saved UTF-8 length before hashing; the Writing Tools
   math scan skips lines with no `$` or `\`; `MarkdownHorizontalRule.candidate` and
