@@ -98,8 +98,10 @@ enum AgeSignalCheck {
     /// Apple decides who the law reaches (California and the other places with age laws); Lineform
     /// never guesses from location. Before iOS/macOS 26.4 there is no per-law answer, so the
     /// request runs wherever Apple's age features are on (26.2+), and not at all before that.
+    /// `nonisolated`: older SDKs (Xcode on GitHub's macos-26 runner) mark `AgeRangeService`
+    /// non-Sendable, so the main actor may not read its properties; only the `Bool` comes back.
     @available(iOS 26.0, macOS 26.0, *)
-    private static func isRequired() async throws -> Bool {
+    nonisolated private static func isRequired() async throws -> Bool {
         if #available(iOS 26.4, macOS 26.4, *) {
             return try await AgeRangeService.shared.requiredRegulatoryFeatures.contains(.declaredAgeRangeRequired)
         }
