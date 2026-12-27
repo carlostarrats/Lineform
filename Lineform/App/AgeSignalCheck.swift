@@ -134,7 +134,9 @@ struct AgeSignalLaunchCheck: ViewModifier {
     func body(content: Content) -> some View {
         content.task(id: isReady) {
             guard isReady else { return }
-            let requestAgeRange = requestAgeRange
+            // `nonisolated(unsafe)`: older SDKs (Xcode 26.6 on GitHub's runner) mark the action
+            // non-Sendable and refuse the call; it is made and answered on the main actor.
+            nonisolated(unsafe) let requestAgeRange = requestAgeRange
             await AgeSignalCheck.run { gate1, gate2, gate3 in
                 try await requestAgeRange(ageGates: gate1, gate2, gate3)
             }
@@ -158,9 +160,11 @@ extension AgeSignalCheck {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { runWhenWindowAppears() }
             return
         }
+        // `nonisolated(unsafe)`: as on the iPhone, older SDKs mark the service non-Sendable.
+        nonisolated(unsafe) let service = AgeRangeService.shared
         Task { @MainActor in
             await run { gate1, gate2, gate3 in
-                try await AgeRangeService.shared.requestAgeRange(ageGates: gate1, gate2, gate3, in: window)
+                try await service.requestAgeRange(ageGates: gate1, gate2, gate3, in: window)
             }
         }
     }
