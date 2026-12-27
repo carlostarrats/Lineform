@@ -107,6 +107,31 @@ in this area.
   whole-document walk is additionally gated behind a cheap line-local prefix match, so Returns on
   ordinary prose (0.001 ms) never pay for it.
 
+## Styled Write (Mac, 2026-12-27)
+
+Write shows headings at Read's size and weight (one table for both apps and both modes:
++11/+6/+3/+1/0/0 pt, `MarkdownTextStyle.headingSizeBoost`) and empty lines at half height, as on
+the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules).
+
+- `MarkdownSyntaxHighlighter.highlight` / `refreshTokens` pass `writeLayout: true`, so the editor
+  and the AI review overlay (`AIReviewTextView`) style the same way.
+- The per-edit check is LineformCore's `MarkdownWriteLineTracker`, shared with the iPhone.
+  `shouldChangeText(in:replacementString:)` announces each edit (`noteReplacing`), a
+  `didProcessEditing` observer records it (undo, redo and History edits are "untracked": whole
+  check), and `didChangeText` calls `fixWriteLinesAfterEdit` (skipped while text is marked), which
+  sets `typingAttributes` only after the storage's `endEditing`. `refreshMarkdownHighlighting`
+  resets the tracker: a full pass leaves every line right.
+- Empty lines shrink at layout time in `EmbeddedImageFoldLayout`'s `shouldSetLineFragmentRect`
+  (`WriteEmptyLineLayout.shrink`); `applyTypography` sets the height. The AI review overlay's
+  plain layout manager uses a `WriteEmptyLineLayout` delegate. Never a paragraph-style attribute
+  (Japanese 100× slower).
+- Page: `PageDefaults` 1.3 / 0 / 8 and a 600 pt column on the Mac (was 1.5 / 0.5 / 12, 820).
+  `ReadingProfileStore` drops a saved theme override equal to the old page
+  (`ReadingPreset.pageBeforeTightening`), so an untouched page moves and an edited one stays.
+- With no letter spacing the full highlight's kern on large picture payloads is what keeps typing
+  beside a 6 MB picture fast (`MarkdownTokenStyler.hiddenPayloadAttributes`): `applyTypography`'s
+  base reset removes it, and the full highlight right after puts it back.
+
 ## Selections that split a character (2026-07-27)
 
 `MarkdownFormattingCommand.apply` aligns its incoming `selectedRange` to composed-character

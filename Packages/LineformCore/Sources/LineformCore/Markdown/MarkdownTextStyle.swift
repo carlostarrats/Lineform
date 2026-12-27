@@ -86,11 +86,8 @@ public enum MarkdownTextStyle {
     /// Write's line layout so the two can't drift. iPhone: the tighter steps chosen 2026-12-26
     /// (+11, +6, +3, +1, +0, +0); the Mac keeps its steps until its Write gets heading sizes.
     public static func headingSizeBoost(level: Int) -> CGFloat {
-        #if os(iOS)
+        // One table for Write and Read on both apps (decided 2026-12-26).
         let boosts: [CGFloat] = [11, 6, 3, 1, 0, 0]
-        #else
-        let boosts: [CGFloat] = [11, 3, 2, 1, 0, 0]
-        #endif
         return (1...6).contains(level) ? boosts[level - 1] : 0
     }
 

@@ -24,7 +24,7 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: PageDefaults.letterSpacing,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -45,7 +45,7 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: PageDefaults.letterSpacing,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -66,7 +66,7 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: 0,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -87,7 +87,7 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: PageDefaults.letterSpacing,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -108,7 +108,7 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: PageDefaults.letterSpacing,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -211,21 +211,18 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         .listening
     ]
 
-    /// What a Themes preset was before the iPhone's tighter page (2026-12-26): 30 pt lines,
-    /// +0.5 letter spacing (Code: none), a 12 pt paragraph gap. A saved copy equal to it was never
-    /// really edited (opening the sliders saves one), so the store treats it as the preset's own.
-    /// nil on the Mac, whose page did not change, and for the Accessibility presets.
+    /// What a Themes preset was before the tighter page (2026-12-26): 30 pt lines, +0.5 letter
+    /// spacing (Code: none), a 12 pt paragraph gap, an 820 pt column. A saved copy equal to it was
+    /// never really edited (opening the sliders saves one), so the store treats it as the preset's
+    /// own. nil for the Accessibility presets, whose page did not change.
     static func pageBeforeTightening(_ preset: ReadingPreset) -> ReadingProfile? {
-        #if os(iOS)
         guard preset.group == .themes else { return nil }
         var profile = preset.profile
         profile.lineHeightMultiple = 1.5
         profile.paragraphSpacing = 12
         profile.letterSpacing = preset.id == code.id ? 0 : 0.5
+        profile.columnWidth = 820
         return profile
-        #else
-        return nil
-        #endif
     }
 
     /// The "Themes" group's cards.

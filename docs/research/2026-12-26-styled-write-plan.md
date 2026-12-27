@@ -72,4 +72,10 @@ read in another, so you keep switching to see how the note looks.
 Headings, half-height empty lines and the tighter page, as decided. Choices made while building:
 setext headings (`===`/`---` underlines) stay plain text in Write; a bare `#` or `#tag` is never a
 heading, so a hashtag doesn't flash large while typed. Empty lines are shrunk at layout time, not
-by attribute (speed). Numbers: `docs/notes/styled-write-speed-baseline.md`. The Mac comes later.
+by attribute (speed). Numbers: `docs/notes/styled-write-speed-baseline.md`.
+
+## Built on the Mac (2026-12-27, branch `mac-styled-write`)
+
+The same headings, half-height empty lines and tighter page (600 pt column, ~68 characters). The
+per-edit check moved into LineformCore (`MarkdownWriteLineTracker`) and both editors use it. One
+heading table for both apps now (+11/+6/+3/+1/0/0), Read included.

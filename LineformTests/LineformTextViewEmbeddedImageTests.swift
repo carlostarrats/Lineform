@@ -340,6 +340,10 @@ final class LineformTextViewEmbeddedImageTests: XCTestCase {
 
         let openStart = Date()
         let textView = makeTextView(text)
+        // As the editor opens a note: a full highlight. With no letter spacing (the page since
+        // 2026-12-26) it is what gives the payload the kern that keeps typing beside it fast
+        // (`MarkdownTokenStyler.hiddenPayloadAttributes`).
+        textView.refreshMarkdownHighlighting()
         textView.layoutManager!.ensureLayout(for: textView.textContainer!)
         snapshot(textView)
         let open = Date().timeIntervalSince(openStart)

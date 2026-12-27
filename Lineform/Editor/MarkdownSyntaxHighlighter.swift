@@ -54,7 +54,7 @@ final class MarkdownSyntaxHighlighter {
         }
 
         let selectedRange = textView.selectedRange()
-        MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: tokenScope)
+        MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: tokenScope, writeLayout: true)
         textView.setSelectedRange(selectedRange)
     }
 
@@ -74,7 +74,7 @@ final class MarkdownSyntaxHighlighter {
         }
 
         let selectedRange = textView.selectedRange()
-        MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: clamped)
+        MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: clamped, writeLayout: true)
         textView.setSelectedRange(selectedRange)
     }
 }

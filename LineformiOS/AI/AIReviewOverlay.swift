@@ -50,7 +50,7 @@ final class AIReviewOverlayTextView: UITextView {
         /// The editor's name line, copied so the name stays on the page during a review.
         var nameTag: DocumentNameTag?
         /// Shrinks empty lines as the editor does, so the overlay lays out line for line like it.
-        let emptyLines = EmptyLineLayout()
+        let emptyLines = WriteEmptyLineLayout()
     }
 
     private var stateStorage: State?

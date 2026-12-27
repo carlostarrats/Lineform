@@ -21,6 +21,8 @@ final class AIReviewTextView: NSTextView {
     private(set) var currentID: Int?
     private let emptyUndoManager = UndoManager()
     private let highlighter = MarkdownSyntaxHighlighter()
+    /// Write's half-height empty lines, as in the editor (the layout manager holds it weakly).
+    private let emptyLines = WriteEmptyLineLayout()
 
     /// A TextKit 1 stack, like the editor's: the overlay must lay out line for line as it does.
     static func make() -> AIReviewTextView {
@@ -92,6 +94,8 @@ final class AIReviewTextView: NSTextView {
         typingAttributes = base
 
         guard let textStorage, let layoutManager else { return }
+        if layoutManager.delegate == nil { layoutManager.delegate = emptyLines }
+        emptyLines.height = MarkdownWriteLayout.emptyLineHeight(profile: profile)
         let isIncremental = presentedProfile == profile && textStorage.length > 0
             && textStorage.string.utf16.elementsEqual(previous.string.utf16)
         presentedProfile = profile

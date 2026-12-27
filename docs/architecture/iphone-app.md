@@ -319,28 +319,29 @@ for line alike. Do not switch it to TextKit 2.
   scroll only when the window is no longer covered. **Every pass is skipped while there is marked
   text**, the typing-delay pass included; a skipped full pass runs once composition ends.
 - **Styled Write (2026-12-26).** Write shows headings at Read's size and weight
-  (`MarkdownTextStyle.headingFont`, one table for Write and Read: +11/+6/+3/+1/0/0 pt on iPhone)
+  (`MarkdownTextStyle.headingFont`, one table for Write and Read on both apps: +11/+6/+3/+1/0/0 pt)
   with half a body line above them, and empty lines at half height. Every styler call passes
   `writeLayout: true`; `MarkdownWriteLayout` decides which lines are headings (≤3 spaces, 1–6 `#`,
   then a space or tab; a bare `#` or `#tag` stays body text, setext stays plain) and skips code
-  blocks and front matter. Heading lines carry `.writeLine` (display only). After every edit
-  `fixLineLayoutAfterEdit` re-checks each line the edit touched (a join or split included), so
-  `## ` becomes a heading at once, not at the 0.25 s pass. It reads at most 4,096 characters
-  around the edit (never a 6 MB picture line) and remembers where the code blocks are, moving
-  them with each edit (an unclosed last block grows with text typed at its end). A "whole check"
-  compares the code blocks before and after and re-checks only where they differ (a fence typed
-  mid-note: 14–74 ms on 1 MB). It runs when the edit touches a fence or `---` line before or
+  blocks and front matter. Heading lines carry `.writeLine` (display only). The per-edit check is
+  `MarkdownWriteLineTracker` (LineformCore), shared with the Mac so the two can't drift: after
+  every edit `fixLineLayoutAfterEdit` re-checks each line the edit touched (a join or split
+  included), so `## ` becomes a heading at once, not at the 0.25 s pass. It reads at most 4,096
+  characters around the edit (never a 6 MB picture line) and remembers where the code blocks are,
+  moving them with each edit (an unclosed last block grows with text typed at its end). A "whole
+  check" compares the code blocks before and after and re-checks only where they differ (a fence
+  typed mid-note: 14–74 ms on 1 MB). It runs when the edit touches a fence or `---` line before or
   after (only each line's first 64 characters are read), for a paste over 2,000 characters, undo,
   redo, History, the first edit after opening, and any edit `noteLineLayoutReplacing` did not
   announce with its exact range (a drop, an AI accept). `insertText`/`deleteBackward` announce
-  too, since a hardware key skips the delegate; a missed announcement only costs a whole check. The AI review
-  overlay styles with `writeLayout: true` and its own `EmptyLineLayout`, so it lays out line for
-  line like the editor. Empty lines are NOT an attribute: a paragraph style per empty
-  line made Japanese 100× slower. `EmbeddedImageFoldLayout.shrinkEmptyLine` sets their height at
-  layout time (blank lines inside code blocks shrink too). Speed record:
-  `docs/notes/styled-write-speed-baseline.md`.
-- **Page defaults.** `PageDefaults` (iPhone): line height ×1.3, no letter spacing, 8 pt paragraph
-  spacing; the Mac keeps 1.5, 0.5, 12. `ReadingProfileStore` drops a saved theme override equal to
+  too, since a hardware key skips the delegate; a missed announcement only costs a whole check.
+  The AI review overlay styles with `writeLayout: true` and its own `WriteEmptyLineLayout`, so it
+  lays out line for line like the editor. Empty lines are NOT an attribute: a paragraph style per
+  empty line made Japanese 100× slower. `EmbeddedImageFoldLayout` calls
+  `WriteEmptyLineLayout.shrink` at layout time (blank lines inside code blocks shrink too). Speed
+  record: `docs/notes/styled-write-speed-baseline.md`.
+- **Page defaults.** `PageDefaults` (both apps): line height ×1.3, no letter spacing, 8 pt paragraph
+  spacing; the Mac's column is 600 pt, the iPhone's stays 820 (landscape Read and print only). `ReadingProfileStore` drops a saved theme override equal to
   the old page (`ReadingPreset.pageBeforeTightening`), so an untouched page moves to the new one
   and an edited one is kept. With no letter spacing the styler puts kern 0.5 on large embedded
   picture payloads (CoreText lays out a 6 MB base64 line ~5× slower at kern 0).

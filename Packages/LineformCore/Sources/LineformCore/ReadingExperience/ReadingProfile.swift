@@ -150,7 +150,7 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
         lineHeightMultiple: PageDefaults.lineHeightMultiple,
         paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: PageDefaults.letterSpacing,
-        columnWidth: 820,
+        columnWidth: PageDefaults.columnWidth,
         marginWidth: 40,
         insertionPointWidth: 2,
         focusMode: .off,
@@ -164,17 +164,17 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
 }
 
 /// The page of the Themes presets (Original, Quiet, Paper, Code, Calm, Focus); the Accessibility
-/// presets keep their own. iPhone: the tighter page chosen 2026-12-26 (mockup v2, "Tighter"):
-/// about 26 pt lines at 17 pt instead of 30, no added letter spacing, an 8 pt paragraph gap in
-/// Read. The Mac keeps today's page until its Write gets the same change.
+/// presets keep their own. The tighter page chosen 2026-12-26 (mockup v2, "Tighter"), on both
+/// apps: about 26 pt lines at 17 pt instead of 30, no added letter spacing, an 8 pt paragraph gap
+/// in Read, and on the Mac a column of about 600 pt (~68 characters) instead of 820.
 enum PageDefaults {
-    #if os(iOS)
     static let lineHeightMultiple = 1.3
     static let letterSpacing = 0.0
     static let paragraphSpacing = 8.0
+    /// The iPhone keeps 820: its column only limits landscape Read and print.
+    #if os(iOS)
+    static let columnWidth = 820.0
     #else
-    static let lineHeightMultiple = 1.5
-    static let letterSpacing = 0.5
-    static let paragraphSpacing = 12.0
+    static let columnWidth = 600.0
     #endif
 }

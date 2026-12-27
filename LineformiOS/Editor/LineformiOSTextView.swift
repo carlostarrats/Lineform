@@ -64,16 +64,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var needsSpellingUnderlineRedraw = false
         var lastHighlightedTokenRange: NSRange?
         var needsFullHighlight = false
-        /// Styled Write's per-edit line check (`fixLineLayoutAfterEdit`): the characters edited
-        /// since the last check, whether the next check must cover the whole note, and where the
-        /// code blocks and front matter are (moved along with each edit, remade when one changes).
-        var lineLayoutEdit: NSRange?
-        var lineLayoutNeedsWholeCheck = false
-        var protectedLineRanges: [NSRange]?
-        var protectedLineRangesEndOpen = false
-        /// The edit the writer's replace hook saw coming (`noteLineLayoutReplacing`): where, how
-        /// long before, how long after. Only a storage edit matching it exactly counts as seen.
-        var lineLayoutAnnouncedEdit: (location: Int, oldLength: Int, newLength: Int)?
+        /// Styled Write's per-edit line check, shared with the Mac (`MarkdownWriteLineTracker`).
+        let lineTracker = MarkdownWriteLineTracker()
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
         let pageInsets = PageInsets()
@@ -561,9 +553,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         state.isReplacingWholeText = true
         attributedText = styled
         state.isReplacingWholeText = false
-        state.lineLayoutEdit = nil
-        state.lineLayoutNeedsWholeCheck = false
-        state.protectedLineRanges = nil
+        state.lineTracker.reset()
         typingAttributes = attributes
         let length = (text as NSString).length
         let location = min(selection.location, length)
@@ -676,163 +666,20 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         scheduleSpellCheck()
     }
 
-    /// The instant half of Write's line layout (`MarkdownWriteLayout`): right after each edit,
-    /// every line the edit touched gets its heading size (or loses it) NOW, so `## ` grows as it
-    /// is typed and a join or split never shows the old size until the pause. Each line is read
-    /// within a few thousand characters of the edit (a 6 MB picture line is never scanned) and
-    /// against the remembered code blocks, so a keystroke never searches the whole note.
-    /// An edit that can move a code block or the front matter, a paste, an undo or a History
-    /// restore checks every heading-shaped line in the note once instead: a fence opened far up
-    /// changes lines far below. Skipped while an input method is composing; the pause pass
-    /// catches up.
+    /// The instant half of Write's line layout: every line the edit touched gets its heading size
+    /// now (`MarkdownWriteLineTracker`, shared with the Mac). Skipped while an input method is
+    /// composing; the pause pass catches up.
     func fixLineLayoutAfterEdit() {
-        guard markedTextRange == nil, let edit = state.lineLayoutEdit else { return }
-        state.lineLayoutEdit = nil
-        let text = textStorage.string as NSString
-        guard text.length > 0 else { return }
-        var whole = state.lineLayoutNeedsWholeCheck
-        state.lineLayoutNeedsWholeCheck = false
-        // Where code blocks were before this edit (moved along with it); nil: not known.
-        let before = state.protectedLineRanges
-        var lines: [(range: NSRange, line: MarkdownWriteLayout.Line?)] = []
-        var location = min(edit.location, text.length)
-        let end = min(NSMaxRange(edit), text.length)
-        if !whole {
-            let protected = protectedLineRanges(in: text)
-            while lines.count <= 64 {
-                guard let found = MarkdownWriteLayout.line(in: text, at: location, protected: protected) else { break }
-                if found.range.length > 0, Self.changesBlocks(text, line: found.range) { whole = true; break }
-                lines.append(found)
-                location = NSMaxRange(found.range)
-                guard location <= end, location < text.length, found.range.length > 0 else { break }
-            }
-            if lines.count > 64 { whole = true }
-        }
-        if whole {
-            // Code blocks before this edit (moved along with it) and after: only where they
-            // disagree can a heading have turned into code or back. Unknown before: everywhere.
-            state.protectedLineRanges = nil
-            let protected = protectedLineRanges(in: text)
-            let spans = before.map { MarkdownWriteLayout.changedSpans($0, protected) }
-                ?? [NSRange(location: 0, length: text.length)]
-            lines = spans.flatMap { span in
-                MarkdownWriteLayout.headingShapedLines(in: text, scope: span).map {
-                    ($0.range, MarkdownWriteLayout.isProtected($0.range.location, in: protected) ? nil : $0.line)
-                }
-            }
-            // And every line of the edit itself (a paste brings its own headings). A line longer
-            // than the per-line limit is a paragraph, never a heading to find here: skip it.
-            var location = min(edit.location, text.length)
-            while location < text.length, location <= end {
-                if let found = MarkdownWriteLayout.line(in: text, at: location, protected: protected) {
-                    guard found.range.length > 0 else { break }
-                    lines.append(found)
-                    location = NSMaxRange(found.range)
-                } else {
-                    let newline = text.range(of: "\n", options: .literal, range: NSRange(location: location, length: text.length - location))
-                    guard newline.location != NSNotFound else { break }
-                    location = newline.location + 1
-                }
-            }
-        }
-        let base = MarkdownTextStyle.baseAttributes(for: profile)
-        let caret = selectedRange.location
-        var changed = false
-        var caretLine: MarkdownWriteLayout.Line?? // set when the caret's line changed size
-        for (range, line) in lines where range.length > 0 {
-            let wanted = line.map { MarkdownWriteLayout.rawValue(of: $0) }
-            // The whole line must show one kind: a join leaves a heading's end body-sized.
-            var shown = NSRange()
-            let current = textStorage.attribute(.writeLine, at: range.location, longestEffectiveRange: &shown, in: range) as? Int
-            if current == wanted, NSEqualRanges(shown, range) { continue }
-            if !changed { textStorage.beginEditing(); changed = true }
-            textStorage.removeAttribute(.writeLine, range: range)
-            textStorage.addAttributes(MarkdownWriteLayout.attributes(for: nil, profile: profile), range: range)
-            if let line {
-                textStorage.addAttributes(MarkdownWriteLayout.attributes(for: line, profile: profile), range: range)
-            }
-            if NSLocationInRange(caret, range) || caret == NSMaxRange(range) { caretLine = .some(line) }
-        }
-        guard changed else { return }
-        textStorage.endEditing()
-        // After `endEditing`: setting typing attributes can make the view lay out, which is not
-        // allowed while the storage is mid-edit.
-        if let caretLine {
-            typingAttributes = base.merging(caretLine.map { MarkdownWriteLayout.attributes(for: $0, profile: profile) } ?? [:]) { $1 }
-        }
+        guard markedTextRange == nil else { return }
+        guard let caretLine = state.lineTracker.fix(textStorage, profile: profile, caret: selectedRange.location) else { return }
+        // After the storage's `endEditing`: setting typing attributes can make the view lay out.
+        typingAttributes = MarkdownWriteLineTracker.typingAttributes(for: caretLine, profile: profile)
     }
 
-    /// The remembered code blocks and front matter, found again when unknown.
-    private func protectedLineRanges(in text: NSString) -> [NSRange] {
-        if let known = state.protectedLineRanges { return known }
-        let found = MarkdownWriteLayout.protectedRangesAndOpenEnd(in: text)
-        state.protectedLineRanges = found.ranges
-        state.protectedLineRangesEndOpen = found.endsOpen
-        return found.ranges
-    }
-
-    /// A line that is (or now looks like) a fence or a `---` delimiter: lines below may have
-    /// moved into or out of a code block or the front matter.
-    private static func changesBlocks(_ text: NSString, line: NSRange) -> Bool {
-        var cursor = line.location
-        let end = NSMaxRange(line)
-        while cursor < end, [0x20, 0x09, 0xFEFF].contains(text.character(at: cursor)) { cursor += 1 }
-        guard cursor + 3 <= end else { return false }
-        let first = text.character(at: cursor)
-        guard first == 0x60 || first == 0x7E || first == 0x2D else { return false }
-        return text.character(at: cursor + 1) == first && text.character(at: cursor + 2) == first
-    }
-
-    /// The writer is about to replace `range` (Return, typing, Delete, paste, a rule edit): text
-    /// leaving that held a fence or `---` can change lines anywhere below, and a long replacement
-    /// is checked whole.
+    /// The writer is about to replace `range` (Return, typing, Delete, paste, a rule edit).
     func noteLineLayoutReplacing(_ range: NSRange, replacementLength: Int) {
-        state.lineLayoutAnnouncedEdit = nil
-        let text = textStorage.string as NSString
-        guard NSMaxRange(range) <= text.length else { return }
-        if range.length > Self.lineLayoutLocalLimit || replacementLength > Self.lineLayoutLocalLimit
-            || (range.length > 0 && MarkdownWriteLayout.mayChangeBlocks(text.substring(with: range) as NSString)) {
-            state.lineLayoutNeedsWholeCheck = true
-            return
-        }
-        // A line the edit touches that IS a fence or `---` line now: changing it (one backtick
-        // deleted, a character typed before it, a join) can open or close a block. Only each
-        // touched line's first characters matter, so a long line (a picture's data) is never
-        // read: its start is looked for at most a few thousand characters back.
-        state.lineLayoutAnnouncedEdit = (range.location, range.length, replacementLength)
-        var starts: [Int] = []
-        let back = max(0, range.location - Self.lineLayoutLineLimit)
-        if range.location == 0 {
-            starts.append(0)
-        } else {
-            let newline = text.range(of: "\n", options: [.literal, .backwards],
-                                     range: NSRange(location: back, length: range.location - back))
-            if newline.location != NSNotFound {
-                starts.append(newline.location + 1)
-            } else if back == 0 {
-                starts.append(0)
-            } // else: the line starts too far back for this edit to reach its first characters.
-        }
-        var from = range.location
-        while from < NSMaxRange(range) {
-            let newline = text.range(of: "\n", options: .literal, range: NSRange(location: from, length: NSMaxRange(range) - from))
-            guard newline.location != NSNotFound else { break }
-            starts.append(newline.location + 1)
-            from = newline.location + 1
-        }
-        for start in starts where start < text.length {
-            let prefix = NSRange(location: start, length: min(64, text.length - start))
-            if Self.changesBlocks(text, line: prefix) {
-                state.lineLayoutNeedsWholeCheck = true
-                return
-            }
-        }
+        state.lineTracker.noteReplacing(range, replacementLength: replacementLength, in: textStorage.string as NSString)
     }
-
-    /// An edit longer than this (a paste, a restore) is checked over the whole note.
-    static let lineLayoutLocalLimit = 2_000
-    /// How far the per-edit check reads to find a line's start or end (`MarkdownWriteLayout.line`).
-    static let lineLayoutLineLimit = 4_096
 
     func observeTextStorageForLineLayout() {
         NotificationCenter.default.addObserver(
@@ -846,33 +693,9 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     @objc private func textStorageDidProcessEditingForLineLayout(_ notification: Notification) {
         let storage = textStorage
         guard storage.editedMask.contains(.editedCharacters), !state.isReplacingWholeText else { return }
-        let edited = storage.editedRange
-        guard edited.location != NSNotFound else { return }
-        let delta = storage.changeInLength
-        if let known = state.protectedLineRanges {
-            state.protectedLineRanges = MarkdownWriteLayout.shifted(
-                known, editedRange: edited, changeInLength: delta,
-                endsOpen: state.protectedLineRangesEndOpen, textLength: storage.length)
-        }
-        if let pending = state.lineLayoutEdit {
-            // An earlier edit not yet checked: cover both (its end moved with this edit's length).
-            let movedEnd = NSMaxRange(pending) >= edited.location ? NSMaxRange(pending) + delta : NSMaxRange(pending)
-            let start = min(pending.location, edited.location)
-            state.lineLayoutEdit = NSRange(location: start, length: max(movedEnd, NSMaxRange(edited)) - start)
-        } else {
-            state.lineLayoutEdit = edited
-        }
-        // Undo, redo, History's own edits, and any edit the replace hook did not see first (a
-        // drop, an AI accept): what left the text is unknown, so check whole.
-        let announcement = state.lineLayoutAnnouncedEdit
-        state.lineLayoutAnnouncedEdit = nil
-        let announced = announcement.map {
-            $0.location == edited.location && $0.newLength == edited.length && $0.oldLength == edited.length - delta
-        } ?? false
-        if !announced || undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit
-            || edited.length > Self.lineLayoutLocalLimit || -delta > Self.lineLayoutLocalLimit {
-            state.lineLayoutNeedsWholeCheck = true
-        }
+        state.lineTracker.storageDidProcessEditing(
+            editedRange: storage.editedRange, changeInLength: storage.changeInLength, textLength: storage.length,
+            untracked: undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit)
     }
 
     /// Called from `scrollViewDidScroll` and on a size change.

@@ -129,6 +129,9 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
     var bodyFontSize: CGFloat = 16 {
         didSet { if bodyFontSize != oldValue { chipWidths.removeAll() } }
     }
+    /// Styled Write's empty lines (`MarkdownWriteLayout.emptyLineHeight`), set at layout time,
+    /// never as a paragraph style (see `WriteEmptyLineLayout`). nil leaves empty lines alone.
+    var emptyLineHeight: CGFloat?
     private var chipWidths: [String: CGFloat] = [:]
     /// Where each BIG fold's chip row was laid out (keyed by the fold's start), so the payload's
     /// later line fragments can sit on that same row. Written while laying out the chip's
@@ -393,6 +396,10 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
+        if let height = emptyLineHeight, WriteEmptyLineLayout.shrink(layoutManager, glyphRange: glyphRange, to: height,
+                                                                     rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
+            return true
+        }
         guard glyphRange.length > 0, !chipRows.isEmpty else { return false }
         let character = layoutManager.characterIndexForGlyph(at: glyphRange.location)
         // The chip's own fragment: remember its final row.
