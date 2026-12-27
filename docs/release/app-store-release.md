@@ -17,6 +17,12 @@ Age Assurance Act, AB 1043, in force from 2027-01-01; spec `docs/architecture/ap
 so the archive fails to sign, or AMFI kills the app at launch, until these are done. Do them before
 archiving either app, then delete this section.
 
+Status 2026-12-27 (2.0.1 build 62): steps 1–2 done. The iPhone archive's `-allowProvisioningUpdates`
+turned the capability on and its profile carries the key; the manual "Lineform Mac App Store"
+profile went INVALID and was recreated with `asc profiles create` (old copy moved out of Xcode's
+profile folder). Both archives carry the key; both builds uploaded and VALID. Step 3's device launch
+check is still to do on the TestFlight builds.
+
 1. developer.apple.com › Certificates, Identifiers & Profiles › Identifiers › `com.lineform.app`:
    turn on **Declared Age Range** and save.
 2. Regenerate both App Store profiles (Mac and iPhone; Xcode reuses cached ones, see §2). Dump each
