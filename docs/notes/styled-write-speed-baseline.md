@@ -67,7 +67,7 @@ Mac (ms, medians):
 ## Cause and fix
 
 - The typing pass styles a copy of the visible window and writes it back only if it changed. The
-  stored text carries a substituted font per run of characters the profile font lacks (and on iOS
+  stored text carries a substituted font per run of characters the profile font lacks (and, in a text view,
   a private `NSOriginalFont`); the copy did not, so they never matched and every pause rewrote the
   window. Japanese mixes three fallback fonts (kanji, kana, `、。`): ~1,900 runs a screen against
   ~80 for Chinese. Fix: compare against a fixed twin of the copy, ignoring `NSOriginalFont`, and

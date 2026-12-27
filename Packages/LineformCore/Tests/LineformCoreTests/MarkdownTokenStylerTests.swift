@@ -14,7 +14,7 @@ final class MarkdownTokenStylerTests: XCTestCase {
 
     /// The typing pass writes back only what changed, and it must still see "unchanged" over
     /// font-fallback text: Japanese falls back to three fonts (kanji, kana, `、。`), so the stored
-    /// text holds a substituted font every few characters (and on iOS a private
+    /// text holds a substituted font every few characters (and, in a text view, a private
     /// `NSOriginalFont`). An unfixed comparison rewrote the window on every pause (267 ms a
     /// keystroke on 1 MB, 2026-12-26). Run as the editor runs: a layout manager attached, laid
     /// out, then characters typed with the base attributes, as typing attributes give them.
