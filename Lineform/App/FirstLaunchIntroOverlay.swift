@@ -615,7 +615,7 @@ struct FirstLaunchIntroWebView: NSViewRepresentable {
     /// falls back to the page's own English text rather than crashing first launch.
     private static func localizationUserScript() -> WKUserScript? {
         let l10n: [String: String] = [
-            "tagline": String(localized: "Simple markdown editing"),
+            "tagline": String(localized: "Calm Markdown writing"),
             "replay": String(localized: "Replay")
         ]
         guard

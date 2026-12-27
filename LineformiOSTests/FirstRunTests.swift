@@ -141,7 +141,7 @@ final class FirstRunTests: XCTestCase {
             "Reading themes, accessible fonts and read aloud.",
             "Connect your own AI provider to ask about or edit a note.",
         ])
-        XCTAssertEqual(FirstRunCopy.tagline, "Simple markdown editing")
+        XCTAssertEqual(FirstRunCopy.tagline, "Calm Markdown writing")
         XCTAssertEqual(FirstRunCopy.getStarted, "Get Started")
         XCTAssertEqual(FirstRunCopy.startWriting, "Start Writing")
         XCTAssertEqual(FirstRunCopy.allStrings.count, 3 + 2 * FirstRunCopy.pointItems.count)

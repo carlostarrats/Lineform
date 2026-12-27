@@ -2758,37 +2758,37 @@
         }
       }
     },
-    "Simple markdown editing" : {
+    "Calm Markdown writing" : {
       "comment" : "First run tagline under the wordmark. The owner edits this copy in FirstRunCopy.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einfaches Markdown-Schreiben"
+            "value" : "Ruhiges Schreiben in Markdown"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edición sencilla de Markdown"
+            "value" : "Escritura tranquila en Markdown"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’édition Markdown en toute simplicité"
+            "value" : "L’écriture Markdown en toute sérénité"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "シンプルなMarkdown編集"
+            "value" : "落ち着いて書けるMarkdown"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "简约的 Markdown 编辑"
+            "value" : "安静的 Markdown 写作"
           }
         }
       }

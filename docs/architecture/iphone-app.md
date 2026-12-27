@@ -940,7 +940,7 @@ later launch opens straight into a fresh Untitled document, as on the Mac.
     of the width and lifted 5 % of the screen height above the centre
     (`FirstRunLayout.welcomeLiftFraction`, owner review 2026-11-24: with Get Started below, the
     true centre read low), over the shader's colour field at `colorBoost` (1.8×). When the page marks itself
-    complete it posts "written" once, and the native tagline ("Simple markdown editing", SF Pro
+    complete it posts "written" once, and the native tagline ("Calm Markdown writing", SF Pro
     regular) and Get Started (SF Pro medium, ink capsule, `arrow.right`) fade in below it. If the
     page never says so (no WebGL, a crashed web process) they show after `getStartedCap` (7 s);
     under VoiceOver they show at once.
