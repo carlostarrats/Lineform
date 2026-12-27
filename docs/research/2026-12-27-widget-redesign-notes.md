@@ -12,3 +12,11 @@ Directions to mock up:
   "A little nicer, a little higher-touch."
 - **Smaller widgets:** the plain list kept, but with real space around the margins and simple
   neutral (black/white) dividers, not green.
+
+## Approved 2026-12-27 (mockup v2, `docs/mockups/2026-12-27-widgets/`)
+
+- Small: two notes, title with time under it, neutral hairline between.
+- Medium: three full-width rows, title left, time right.
+- Large: **option A**, six rows, title and time on the first line, folder under it.
+- Header on all sizes: the app icon's L mark (vector, from `Lineform/Resources/AppIcon.icon`),
+  then "Recent" in quiet gray. No green anywhere; real margins so text never crowds the corners.
