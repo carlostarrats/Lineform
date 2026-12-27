@@ -122,6 +122,10 @@ final class LineformAppDelegate: NSObject, NSApplicationDelegate {
             if showsWhatsNew {
                 WhatsNewPresenter.shared.showWhenWindowAppears()
             }
+            // Apple's age-range ask (AB 1043), once per launch, over the first writing window.
+            if !AnnouncementStore.isRunningUnderTests {
+                AgeSignalCheck.runWhenWindowAppears()
+            }
             #if DEBUG
             // Checking the welcome card on its own, without the full-screen intro.
             if ProcessInfo.processInfo.environment["LINEFORM_SHOW_FIRST_LAUNCH_WELCOME"] == "1" {

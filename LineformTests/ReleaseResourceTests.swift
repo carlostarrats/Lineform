@@ -57,6 +57,8 @@ final class ReleaseResourceTests: XCTestCase {
         // key-value store, shared with the iPhone app (same bundle id, so the same store).
         XCTAssertEqual(entitlements["com.apple.developer.ubiquity-kvstore-identifier"] as? String,
                        "$(TeamIdentifierPrefix)com.lineform.app")
+        // Apple's age range at launch (AB 1043): without it the request fails in the shipped app.
+        XCTAssertEqual(entitlements["com.apple.developer.declared-age-range"] as? Bool, true)
     }
 
     func testDebugEntitlementsOmitICloudSoUnprovisionedBuildsLaunch() throws {

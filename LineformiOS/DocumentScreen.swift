@@ -595,6 +595,9 @@ struct DocumentScreen: View {
                 }
             }
         }
+        // Apple's age-range ask (AB 1043), once per launch, after first run (`AgeSignalCheck`).
+        .modifier(AgeSignalLaunchCheck(
+            isReady: isLaunchPrepared && !presentsFirstRun && !LineformiOSApp.isRunningUnderTests))
         .task {
             await document.prepare(
                 restoringBookmark: openDocumentBookmark,

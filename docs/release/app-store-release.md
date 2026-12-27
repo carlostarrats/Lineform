@@ -9,6 +9,29 @@ This is the complete release path for production builds. Read
 `docs/postmortems/2026-07-02-launch-brick-and-file-access.md` before changing signing,
 provisioning, iCloud capabilities, or sandbox behavior.
 
+## Next release only: age range (AB 1043), added 2026-12-26
+
+The first release after 2026-12-26 is the first to carry the age-range check (California's Digital
+Age Assurance Act, AB 1043, in force from 2027-01-01; spec `docs/architecture/app-integration.md`
+§ Age range). Both apps' Release entitlements now ask for `com.apple.developer.declared-age-range`,
+so the archive fails to sign, or AMFI kills the app at launch, until these are done. Do them before
+archiving either app, then delete this section.
+
+1. developer.apple.com › Certificates, Identifiers & Profiles › Identifiers › `com.lineform.app`:
+   turn on **Declared Age Range** and save.
+2. Regenerate both App Store profiles (Mac and iPhone; Xcode reuses cached ones, see §2). Dump each
+   profile's whole `Entitlements` dictionary and confirm `com.apple.developer.declared-age-range`
+   is `true`.
+3. After archiving, confirm the archived app's own entitlements carry the key
+   (`codesign -d --entitlements - <App>`). Launch the TestFlight build on a device signed in to an
+   Apple Account: the app must open normally, and where Apple applies an age law, Apple's age sheet
+   shows once, after first run. The app logs each check (subsystem `com.lineform.app`, category
+   `AgeSignal`): "finished: failed" with `TimedOut()` on a signed build means the entitlement is
+   missing.
+4. App Store Connect: check the App Privacy answers still say no data is collected. The age range
+   stays on the device and is never sent, so they should not change.
+5. Release notes need nothing; the sheet is Apple's own.
+
 ## Owner step, one time only: add the iPhone app to the listing
 
 The iPhone app (`LineformiOS` target) ships in the same App Store listing as the Mac app, with the
@@ -80,6 +103,8 @@ Use an **Apple Distribution** certificate and Mac App Store provisioning profile
       the `TV4QZT7A7X.*` app groups (the extension writes into `TV4QZT7A7X.com.lineform.app`). The
       iPhone share extension signs automatically; its App ID was registered by the first
       `-allowProvisioningUpdates` archive.
+- [ ] Both app profiles carry `com.apple.developer.declared-age-range` (added 2026-12-26 for AB 1043):
+      turn on the Declared Age Range capability for `com.lineform.app`, then regenerate both profiles.
 - [ ] No unused App Group or temporary-exception entitlement is present.
 - [ ] After any certificate or capability change, confirm the selected certificate is embedded in
       the profile used by the archive.

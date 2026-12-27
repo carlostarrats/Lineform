@@ -10,6 +10,8 @@ final class WhatsNewTests: XCTestCase {
         super.setUp()
         suiteName = "WhatsNewTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suiteName)
+        // The age-range check ran on an earlier launch (What's New waits for it; see AgeSignalTests).
+        AgeSignal.record(.notRequired, defaults: defaults)
     }
 
     override func tearDown() {

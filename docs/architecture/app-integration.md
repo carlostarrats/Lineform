@@ -705,3 +705,27 @@ declared on iPhone (the Mac ships no manifest).
 Strings: "Changed since you last opened it", "Edited by %@" and the plural "Updated, %lld changes"
 are in both apps' catalogs with the same six translations; the key's rows are package strings
 (`MarkdownReference`, "What the marks mean").
+
+## Age range (AB 1043)
+
+California's Digital Age Assurance Act (AB 1043) starts 2027-01-01. It covers every app downloaded in
+California, whether or not it is made for children: the app asks the system for the person's age range
+when it is downloaded and launched, and whatever comes back counts as known (owner, 2026-12-26).
+
+- Both apps ask once per launch through Apple's Declared Age Range (`Lineform/App/AgeSignalCheck.swift`,
+  one file in both targets), with Apple's bands 13 / 16 / 18. Apple decides whether the law reaches
+  this person (`requiredRegulatoryFeatures` contains `.declaredAgeRangeRequired`, macOS/iOS 26.4+;
+  `isEligibleForAgeFeatures` on 26.2–26.3; nothing before). Lineform never guesses from location.
+- When: iPhone, after the launch restore and once first run is gone (`AgeSignalLaunchCheck` on
+  `DocumentScreen`); Mac, over the first visible document window, which the first-launch intro hides
+  until it closes. Never under XCTest. macOS 14–25 has no age range: recorded as not required.
+- `AgeSignal` (LineformCore) keeps the answer on this device only (`UserDefaults.standard`, never synced
+  or sent). Lineform collects nothing about the person, so the answer changes nothing in the app. If a
+  feature ever collects or shares personal data, check it against the known range first.
+- Prompt spacing: the first answer (share or decline) counts as an ask for `PromptSpacing`, since that is
+  when Apple's sheet shows. What's New waits until the check has run on an earlier launch
+  (`WhatsNewGate`), so the two never land in the same launch.
+- The `com.apple.developer.declared-age-range` entitlement is Release only on both apps (ad-hoc Debug
+  can't carry it; the request fails quietly there). The App ID needs the Declared Age Range capability
+  and both profiles must be regenerated before the next archive (`docs/release/app-store-release.md`).
+- The package never imports DeclaredAgeRange: its module re-exports SwiftUI (`PackagePurityTests`).
