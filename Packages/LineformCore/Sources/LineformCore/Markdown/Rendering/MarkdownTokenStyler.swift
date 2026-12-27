@@ -184,13 +184,32 @@ public enum MarkdownTokenStyler {
                 fixed.removeAttribute(Self.originalFont, range: whole)
                 let current = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: piece))
                 current.removeAttribute(Self.originalFont, range: NSRange(location: 0, length: current.length))
-                guard !current.isEqual(to: fixed) else { continue }
+                guard !current.isEqual(to: fixed), !Self.asksForTheSame(storage.attributedSubstring(from: piece), copy) else { continue }
                 storage.beginEditing()
                 copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: NSRange(location: piece.location + range.location, length: range.length))
                 }
                 storage.endEditing()
             }
+        }
+
+        /// The stored text, with each substituted run's font put back to the one it asked for
+        /// (`NSOriginalFont`), equals the unfixed copy: the requested styling is unchanged, only
+        /// the fallback differs. macOS 26 fixes `☺︎` in a bold heading to Helvetica-Bold in the
+        /// storage but Menlo-Bold in `fixAttributes`, so the fixed comparison alone rewrote such a
+        /// piece on every typing pass (`testLaidOutPassWithLineLayoutSettles`, CI 2026-12-27).
+        /// Only a second chance: where a storage records no `NSOriginalFont` this is false and
+        /// the fixed comparison decides, as before.
+        static func asksForTheSame(_ stored: NSAttributedString, _ copy: NSAttributedString) -> Bool {
+            let requested = NSMutableAttributedString(attributedString: stored)
+            let whole = NSRange(location: 0, length: requested.length)
+            requested.enumerateAttribute(originalFont, in: whole) { value, range, _ in
+                if let value { requested.addAttribute(.font, value: value, range: range) }
+            }
+            requested.removeAttribute(originalFont, range: whole)
+            let wanted = NSMutableAttributedString(attributedString: copy)
+            wanted.removeAttribute(originalFont, range: whole)
+            return requested.isEqual(to: wanted)
         }
 
         /// The font a substituted run asked for, recorded by UIKit and AppKit text views alike.
