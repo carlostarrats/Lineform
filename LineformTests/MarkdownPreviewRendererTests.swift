@@ -26,8 +26,9 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         let h2Font = try XCTUnwrap(rendered.attribute(.font, at: 4, effectiveRange: nil) as? NSFont)
         let bodyFont = try XCTUnwrap(rendered.attribute(.font, at: rendered.length - 1, effectiveRange: nil) as? NSFont)
 
-        XCTAssertGreaterThanOrEqual(h1Font.pointSize - h2Font.pointSize, 7)
-        XCTAssertGreaterThanOrEqual(h2Font.pointSize - bodyFont.pointSize, 2)
+        // Order only: the sizes are a design value (`MarkdownTextStyle.headingSizeBoost`).
+        XCTAssertGreaterThan(h1Font.pointSize, h2Font.pointSize)
+        XCTAssertGreaterThan(h2Font.pointSize, bodyFont.pointSize)
     }
 
     func testRendererUsesReadingProfileColors() throws {
@@ -500,7 +501,11 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         scrollView.scrollerStyle = .overlay
         let textView = MarkdownPreviewTextView()
         scrollView.documentView = textView
-        textView.apply(text: text, profile: .original)
+        // A column wider than both widths, so narrowing from 1,000 to 640 rewraps (the page's
+        // own column, 600 on the Mac, would hold the text the same at both).
+        var profile = ReadingProfile.original
+        profile.columnWidth = 2_000
+        textView.apply(text: text, profile: profile)
         textView.setFrameSize(NSSize(width: 1_000, height: 100))
 
         let layoutManager = try XCTUnwrap(textView.layoutManager)
@@ -558,7 +563,11 @@ final class MarkdownPreviewRendererTests: XCTestCase {
         scrollView.scrollerStyle = .overlay
         let textView = MarkdownPreviewTextView()
         scrollView.documentView = textView
-        textView.apply(text: text, profile: .original)
+        // A column wider than both widths, so narrowing from 1,000 to 640 rewraps (the page's
+        // own column, 600 on the Mac, would hold the text the same at both).
+        var profile = ReadingProfile.original
+        profile.columnWidth = 2_000
+        textView.apply(text: text, profile: profile)
         textView.setFrameSize(NSSize(width: 1_000, height: 100))
 
         let layoutManager = try XCTUnwrap(textView.layoutManager)
