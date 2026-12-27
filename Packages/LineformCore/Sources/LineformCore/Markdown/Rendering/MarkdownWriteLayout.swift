@@ -83,7 +83,13 @@ public enum MarkdownWriteLayout {
     /// end of the text and so grows with text added at the end).
     public static func protectedRangesAndOpenEnd(in text: NSString) -> (ranges: [NSRange], endsOpen: Bool) {
         var ranges: [NSRange] = []
-        if let frontMatter = MarkdownFrontMatter.range(in: text) { ranges.append(frontMatter) }
+        // Fence lines inside the front matter are YAML, already protected whole. Skipping them
+        // keeps the ranges sorted and apart, which `shift`, `lines` and `isProtected` rely on.
+        var frontMatterEnd = 0
+        if let frontMatter = MarkdownFrontMatter.range(in: text) {
+            ranges.append(frontMatter)
+            frontMatterEnd = NSMaxRange(frontMatter)
+        }
         var fenceLines: [Int] = []
         for marker in ["```", "~~~"] {
             var from = 0
@@ -98,7 +104,7 @@ public enum MarkdownWriteLayout {
         guard !fenceLines.isEmpty else { return (ranges, false) }
         var open: (start: Int, character: unichar, length: Int)?
         var previous = -1
-        for lineStart in fenceLines.sorted() where lineStart != previous {
+        for lineStart in fenceLines.sorted() where lineStart != previous && lineStart >= frontMatterEnd {
             previous = lineStart
             let bounds = lineBounds(text, lineStart: lineStart)
             guard let run = fenceRun(text, lineStart: lineStart, contentEnd: bounds.contentEnd) else { continue }

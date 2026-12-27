@@ -88,6 +88,22 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         XCTAssertNil(inCode?.line, "a comment in a code block stays body text")
     }
 
+    /// A fenced sample inside the front matter is YAML, not a second block: the ranges stay apart,
+    /// so an edit after the sample still grows the front matter (Fable, 2026-12-27).
+    func testFenceInsideFrontMatterIsNotASeparateBlock() {
+        let text = "---\nnote: |\n  ```\n  x\n  ```\n# yaml comment\n---\n# Title\n" as NSString
+        let found = MarkdownWriteLayout.protectedRangesAndOpenEnd(in: text)
+        let frontMatterEnd = text.range(of: "# Title").location
+        XCTAssertEqual(found.ranges, [NSRange(location: 0, length: frontMatterEnd)])
+        XCTAssertFalse(found.endsOpen)
+        let typedAt = text.range(of: "# yaml").location
+        XCTAssertEqual(MarkdownWriteLayout.shifted(found.ranges, editedRange: NSRange(location: typedAt, length: 1), changeInLength: 1),
+                       [NSRange(location: 0, length: frontMatterEnd + 1)])
+        let headings = MarkdownWriteLayout.lines(in: text, scope: NSRange(location: typedAt, length: text.length - typedAt),
+                                                 protected: found.ranges)
+        XCTAssertEqual(headings.map(\.range.location), [frontMatterEnd], "only the title after the front matter")
+    }
+
     /// Code blocks move with an edit that touched no fence.
     func testProtectedRangesShiftWithAnEdit() {
         let ranges = [NSRange(location: 10, length: 20), NSRange(location: 50, length: 10)]

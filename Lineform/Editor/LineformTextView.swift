@@ -1475,7 +1475,8 @@ final class LineformTextView: NSTextView {
         // `sizePreservingScrollableDocumentHeight` rounds the height up. AppKit sends one on
         // every keystroke when the layout height ends in .5 (a 23 pt heading at the 1.3 line
         // height), and the preservation below cost 1.8 ms per key in a long note (2026-12-27).
-        if newSize.width == frame.width, newSize.height < frame.height, ceil(newSize.height) == frame.height {
+        if hasAppliedTextContainerLayout, newSize.width == frame.width, newSize.height < frame.height,
+           ceil(newSize.height) == frame.height {
             return
         }
 
