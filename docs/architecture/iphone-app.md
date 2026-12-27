@@ -327,9 +327,13 @@ for line alike. Do not switch it to TextKit 2.
   `fixLineLayoutAfterEdit` re-checks each line the edit touched (a join or split included), so
   `## ` becomes a heading at once, not at the 0.25 s pass. It reads at most 4,096 characters
   around the edit (never a 6 MB picture line) and remembers where the code blocks are, moving
-  them with each edit. An edit that adds or removes a fence or `---` line, a paste over 2,000
-  characters, an undo or redo, or a History edit compares the code blocks before and after and
-  re-checks only where they differ (a fence typed mid-note: 14–74 ms on 1 MB). The AI review
+  them with each edit (an unclosed last block grows with text typed at its end). A "whole check"
+  compares the code blocks before and after and re-checks only where they differ (a fence typed
+  mid-note: 14–74 ms on 1 MB). It runs when the edit touches a fence or `---` line before or
+  after (only each line's first 64 characters are read), for a paste over 2,000 characters, undo,
+  redo, History, the first edit after opening, and any edit `noteLineLayoutReplacing` did not
+  announce with its exact range (a drop, an AI accept). `insertText`/`deleteBackward` announce
+  too, since a hardware key skips the delegate; a missed announcement only costs a whole check. The AI review
   overlay styles with `writeLayout: true` and its own `EmptyLineLayout`, so it lays out line for
   line like the editor. Empty lines are NOT an attribute: a paragraph style per empty
   line made Japanese 100× slower. `EmbeddedImageFoldLayout.shrinkEmptyLine` sets their height at
