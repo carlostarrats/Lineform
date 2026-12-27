@@ -7,12 +7,12 @@ import UIKit
 /// `Lineform-mobile/docs/mockups/writing-bar-aa-paperclip.html`) or of its Format panel.
 ///
 /// The bar shows `format` (Aa), `list`, `insertTable`, `attach` (the paperclip), `bold`, `link`,
-/// `replace`, `addRow`, `addColumn` and `reformatTable` (Tidy); the panel runs `heading` levels,
+/// `replace`, `editTable` and `reformatTable` (Tidy); the panel runs `heading` levels,
 /// `bold`, `italic`, `strikethrough`, `code`, `blockquote`, `link` and `checkSpelling`.
 /// `replaceWith` and `anotherWord` are the Replace menu's two choices.
 enum SelectionRowItem: Equatable, CaseIterable {
     case askAI, format, heading, bold, italic, strikethrough, code, list, link, blockquote, image, insertTable, reformatTable
-    case addRow, addColumn, attach, replace
+    case addRow, addColumn, editTable, attach, replace
     case replaceWith, anotherWord, checkSpelling
 
     /// The button's name (its accessibility label; the text for the text buttons). Ask AI names the
@@ -23,6 +23,7 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .format: return String(localized: "Format")
         case .addRow: return String(localized: "Add Row")
         case .addColumn: return String(localized: "Add Column")
+        case .editTable: return String(localized: "Edit Table")
         case .attach: return String(localized: "Attach")
         case .replace: return String(localized: "Replace")
         case .heading: return SelectionToolbarPresentation.headingTitle
@@ -57,6 +58,7 @@ enum SelectionRowItem: Equatable, CaseIterable {
         case .format: return "Aa"
         case .addRow: return String(localized: "+ Row")
         case .addColumn: return String(localized: "+ Column")
+        case .editTable: return String(localized: "Edit Table")
         case .reformatTable: return String(localized: "Tidy")
         case .checkSpelling: return String(localized: "Spelling")
         default: return title
@@ -76,7 +78,7 @@ enum SelectionRowItem: Equatable, CaseIterable {
         switch self {
         case .askAI: return "sparkles"
         case .image: return "photo"
-        case .insertTable: return "tablecells"
+        case .insertTable, .editTable: return "tablecells"
         case .reformatTable: return "tablecells.badge.ellipsis"
         case .format: return "textformat"
         case .addRow: return "rectangle.split.1x2"
@@ -309,6 +311,97 @@ final class SelectionController: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Edit Table
+
+    /// The Edit Table sheet's session while it is up (owner, 2026-12-27,
+    /// `docs/mockups/2026-12-27-table-grid`, v2). `DocumentScreen` presents it.
+    @Published var editingTable: TableGridSession?
+    /// Why Edit Table wrote nothing, when the writer should know (`DocumentScreen`'s alert).
+    @Published var tableNotice: TableNotice?
+    /// The keyboard was up when the sheet opened: it comes back when the sheet has gone.
+    private var restoresKeyboardAfterTable = false
+
+    /// Edit Table on the bar: the table under the caret, read into a grid. Not a table (a pipe in
+    /// prose) does nothing, as + Row did; a table with code in it can't be written from the grid
+    /// (`MarkdownTableGrid.isEditable`), and the writer is told so.
+    func openTableEditor() {
+        guard let editor, editor.markedTextRange == nil, !isReadMode, editingTable == nil else { return }
+        guard let grid = MarkdownTableGrid.read(in: editor.textStorage.string, at: editor.selectedRange.location) else {
+            return
+        }
+        guard grid.isEditable else {
+            tableNotice = .hasCode
+            return
+        }
+        guard grid.cellCount <= Self.tableEditorCellLimit else {
+            tableNotice = .tooBig
+            return
+        }
+        restoresKeyboardAfterTable = editor.isFirstResponder
+        hide()
+        _ = editor.resignFirstResponder()
+        editingTable = TableGridSession(grid: grid, caret: editor.selectedRange)
+    }
+
+    /// The most cells Edit Table opens (header included). Measured 2026-12-27 on the iPhone 17 Pro
+    /// simulator with the lazy grid: see `docs/research/2026-12-26-styled-write-plan.md` § Table
+    /// grid. A bigger table is told to use Write, where it is plain text and costs nothing.
+    static let tableEditorCellLimit = 2_000
+
+    /// Done: the edited grid goes back into the text as one undo step (`applyRuleEdit`, a
+    /// localized replacement of the table's own range), or nothing is written when nothing
+    /// changed. Returns `false`, writing nothing and leaving the sheet up, when the table changed
+    /// under the sheet (a reload from another device): the sheet says so, and nothing typed is
+    /// lost until the writer chooses.
+    @discardableResult
+    func commitTableEdit(_ grid: MarkdownTableGrid) -> Bool {
+        guard let editor, let session = editingTable else {
+            editingTable = nil
+            return true
+        }
+        let outcome = grid.writeBack(in: editor.textStorage.string)
+        if case .changedElsewhere = outcome { return false }
+        editingTable = nil
+        switch outcome {
+        case let .replace(range, text):
+            let written = NSRange(location: range.location, length: (text as NSString).length)
+            let caret = NSRange(location: Self.caretAfterTableEdit(session: session, written: written, text: text), length: 0)
+            if editor.applyRuleEdit(replacing: range, with: text, selecting: caret) {
+                editor.flashFormattingChange(around: written)
+            }
+        case .refused:
+            tableNotice = .hasCode
+        case .unchanged, .changedElsewhere:
+            break
+        }
+        return true
+    }
+
+    /// The caret stays on the row it was on (the same line of the table, at its first cell),
+    /// since aligning the table moves every column; a row deleted under it leaves it on the last.
+    static func caretAfterTableEdit(session: TableGridSession, written: NSRange, text: String) -> Int {
+        let original = session.grid.original as NSString
+        let offset = min(max(0, session.caret.location - session.grid.range.location), original.length)
+        let row = original.substring(to: offset).filter { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }.count
+        var lineStart = 0
+        let lines = text.components(separatedBy: "\n")
+        for line in lines.prefix(min(row, lines.count - 1)) { lineStart += (line as NSString).length + 1 }
+        let line = lines[min(row, lines.count - 1)] as NSString
+        let pipe = line.range(of: "|")
+        let inLine = pipe.location == NSNotFound ? 0 : min(pipe.location + 2, line.length)
+        return written.location + lineStart + inLine
+    }
+
+    /// The sheet has gone by any path (Done, Cancel, a swipe): the keyboard and the row come back
+    /// if they were up.
+    func tableSheetDidClose() {
+        editingTable = nil
+        guard restoresKeyboardAfterTable, let editor else { return }
+        restoresKeyboardAfterTable = false
+        _ = editor.becomeFirstResponder()
+        scheduleCaretRefresh()
+    }
+
     // MARK: - The AI sheet
 
     /// Opens the AI sheet for the selection (Ask AI on the row). The selection stays in the editor:
@@ -476,7 +569,8 @@ final class SelectionController: NSObject, ObservableObject {
 
     /// The bar's buttons (owner, 2026-12-02): Ask (only while connected), Aa, then by state —
     /// typing: List, Table, the paperclip; a selection: Bold, Italic, Link, and Replace when it has a
-    /// choice (`replaceChoices`); a caret on a table row: + Row, + Column, Tidy. Everything else
+    /// choice (`replaceChoices`); a caret on a table row: Edit Table and Tidy (owner, 2026-12-27:
+    /// + Row and + Column moved into the Edit Table sheet; no button is drawn over the table). Everything else
     /// lives in the Aa panel. Read mode passes `aiConnected: false`: Read allows no AI.
     ///
     /// For a caret (`hasSelection: false`) Ask asks about the whole document (the caller passes
@@ -491,7 +585,7 @@ final class SelectionController: NSObject, ObservableObject {
                 items.append(.replace)
             }
         } else if startsOnTableRow {
-            items += [.addRow, .addColumn, .reformatTable]
+            items += [.editTable, .reformatTable]
         } else {
             items += [.list, .insertTable, .attach]
         }
@@ -776,6 +870,7 @@ final class SelectionController: NSObject, ObservableObject {
         case .reformatTable: runCommand { $0.reformatTable() }
         case .addRow: runCommand { $0.addTableRow() }
         case .addColumn: runCommand { $0.addTableColumn() }
+        case .editTable: openTableEditor()
         case .bold: runCommand { Self.applyInline(.bold, in: $0) }
         case .italic: runCommand { Self.applyInline(.italic, in: $0) }
         case .strikethrough: runCommand { Self.applyInline(.strikethrough, in: $0) }
@@ -1544,4 +1639,34 @@ extension UIResponder {
 @MainActor
 private enum FirstResponderProbe {
     static weak var found: UIResponder?
+}
+
+/// One opening of the Edit Table sheet: the grid as read, and where the caret was.
+struct TableGridSession: Identifiable {
+    let id = UUID()
+    let grid: MarkdownTableGrid
+    let caret: NSRange
+}
+
+/// Why Edit Table wrote nothing.
+enum TableNotice: Identifiable {
+    /// A backtick in the table: the grid can't write it back unchanged.
+    case hasCode
+    /// More cells than `SelectionController.tableEditorCellLimit`.
+    case tooBig
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .hasCode: return String(localized: "This table has code in it")
+        case .tooBig: return String(localized: "This table is too big to edit here")
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .hasCode, .tooBig: return String(localized: "Edit it as text in Write.")
+        }
+    }
 }

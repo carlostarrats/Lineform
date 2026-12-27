@@ -518,4 +518,13 @@ final class MarkdownBlockGroupingTests: XCTestCase {
     func testWholeLineImageRejectsMidText() {
         XCTAssertNil(MarkdownImageLine.wholeLineImage("see ![cat](cat.png) here"))
     }
+
+    /// Fable round 4: `|` + U+0301 is one Character, so `String.contains("|")` missed it while
+    /// `split` (scalars) cuts there. A row whose only pipe carries a combining mark is a row.
+    func testRowWhoseOnlyPipeCarriesACombiningMarkIsARow() {
+        XCTAssertTrue(MarkdownTableParser.looksLikeRow("a |\u{301} b"))
+        XCTAssertTrue(MarkdownTableParser.looksLikeRow("a |\u{200D} b"))
+        XCTAssertFalse(MarkdownTableParser.looksLikeRow("a b"))
+        XCTAssertFalse(MarkdownTableParser.isDelimiterRow("---"))
+    }
 }

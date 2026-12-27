@@ -594,8 +594,8 @@ public enum MarkdownStructureMap {
 
         // A table delimiter row, wherever it sits: it is never prose. A row directly above it
         // and the rows below it get the pipe rule even when `markdownBlocks` declines the table
-        // (for example a header whose `\|` splits into one cell too many — a known limitation of
-        // `MarkdownTableParser.cells`), because GFM still reads them as a table.
+        // (for example a header with more cells than its delimiter row), because GFM still reads
+        // them as a table.
         if MarkdownTableParser.isDelimiterRow(line) {
             ranges.append(content)
             if index > 0, MarkdownTableParser.looksLikeRow(model.lines[index - 1]) {
