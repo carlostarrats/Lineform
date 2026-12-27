@@ -71,6 +71,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var lineLayoutNeedsWholeCheck = false
         var protectedLineRanges: [NSRange]?
         var protectedLineRangesEndOpen = false
+        /// The writer's replace hook saw the coming edit (`noteLineLayoutReplacing`).
+        var lineLayoutEditAnnounced = false
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
         let pageInsets = PageInsets()
@@ -792,25 +794,43 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             return
         }
         // A line the edit touches that IS a fence or `---` line now: changing it (one backtick
-        // deleted, a character typed before it, a join) can open or close a block.
-        var location = range.location
-        while true {
-            guard let line = MarkdownWriteLayout.line(in: text, at: location, protected: []) else {
-                state.lineLayoutNeedsWholeCheck = true // too long to read: assume the worst
-                return
-            }
-            if line.range.length > 0, Self.changesBlocks(text, line: line.range) {
+        // deleted, a character typed before it, a join) can open or close a block. Only each
+        // touched line's first characters matter, so a long line (a picture's data) is never
+        // read: its start is looked for at most a few thousand characters back.
+        state.lineLayoutEditAnnounced = true
+        var starts: [Int] = []
+        let back = max(0, range.location - Self.lineLayoutLineLimit)
+        if range.location == 0 {
+            starts.append(0)
+        } else {
+            let newline = text.range(of: "\n", options: [.literal, .backwards],
+                                     range: NSRange(location: back, length: range.location - back))
+            if newline.location != NSNotFound {
+                starts.append(newline.location + 1)
+            } else if back == 0 {
+                starts.append(0)
+            } // else: the line starts too far back for this edit to reach its first characters.
+        }
+        var from = range.location
+        while from < NSMaxRange(range) {
+            let newline = text.range(of: "\n", options: .literal, range: NSRange(location: from, length: NSMaxRange(range) - from))
+            guard newline.location != NSNotFound else { break }
+            starts.append(newline.location + 1)
+            from = newline.location + 1
+        }
+        for start in starts where start < text.length {
+            let prefix = NSRange(location: start, length: min(64, text.length - start))
+            if Self.changesBlocks(text, line: prefix) {
                 state.lineLayoutNeedsWholeCheck = true
                 return
             }
-            let next = NSMaxRange(line.range)
-            guard line.range.length > 0, next <= NSMaxRange(range), next < text.length else { return }
-            location = next
         }
     }
 
     /// An edit longer than this (a paste, a restore) is checked over the whole note.
     static let lineLayoutLocalLimit = 2_000
+    /// How far the per-edit check reads to find a line's start or end (`MarkdownWriteLayout.line`).
+    static let lineLayoutLineLimit = 4_096
 
     func observeTextStorageForLineLayout() {
         NotificationCenter.default.addObserver(
@@ -840,8 +860,11 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         } else {
             state.lineLayoutEdit = edited
         }
-        // Undo, redo and History's own edits come without the writer's replace hook: check whole.
-        if undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit
+        // Undo, redo, History's own edits, and any edit the replace hook did not see first (a
+        // drop, an AI accept): what left the text is unknown, so check whole.
+        let announced = state.lineLayoutEditAnnounced
+        state.lineLayoutEditAnnounced = false
+        if !announced || undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit
             || edited.length > Self.lineLayoutLocalLimit || -delta > Self.lineLayoutLocalLimit {
             state.lineLayoutNeedsWholeCheck = true
         }
