@@ -315,11 +315,12 @@ whole-document `MarkdownWritingToolsProtection.isInsideCodeOrFrontMatter` scan r
 cheap-first ordering `MarkdownListContinuation` uses. A pipe table inside a fence is code and is
 never navigated or rewritten.
 
-**Reformat refuses rather than risks the file.** `MarkdownTableParser.cells(in:)` splits on every
-pipe; escaped pipes are a known v1 limitation. That is harmless while *rendering* — the wrong
-split shows a wrong cell and nothing is lost. Reformat **writes the result back to disk**, so the
-same wrong split is permanent. It therefore declines outright on `\|` or on any backtick in the
-region. The backtick half is deliberately over-broad: it passes up some tables it could safely
+**Reformat refuses rather than risks the file.** Cells are split GFM-style by
+`MarkdownTableParser.split` (a pipe after an odd run of backslashes stays in the cell; since
+2026-12-27 — before, every pipe split, and a `\|` in a header broke the table). But Reformat
+rebuilds rows from the parsed cells, which hold the reader's text with the `\|` backslash
+dropped, so writing them back would turn the escaped pipe into a boundary. It therefore declines
+outright on `\|` or on any backtick in the region. The backtick half is deliberately over-broad: it passes up some tables it could safely
 rewrite, and it never destroys one.
 
 **Padding is APPENDED, never `String.padding(toLength:)`.** That method bridges to NSString and

@@ -204,11 +204,13 @@ public enum MarkdownTableEditing {
     /// when the table is already aligned, or when rewriting it would be unsafe. The
     /// already-aligned case is how idempotence is expressed: a second ⌃⌘R does nothing at all.
     ///
-    /// The safety refusal is load-bearing. `MarkdownTableParser.cells(in:)` splits on EVERY
-    /// pipe; escaped pipes are a documented v1 limitation. That is harmless while rendering,
-    /// but Reformat rewrites the file, so the same wrong split would permanently destroy
-    /// `a \| b` or `` `a|b` ``. The backtick half of the test is deliberately over-broad: it
-    /// declines some tables it could safely rewrite, and it never corrupts one.
+    /// The safety refusal is load-bearing. Reformat rebuilds rows from `region.table`, whose
+    /// cells are the READER's text (`MarkdownTableParser.parse` drops the backslash of `\|`), so
+    /// rewriting `a \| b` from it would turn the escaped pipe into a cell boundary. A pipe inside
+    /// backticks splits the cell (GFM), which a writer rarely means, so those tables are left as
+    /// typed. The backtick half of the test is deliberately over-broad: it declines some tables it
+    /// could safely rewrite, and it never corrupts one. (The Edit Table grid writes `\|` tables
+    /// safely: it re-escapes every pipe it writes.)
     public static func reformat(in text: String, selectedRange: NSRange) -> MarkdownEdit? {
         guard let region = locate(in: text, at: selectedRange.location) else { return nil }
 
@@ -427,7 +429,7 @@ public enum MarkdownTableEditing {
     /// Document-coordinate ranges of each cell's TRIMMED content on one line of the region.
     ///
     /// Mirrors `MarkdownTableParser.cells(in:)` — optional outer pipes dropped, split on every
-    /// remaining pipe — but keeps the positions the parser throws away, which is what Tab needs
+    /// remaining pipe not escaped as `\|` — but keeps the positions the parser throws away, which is what Tab needs
     /// in order to select a cell.
     ///
     /// An all-whitespace cell yields a zero-length range where content WOULD start in a
@@ -446,12 +448,19 @@ public enum MarkdownTableEditing {
         guard start < end else { return [] }
 
         let pipe = UInt16(UnicodeScalar("|").value)
+        let backslash = UInt16(UnicodeScalar("\\").value)
+        func escaped(_ offset: Int) -> Bool {
+            var count = 0
+            var cursor = offset - 1
+            while cursor >= 0, lineNS.character(at: cursor) == backslash { count += 1; cursor -= 1 }
+            return count % 2 == 1
+        }
         if lineNS.character(at: start) == pipe { start += 1 }
-        if end - 1 > start, lineNS.character(at: end - 1) == pipe { end -= 1 }
+        if end - 1 > start, lineNS.character(at: end - 1) == pipe, !escaped(end - 1) { end -= 1 }
         guard start <= end else { return [] }
 
         var boundaries: [Int] = [start]
-        for offset in start..<end where lineNS.character(at: offset) == pipe {
+        for offset in start..<end where lineNS.character(at: offset) == pipe && !escaped(offset) {
             boundaries.append(offset)
             boundaries.append(offset + 1)
         }

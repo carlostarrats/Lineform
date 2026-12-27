@@ -127,13 +127,54 @@ public enum MarkdownTableParser {
         }
     }
 
-    /// Split a row into trimmed cell strings, dropping the optional outer pipes. Escaped `\|` is a
-    /// known limitation (v1 splits on every pipe).
+    /// Split a row into trimmed cell strings, dropping the optional outer pipes. Cells are
+    /// returned as WRITTEN: an escaped pipe stays `\|` (see `unescapePipes`).
     public static func cells(in row: String) -> [String] {
-        var trimmed = row.trimmingCharacters(in: markdownLineTrimCharacters)
-        if trimmed.hasPrefix("|") { trimmed.removeFirst() }
-        if trimmed.hasSuffix("|") { trimmed.removeLast() }
-        return trimmed.components(separatedBy: "|").map { $0.trimmingCharacters(in: markdownLineTrimCharacters) }
+        split(row, trimming: markdownLineTrimCharacters)
+    }
+
+    /// The one cell splitter (GFM): a pipe preceded by an ODD run of backslashes (`\|`, `\\\|`) is
+    /// part of the cell; any other pipe is a boundary, inside a code span too. Every reader of a
+    /// table goes through here — the renderer, HTML export, `MarkdownTableEditing.locate` and the
+    /// Edit Table grid — so they all agree on where a cell ends. Until 2026-12-27 this split on
+    /// EVERY pipe: a header holding `\|` gained a column, no longer matched its delimiter row, and
+    /// the block stopped being a table. Scalar-based, as the `components(separatedBy:)` it
+    /// replaced was, so a combining mark after a pipe never hides it.
+    static func split(_ row: String, trimming: CharacterSet) -> [String] {
+        let scalars = Array(row.unicodeScalars)
+        var start = 0
+        var end = scalars.count
+        while start < end, trimming.contains(scalars[start]) { start += 1 }
+        while end > start, trimming.contains(scalars[end - 1]) { end -= 1 }
+        guard start < end else { return [""] }
+        func escaped(_ index: Int) -> Bool {
+            var count = 0
+            var cursor = index - 1
+            while cursor >= 0, scalars[cursor] == "\\" { count += 1; cursor -= 1 }
+            return count % 2 == 1
+        }
+        func text(_ lower: Int, _ upper: Int) -> String {
+            var view = String.UnicodeScalarView()
+            if lower < upper { view.append(contentsOf: scalars[lower..<upper]) }
+            return String(view).trimmingCharacters(in: trimming)
+        }
+        if scalars[start] == "|" { start += 1 }
+        if end > start, scalars[end - 1] == "|", !escaped(end - 1) { end -= 1 }
+        var cells: [String] = []
+        var cellStart = start
+        for index in start..<max(start, end) where scalars[index] == "|" && !escaped(index) {
+            cells.append(text(cellStart, index))
+            cellStart = index + 1
+        }
+        cells.append(text(cellStart, max(cellStart, end)))
+        return cells
+    }
+
+    /// A cell's text as a reader sees it: the backslash of each escaped pipe dropped (GFM does
+    /// this before inline parsing, so `` `a\|b` `` shows `a|b` too). Inside one cell every pipe
+    /// is escaped, so this removes exactly one backslash per pipe.
+    public static func unescapePipes(_ cell: String) -> String {
+        cell.contains("\\|") ? cell.replacingOccurrences(of: "\\|", with: "|") : cell
     }
 
     static func alignment(of delimiterCell: String) -> MarkdownTableAlignment {
@@ -152,8 +193,8 @@ public enum MarkdownTableParser {
         let delimiterCells = cells(in: delimiter)
         let alignments = delimiterCells.map(alignment(of:))
         let columns = alignments.count
-        let headers = fit(cells(in: header), to: columns)
-        let rows = body.map { fit(cells(in: $0), to: columns) }
+        let headers = fit(cells(in: header).map(unescapePipes), to: columns)
+        let rows = body.map { fit(cells(in: $0).map(unescapePipes), to: columns) }
         return MarkdownTable(headers: headers, alignments: alignments, rows: rows,
                              explicitAlignments: delimiterCells.map { $0.hasPrefix(":") || $0.hasSuffix(":") })
     }

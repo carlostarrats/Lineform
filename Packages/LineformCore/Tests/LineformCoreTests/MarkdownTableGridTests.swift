@@ -53,6 +53,50 @@ final class MarkdownTableGridTests: XCTestCase {
         XCTAssertEqual(reread.rows, [["a | b", "x|y"]], "pipes typed in a cell stay in it")
     }
 
+    /// Fable round 1: a `|` typed into a HEADER cell used to leave a header the renderer split
+    /// into one column too many — no longer a table, and Edit Table and Tidy vanished.
+    func testPipeTypedInAHeaderKeepsTheTable() throws {
+        let text = "| A | B |\n| - | - |\n| 1 | 2 |"
+        var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))
+        grid.headers[0] = "a|b"
+        let result = try XCTUnwrap(apply(grid, to: text))
+        XCTAssertEqual(result, "| a\\|b | B   |\n| ---- | --- |\n| 1    | 2   |")
+        let reread = try XCTUnwrap(MarkdownTableGrid.read(in: result, at: 2), "still a table")
+        XCTAssertEqual(reread.headers, ["a|b", "B"])
+        XCTAssertNotNil(MarkdownTableEditing.locate(in: result, at: 2))
+        let lines = result.components(separatedBy: "\n")
+        guard case .table(let table, _) = try XCTUnwrap(markdownBlocks(in: lines).first) else {
+            return XCTFail("renders as a table")
+        }
+        XCTAssertEqual(table.headers, ["a|b", "B"])
+    }
+
+    func testEscapedPipeInAnExistingHeaderIsOneCell() throws {
+        for (text, headers) in [
+            ("| a \\| b | c |\n| - | - |\n| 1 | 2 |\n", ["a | b", "c"]),
+            ("| a \\| b | c | d |\n| - | - | - |\n| 1 | 2 | 3 |\n", ["a | b", "c", "d"]),
+        ] {
+            var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))
+            XCTAssertEqual(grid.headers, headers, "no phantom column")
+            XCTAssertEqual(grid.rows[0].count, headers.count)
+            grid.rows[0][0] = "one"
+            let result = try XCTUnwrap(apply(grid, to: text))
+            XCTAssertTrue(result.hasPrefix("| a \\| b |"), result)
+            let reread = try XCTUnwrap(MarkdownTableGrid.read(in: result, at: 2))
+            XCTAssertEqual(reread.headers, headers)
+            XCTAssertEqual(reread.rows[0][0], "one")
+        }
+    }
+
+    func testEscapedPipeInABodyRowRendersAsOneCell() throws {
+        let table = MarkdownTableParser.parse(header: "| A | B |", delimiter: "| - | - |", body: ["| a \\| b | `c\\|d` |"])
+        XCTAssertEqual(table.rows, [["a | b", "`c|d`"]], "one cell each, backslash dropped (GFM)")
+        XCTAssertEqual(MarkdownTableParser.cells(in: "| x \\\\| y |"), ["x \\\\", "y"], "an escaped backslash leaves the pipe a boundary")
+        XCTAssertEqual(MarkdownTableParser.cells(in: "| x \\| y \\|"), ["x \\| y \\|"], "an escaped last pipe is not the outer pipe")
+        let html = MarkdownHTMLRenderer.body(for: "| A | B |\n| - | - |\n| a \\| b | 2 |", generatedImage: { _ in nil })
+        XCTAssertTrue(html.contains(">a | b</td>"), html)
+    }
+
     func testBacktickTablesAreRefused() throws {
         let text = "| Code | Note |\n| --- | --- |\n| `a|b` | x |\n"
         var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))

@@ -6,7 +6,7 @@ import Foundation
 ///
 /// Pure over the text, so every decision that can touch the writer's file is testable without a
 /// view. The grid reads the table that `MarkdownTableEditing.locate` finds (the renderer's own
-/// definition of "a table"), but splits cells itself, on UNESCAPED pipes only, so a cell may hold
+/// definition of "a table") and splits cells with the renderer's own splitter, so a cell may hold
 /// `|` (written back as `\|`) and a round trip never moves a cell boundary.
 ///
 /// Safety rules, each about the writer's text:
@@ -103,48 +103,12 @@ public struct MarkdownTableGrid: Equatable, Sendable {
         self.readDelimiters = readDelimiters
     }
 
-    /// One source line's cells: outer pipes dropped, split on pipes not escaped by an odd run of
-    /// backslashes, each trimmed and with `\|` turned back into `|`.
+    /// One source line's cells, split exactly as the renderer splits them
+    /// (`MarkdownTableParser.split`), with `\|` turned back into `|`. Only spaces and tabs are
+    /// trimmed, so a cell's other edge characters (an ideographic space) survive a write-back.
     static func cells(inLine line: String) -> [String] {
-        let characters = Array(line.drop(while: { $0 == "\u{FEFF}" }))
-        var start = 0
-        var end = characters.count
-        while start < end, characters[start] == " " || characters[start] == "\t" { start += 1 }
-        while end > start, characters[end - 1] == " " || characters[end - 1] == "\t" { end -= 1 }
-        guard start < end else { return [] }
-        func escaped(_ index: Int) -> Bool {
-            var count = 0
-            var cursor = index - 1
-            while cursor >= 0, characters[cursor] == "\\" { count += 1; cursor -= 1 }
-            return count % 2 == 1
-        }
-        if characters[start] == "|" { start += 1 }
-        if end - 1 >= start, characters[end - 1] == "|", !escaped(end - 1) { end -= 1 }
-        var cells: [String] = []
-        var cellStart = start
-        var index = start
-        while index < end {
-            if characters[index] == "|", !escaped(index) {
-                cells.append(String(characters[cellStart..<index]))
-                cellStart = index + 1
-            }
-            index += 1
-        }
-        cells.append(String(characters[cellStart..<max(cellStart, end)]))
-        return cells.map { unescape($0.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))) }
-    }
-
-    private static func unescape(_ cell: String) -> String {
-        var result = ""
-        var backslashes = 0
-        for character in cell {
-            if character == "|", backslashes % 2 == 1 {
-                result.removeLast()
-            }
-            result.append(character)
-            backslashes = character == "\\" ? backslashes + 1 : 0
-        }
-        return result
+        MarkdownTableParser.split(String(line.drop(while: { $0 == "\u{FEFF}" })), trimming: CharacterSet(charactersIn: " \t"))
+            .map(MarkdownTableParser.unescapePipes)
     }
 
     /// A cell's text as written back: one line (any line break becomes a space), trimmed, every

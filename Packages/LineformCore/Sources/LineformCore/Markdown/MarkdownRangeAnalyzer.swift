@@ -134,7 +134,10 @@ public struct MarkdownRangeAnalyzer {
         }
         var tokens: [MarkdownTokenRange] = []
         for offset in start..<end where line.character(at: offset) == pipe {
-            if offset > 0, line.character(at: offset - 1) == UInt16(UnicodeScalar("\\").value) { continue }
+            var backslashes = 0
+            while offset - backslashes > 0,
+                  line.character(at: offset - backslashes - 1) == UInt16(UnicodeScalar("\\").value) { backslashes += 1 }
+            if backslashes % 2 == 1 { continue }
             tokens.append(MarkdownTokenRange(kind: .tableSyntax, range: NSRange(location: lineRange.location + offset, length: 1)))
         }
         return tokens

@@ -122,7 +122,7 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - `MarkdownHeadingEditing.classify` and `MarkdownHeadingParser` accept the same heading shape (≤3 indent; space, tab or EOL after hashes).
 - Ordered-list continuation caps markers at nine ASCII digits, matching `MarkdownBlockGrouping`; unbounded, `Int.max + 1` crashed.
 - The selection is a highlighter stroke drawn behind text over visible lines only (`HighlighterSelection`), never a text attribute; Select All on 1 MB costs one screenful.
-- Table Reformat refuses on `\|` and backticks (it splits on every pipe when writing back) and re-emits delimiter colons from the original row.
+- Table Reformat refuses on `\|` and backticks (it rebuilds rows from the parsed cells, which drop the `\|` backslash) and re-emits delimiter colons from the original row. Every table reader splits cells through `MarkdownTableParser.split` (GFM: `\|` stays in the cell).
 
 **History** (`editor-behavior.md` § History)
 - History never writes into the document; the store is in Application Support, empty until a version is kept.
