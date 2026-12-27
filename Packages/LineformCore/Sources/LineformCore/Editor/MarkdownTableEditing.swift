@@ -400,12 +400,27 @@ public enum MarkdownTableEditing {
     /// a UTF-16 length greater than its Character count and `padding(toLength:)` TRUNCATES it.
     /// `| 😀😀😀😀 |` came back as `| 😀😀 |`, and Reformat writes that to disk. Appending can
     /// only ever add spaces, so a cell is now impossible to shorten.
+    ///
+    /// A cell that begins with a combining mark, ZWJ or variation selector (anything that would
+    /// join the character before it) gets no space after its pipe: the mark would otherwise sit
+    /// on a new space instead of staying where the writer put it. It gets one more trailing space
+    /// instead, so every cell keeps the same length and the caret arithmetic still holds.
     static func row(cells: [String], widths: [Int], indent: String) -> String {
-        let padded = widths.enumerated().map { index, width -> String in
+        var line = indent + "|"
+        for (index, width) in widths.enumerated() {
             let content = cells.indices.contains(index) ? cells[index] : ""
-            return content + String(repeating: " ", count: max(0, width - content.count))
+            let joins = beginsWithJoiningMark(content)
+            line += (joins ? "" : " ") + content
+            line += String(repeating: " ", count: max(0, width - content.count) + (joins ? 1 : 0)) + " |"
         }
-        return indent + "| " + padded.joined(separator: " | ") + " |"
+        return line
+    }
+
+    /// Whether `content`'s first scalar would join a space put before it (a combining accent,
+    /// U+200D, U+FE0F…): decided by Swift's grapheme rules, so it matches what a reader sees.
+    static func beginsWithJoiningMark(_ content: String) -> Bool {
+        guard let first = content.first else { return false }
+        return (" " + String(first)).count == 1
     }
 
     /// Re-emits one delimiter cell at the new width, carrying over exactly the colons the writer
@@ -493,12 +508,17 @@ public enum MarkdownTableEditing {
     ///
     /// Width is measured in Characters (grapheme clusters), not display width, so CJK and emoji
     /// cells under-pad. Pipe alignment is a source-readability nicety, not a layout guarantee.
+    ///
+    /// Measured as WRITTEN: the parsed cells have each `\|` turned back into `|`
+    /// (`unescapePipes` drops exactly one backslash per pipe), so every pipe in a cell counts one
+    /// more. Measured as read, + Row and Tab off the end padded a `\|` table one short per pipe.
     static func columnWidths(for region: MarkdownTableRegion) -> [Int] {
         let rows = [region.table.headers] + region.table.rows
         return (0..<region.table.columnCount).map { column in
             rows.reduce(3) { widest, row in
                 guard row.indices.contains(column) else { return widest }
-                return max(widest, row[column].count)
+                let cell = row[column]
+                return max(widest, cell.count + cell.reduce(0) { $1 == "|" ? $0 + 1 : $0 })
             }
         }
     }

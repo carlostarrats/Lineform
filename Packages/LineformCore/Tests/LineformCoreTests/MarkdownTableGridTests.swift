@@ -97,6 +97,46 @@ final class MarkdownTableGridTests: XCTestCase {
         XCTAssertTrue(html.contains(">a | b</td>"), html)
     }
 
+    /// Fable round 2: a cell that begins with a combining mark, ZWJ or variation selector is
+    /// written with no space after its pipe, so the mark stays on the cell's text instead of
+    /// joining a new space; it reads back exactly and the rows keep the same UTF-16 shape.
+    func testCellStartingWithAJoiningMarkIsWrittenWithoutASpaceBeforeIt() throws {
+        let text = "| A | B |\n| - | - |\n| 1 | 2 |\n"
+        var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))
+        grid.rows[0][0] = "\u{301}x"
+        grid.rows[0][1] = "\u{200D}y"
+        grid.headers[1] = "\u{FE0F}z"
+        let result = try XCTUnwrap(apply(grid, to: text))
+        for mark in ["\u{301}", "\u{200D}", "\u{FE0F}"] {
+            XCTAssertFalse((result as NSString).contains(" " + mark), "no space put before \(mark.unicodeScalars.first!.value)")
+        }
+        let reread = try XCTUnwrap(MarkdownTableGrid.read(in: result, at: 2))
+        XCTAssertEqual(reread.headers.map { Array($0.unicodeScalars) }, [Array("A".unicodeScalars), Array("\u{FE0F}z".unicodeScalars)])
+        XCTAssertEqual(reread.rows.map { $0.map { Array($0.unicodeScalars) } },
+                       [[Array("\u{301}x".unicodeScalars), Array("\u{200D}y".unicodeScalars)]])
+        let lengths = result.split(separator: "\n").map { ($0 as Substring).utf16.count }
+        XCTAssertEqual(Set(lengths).count, 1, "every line as long as the others: \(lengths)")
+        XCTAssertNotNil(MarkdownTableEditing.locate(in: result, at: 2), "still a table")
+    }
+
+    /// Fable round 2: + Row and Tab off the last cell padded a `\|` table one short per escaped
+    /// pipe (widths were measured on the cells as read, without their backslashes).
+    func testNewRowOnAnEscapedPipeTableIsPaddedToTheWrittenWidth() throws {
+        let text = "| a \\| b \\| c | d   |\n| ----------- | --- |\n| x           | y   |"
+        let edit = try XCTUnwrap(MarkdownTableEditing.addRow(in: text, selectedRange: NSRange(location: 2, length: 0)))
+        let lines = edit.text.components(separatedBy: "\n")
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines.map { ($0 as NSString).length }, Array(repeating: (lines[0] as NSString).length, count: 4),
+                       "the new row lines up with the written rows: \(lines)")
+
+        let atEnd = (text as NSString).length - 2
+        guard case let .appendRow(insertion, at, _)? = MarkdownTableEditing.tabTarget(
+            in: text, selectedRange: NSRange(location: atEnd, length: 0), forward: true
+        ) else { return XCTFail("Tab off the last cell appends a row") }
+        XCTAssertEqual(at, (text as NSString).length)
+        XCTAssertEqual((insertion as NSString).length - 1, (lines[0] as NSString).length)
+    }
+
     func testBacktickTablesAreRefused() throws {
         let text = "| Code | Note |\n| --- | --- |\n| `a|b` | x |\n"
         var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))

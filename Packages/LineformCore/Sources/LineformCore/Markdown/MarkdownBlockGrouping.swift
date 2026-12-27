@@ -138,8 +138,11 @@ public enum MarkdownTableParser {
     /// table goes through here — the renderer, HTML export, `MarkdownTableEditing.locate` and the
     /// Edit Table grid — so they all agree on where a cell ends. Until 2026-12-27 this split on
     /// EVERY pipe: a header holding `\|` gained a column, no longer matched its delimiter row, and
-    /// the block stopped being a table. Scalar-based, as the `components(separatedBy:)` it
-    /// replaced was, so a combining mark after a pipe never hides it.
+    /// the block stopped being a table. Scalar-based on purpose: a `|` followed by a combining mark
+    /// (U+0301, U+200D, U+FE0F) is one Character in Swift, but GFM, `MarkdownRangeAnalyzer` and
+    /// Tab all treat that pipe as a boundary, and so does this. (The splitter it replaced was not
+    /// scalar-based.) Writers keep such a cell intact: `MarkdownTableEditing.row` puts no space
+    /// before a cell that begins with a joining mark.
     static func split(_ row: String, trimming: CharacterSet) -> [String] {
         let scalars = Array(row.unicodeScalars)
         var start = 0

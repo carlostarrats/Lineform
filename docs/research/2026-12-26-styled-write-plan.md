@@ -129,3 +129,11 @@ Fable round 2 fixes (2026-12-27):
 - Largest Dynamic Type (AX5) and dark mode checked on the simulator: cells scale, columns cap at
   320 pt, + Row / + Column no longer wrap to four lines (capped at the first accessibility size).
 - Undo after Done: one undo puts the whole table back byte for byte; redo puts the edit back.
+- Fable round 2 review (5293d56..4cacd4c), fixed: the splitter's comment now says why it is
+  scalar-based (a `|` followed by U+0301 / U+200D / U+FE0F stays a boundary, as GFM, the analyzer
+  and Tab treat it), and `MarkdownTableEditing.row` puts no space before a cell that begins with a
+  joining mark (one extra trailing space instead, so caret arithmetic holds). + Row and Tab off
+  the end measured `\|` cells as read and padded one short per pipe; widths are now as written.
+  Autocorrection and smart quotes/dashes are off in cells (owner's coordinator call: a cell keeps
+  exactly what was typed; checked `Anaq` and `"x" -- it's` land unchanged). The cell being edited
+  is in the accessibility tree once (the field; its `Text` is hidden), checked in the dump.
