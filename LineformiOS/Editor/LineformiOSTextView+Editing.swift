@@ -277,6 +277,7 @@ extension LineformTextView: ReadEditApplying {
         }
         let replacedText = (storage.string as NSString).substring(with: range)
         let replacementLength = (replacement as NSString).length
+        noteLineLayoutReplacing(range, replacementLength: replacementLength)
         let caret = selecting ?? NSRange(location: range.location + replacementLength, length: 0)
         guard replacedText != replacement else {
             if selectedRange != caret { selectedRange = caret }

@@ -130,6 +130,17 @@ final class EmbeddedImagesTests: XCTestCase {
             textView.layoutIfNeeded()
         }
         XCTAssertLessThan(Date().timeIntervalSince(typing), 1, "ten keystrokes elsewhere never rescan or re-lay the payload")
+        // Right under the picture's line: Write's per-edit heading check reads near the caret,
+        // never the 6 MB line above it.
+        let under = Date()
+        for character in "klmnopqrst" {
+            textView.selectedRange = NSRange(location: textView.textStorage.length, length: 0)
+            textView.insertText(String(character))
+            textView.layoutIfNeeded()
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(under), 1, "ten keystrokes under the picture's line")
+        textView.selectedRange = NSRange(location: textView.textStorage.length - 10, length: 10)
+        textView.insertText("")
         XCTAssertEqual(textView.embeddedImageFolds.folds.first?.foldRange.length, (("data:image/png;base64," + payload) as NSString).length)
 
         // Still ONE line tall: every fragment of the definition line is on the chip's row, and

@@ -323,9 +323,15 @@ for line alike. Do not switch it to TextKit 2.
   with half a body line above them, and empty lines at half height. Every styler call passes
   `writeLayout: true`; `MarkdownWriteLayout` decides which lines are headings (≤3 spaces, 1–6 `#`,
   then a space or tab; a bare `#` or `#tag` stays body text, setext stays plain) and skips code
-  blocks and front matter. Heading lines carry `.writeLine` (display only). While typing,
-  `fixLineLayoutAtCaret` re-checks the caret's line and the one above, so `## ` becomes a heading
-  at once, not at the 0.25 s pass. Empty lines are NOT an attribute: a paragraph style per empty
+  blocks and front matter. Heading lines carry `.writeLine` (display only). After every edit
+  `fixLineLayoutAfterEdit` re-checks each line the edit touched (a join or split included), so
+  `## ` becomes a heading at once, not at the 0.25 s pass. It reads at most 4,096 characters
+  around the edit (never a 6 MB picture line) and remembers where the code blocks are, moving
+  them with each edit. An edit that adds or removes a fence or `---` line, a paste over 2,000
+  characters, an undo or redo, or a History edit compares the code blocks before and after and
+  re-checks only where they differ (a fence typed mid-note: 14–74 ms on 1 MB). The AI review
+  overlay styles with `writeLayout: true` and its own `EmptyLineLayout`, so it lays out line for
+  line like the editor. Empty lines are NOT an attribute: a paragraph style per empty
   line made Japanese 100× slower. `EmbeddedImageFoldLayout.shrinkEmptyLine` sets their height at
   layout time (blank lines inside code blocks shrink too). Speed record:
   `docs/notes/styled-write-speed-baseline.md`.

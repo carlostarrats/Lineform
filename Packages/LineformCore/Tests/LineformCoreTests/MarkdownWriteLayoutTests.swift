@@ -65,8 +65,41 @@ final class MarkdownWriteLayoutTests: XCTestCase {
 
     func testFinalLineWithoutBreakAndEndOfText() {
         let ns = "body\n# Last" as NSString
-        XCTAssertEqual(MarkdownWriteLayout.line(in: ns, at: ns.length).line, .heading(1))
-        XCTAssertNil(MarkdownWriteLayout.shape(in: "body\n" as NSString, at: 5).line, "the empty end of the text has no line to size")
+        XCTAssertEqual(MarkdownWriteLayout.line(in: ns, at: ns.length, protected: [])?.line, .heading(1))
+        let end = MarkdownWriteLayout.line(in: "body\n" as NSString, at: 5, protected: [])
+        XCTAssertEqual(end?.range.length, 0, "the empty end of the text has no line to size")
+        XCTAssertNil(end?.line)
+    }
+
+    /// The editor's per-edit check reads only near the edit: a line longer than the limit (a
+    /// picture's data) is left to the pause pass, never searched.
+    func testPerEditLineIsBoundedAndCodeAware() {
+        let picture = String(repeating: "A", count: 10_000)
+        let ns = "# Title\n![](data:image/png;base64,\(picture))\nafter\n```\n# comment\n```\n" as NSString
+        let protected = MarkdownWriteLayout.protectedRanges(in: ns)
+        XCTAssertEqual(MarkdownWriteLayout.line(in: ns, at: 2, protected: protected)?.line, .heading(1))
+        XCTAssertNil(MarkdownWriteLayout.line(in: ns, at: 5_000, protected: protected, limit: 4096), "inside the long line")
+        let after = ns.range(of: "after").location
+        XCTAssertEqual(MarkdownWriteLayout.line(in: ns, at: after + 2, protected: protected)?.range,
+                       NSRange(location: after, length: 6))
+        let comment = ns.range(of: "# comment").location
+        let inCode = MarkdownWriteLayout.line(in: ns, at: comment + 3, protected: protected)
+        XCTAssertNotNil(inCode)
+        XCTAssertNil(inCode?.line, "a comment in a code block stays body text")
+    }
+
+    /// Code blocks move with an edit that touched no fence.
+    func testProtectedRangesShiftWithAnEdit() {
+        let ranges = [NSRange(location: 10, length: 20), NSRange(location: 50, length: 10)]
+        // Two characters typed at 5, before both.
+        XCTAssertEqual(MarkdownWriteLayout.shifted(ranges, editedRange: NSRange(location: 5, length: 2), changeInLength: 2),
+                       [NSRange(location: 12, length: 20), NSRange(location: 52, length: 10)])
+        // One typed at 15, inside the first.
+        XCTAssertEqual(MarkdownWriteLayout.shifted(ranges, editedRange: NSRange(location: 15, length: 1), changeInLength: 1),
+                       [NSRange(location: 10, length: 21), NSRange(location: 51, length: 10)])
+        XCTAssertTrue(MarkdownWriteLayout.isProtected(55, in: ranges))
+        XCTAssertFalse(MarkdownWriteLayout.isProtected(30, in: ranges))
+        XCTAssertFalse(MarkdownWriteLayout.isProtected(9, in: ranges))
     }
 
     /// Sized headings (bold, larger) settle like the base: the first
@@ -120,28 +153,4 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         XCTAssertEqual(font?.pointSize, 17)
         XCTAssertNil(storage.attribute(.writeLine, at: 2, effectiveRange: nil))
     }
-
-    #if os(iOS)
-    /// A saved copy of a preset equal to its pre-tightening page was never really edited: the
-    /// writer gets the new page. A real edit is kept.
-    func testUneditedSavedPageMovesToTheTighterPage() throws {
-        let suite = "MarkdownWriteLayoutTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let old = try XCTUnwrap(ReadingPreset.pageBeforeTightening(.original))
-        var edited = try XCTUnwrap(ReadingPreset.pageBeforeTightening(.paper))
-        edited.fontSize = 21
-        let overrides = [ReadingPreset.original.id.uuidString: old, ReadingPreset.paper.id.uuidString: edited]
-        defaults.set(try JSONEncoder().encode(overrides), forKey: ReadingProfileStore.overridesKey)
-        defaults.set(try JSONEncoder().encode(old), forKey: "test.active")
-        defaults.set(ReadingPreset.original.id.uuidString, forKey: ReadingProfileStore.activePresetIDKey)
-
-        let store = ReadingProfileStore(defaults: defaults, storageKey: "test.active")
-        XCTAssertEqual(store.activeProfile, ReadingPreset.original.profile)
-        XCTAssertEqual(store.activeProfile.letterSpacing, 0)
-        XCTAssertFalse(store.isEdited(ReadingPreset.original.id))
-        store.applyPreset(.paper)
-        XCTAssertEqual(store.activeProfile.fontSize, 21, "a real edit is kept")
-    }
-    #endif
 }

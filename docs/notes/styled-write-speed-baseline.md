@@ -66,6 +66,13 @@ Budgets run in the same pass: open 1 MB 36.4 ms (was 66 before the fixes below),
   layout reaches the end. At 1.5 line height the test paid it in an untimed step (jumping the
   caret to the end); at 1.3 it lands in the timed switch. Fixing fonts eagerly after the base pass
   was tried and is worse (the test ran past 60 s). Left for its own investigation.
+- **Budget (e) "at the end" swings between runs** of the same code (Read → Write 8 ms or
+  ~280 ms, Write → Read ~430 or ~730 ms). The code before this work measured 580 / 1,026 ms in the
+  same session, so it is not this change; compare (e) only within one run.
+- **After Fable's first review:** the per-edit check is bounded and code-aware (typing beside a
+  6 MB picture or on a code comment no longer scans the note); a fence typed mid-note re-checks
+  only where code blocks moved: corpus 14 ms, heading-dense 48, Chinese 22, Japanese 74, CRLF 12
+  (edit, check and undo, median). Other numbers unchanged within noise.
 - **What made the first build slow (do not retry):** a paragraph style per empty line (Japanese
   Read → Write 13 ms → 1.3 s, open 107 → 471 ms). Empty lines are now shrunk at layout time in
   `EmbeddedImageFoldLayout.shrinkEmptyLine`, with nothing written to the text. Six literal

@@ -171,6 +171,7 @@ struct MarkdownEditor: UIViewRepresentable {
             // lands inside it.
             if textView.handlesEmbeddedFoldEdit(in: range, replacementText: text) { return false }
             textView.exitHistoryModeBeforeUserEdit()
+            textView.noteLineLayoutReplacing(range, replacementLength: (text as NSString).length)
             return !textView.handlesChange(in: range, replacementText: text)
         }
 

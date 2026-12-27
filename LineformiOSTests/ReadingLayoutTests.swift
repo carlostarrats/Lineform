@@ -143,6 +143,80 @@ final class ReadingLayoutTests: XCTestCase {
         }
         return nil
     }
+
+    /// The tighter iPhone page (2026-12-26): a saved theme equal to the page before it was never
+    /// really edited, so the writer gets the new page; a real edit is kept. In the app's tests
+    /// because the package's tests run only on the Mac in the everyday plans.
+    func testUneditedSavedPageMovesToTheTighterPage() throws {
+        let suite = "ReadingLayoutTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func oldPage(_ preset: ReadingPreset) -> ReadingProfile {
+            var page = preset.profile
+            page.lineHeightMultiple = 1.5
+            page.paragraphSpacing = 12
+            page.letterSpacing = 0.5
+            return page
+        }
+        let themes = ReadingPreset.themes
+        let first = try XCTUnwrap(themes.first { $0.profile.id == ReadingProfile.original.id })
+        let second = try XCTUnwrap(themes.first { $0.id != first.id })
+        var edited = oldPage(second)
+        edited.fontSize = 21
+        let overrides = [first.id.uuidString: oldPage(first), second.id.uuidString: edited]
+        defaults.set(try JSONEncoder().encode(overrides), forKey: "Lineform.readingPresetOverrides")
+        defaults.set(try JSONEncoder().encode(oldPage(first)), forKey: "test.active")
+        defaults.set(first.id.uuidString, forKey: "Lineform.activeReadingPresetID")
+
+        let store = ReadingProfileStore(defaults: defaults, storageKey: "test.active")
+        XCTAssertEqual(store.activeProfile, first.profile)
+        XCTAssertFalse(store.isEdited(first.id))
+        store.applyPreset(second)
+        XCTAssertEqual(store.activeProfile.fontSize, 21, "a real edit is kept")
+    }
+
+    /// Styled Write's instant line check after each edit: a split, a join, typing at a heading's
+    /// start, a code-block comment, and a fence opened far above all show the right size at once,
+    /// before the typing pause.
+    func testLineSizesFollowEachEditAtOnce() {
+        let filler = String(repeating: "Body line of plain prose here.\n", count: 400)
+        let textView = LineformTextView.make(profile: .original)
+        textView.frame = CGRect(x: 0, y: 0, width: 393, height: 700)
+        textView.setDocumentText("# Title\nbody\n" + filler + "## Far\n")
+        func level(at location: Int) -> Int? { textView.textStorage.attribute(.writeLine, at: location, effectiveRange: nil) as? Int }
+        func edit(_ range: NSRange, _ replacement: String) {
+            XCTAssertTrue(textView.applyRuleEdit(replacing: range, with: replacement))
+            textView.textDidChangeForHighlighting()
+        }
+        var ns: NSString { textView.textStorage.string as NSString }
+
+        // Join: Delete at the start of "body" makes "# Titlebody", one heading line.
+        edit(NSRange(location: 7, length: 1), "")
+        XCTAssertEqual(level(at: 8), 1, "the joined end is heading-sized at once")
+        // Split it again: "body" is body text at once.
+        edit(NSRange(location: 7, length: 0), "\n")
+        XCTAssertNil(level(at: 9))
+        XCTAssertEqual(level(at: 2), 1)
+        // A character before the "#" ends the heading for the whole line.
+        edit(NSRange(location: 0, length: 0), "x")
+        XCTAssertNil(level(at: 0))
+        XCTAssertNil(level(at: 5))
+        edit(NSRange(location: 0, length: 1), "")
+        XCTAssertEqual(level(at: 5), 1)
+
+        // A fence opened at the top makes the far heading code at once; closing it brings it back.
+        let far = ns.range(of: "## Far").location
+        XCTAssertEqual(level(at: far), 2)
+        edit(NSRange(location: 0, length: 0), "```\n")
+        XCTAssertNil(level(at: ns.range(of: "## Far").location), "inside an unclosed fence")
+        edit(NSRange(location: 0, length: 4), "")
+        XCTAssertEqual(level(at: ns.range(of: "## Far").location), 2)
+
+        // A comment typed inside a code block stays body text.
+        let end = ns.length
+        edit(NSRange(location: end, length: 0), "```\n# comment\n```\n")
+        XCTAssertNil(level(at: ns.range(of: "# comment").location))
+    }
 }
 
 private struct NoEditor: Error {}

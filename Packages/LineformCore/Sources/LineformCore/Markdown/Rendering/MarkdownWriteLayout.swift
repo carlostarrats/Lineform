@@ -43,7 +43,8 @@ public enum MarkdownWriteLayout {
     /// (body). Ignores code blocks; see `lines(in:scope:)`.
     static func classify(_ text: NSString, lineStart: Int, contentEnd: Int) -> Line? {
         var cursor = lineStart
-        if cursor < contentEnd, text.character(at: cursor) == 0xFEFF { cursor += 1 }
+        // A byte-order mark counts only at the very start of the text, as in `lines(in:)`.
+        if lineStart == 0, cursor < contentEnd, text.character(at: cursor) == 0xFEFF { cursor += 1 }
         var spaces = 0
         while cursor < contentEnd, text.character(at: cursor) == 0x20, spaces < 4 {
             spaces += 1
@@ -74,7 +75,7 @@ public enum MarkdownWriteLayout {
     /// Fence lines are found by searching for "```" and "~~~", so a note without code costs two
     /// searches. Same open/close rule as `MarkdownWritingToolsProtection.fencedCodeRanges`
     /// (`MermaidFence`, closing checked before opening).
-    static func protectedRanges(in text: NSString) -> [NSRange] {
+    public static func protectedRanges(in text: NSString) -> [NSRange] {
         var ranges: [NSRange] = []
         if let frontMatter = MarkdownFrontMatter.range(in: text) { ranges.append(frontMatter) }
         var fenceLines: [Int] = []
@@ -146,25 +147,112 @@ public enum MarkdownWriteLayout {
         return result
     }
 
-    /// What one line should be, code blocks considered (for the editor's instant per-edit check).
-    public static func line(in text: NSString, at location: Int) -> (range: NSRange, line: Line?) {
-        let start = lineStart(text, at: min(location, text.length))
-        let bounds = lineBounds(text, lineStart: start)
-        let range = NSRange(location: start, length: bounds.next - start)
-        guard bounds.next > start, let line = classify(text, lineStart: start, contentEnd: bounds.contentEnd) else {
-            return (range, nil)
+    // MARK: - The editor's per-edit check
+
+    /// The line holding `location` (its whole range, line break included) and what it should be,
+    /// with `protected` (sorted, as from `protectedRanges`) standing for the code blocks. Looks at
+    /// most `limit` characters back for the line's start and forward for its end, so a keystroke
+    /// next to a 6 MB picture line never scans it: nil when the line is longer than that (the
+    /// typing pause's pass sizes it).
+    public static func line(in text: NSString, at location: Int, protected: [NSRange], limit: Int = 4096) -> (range: NSRange, line: Line?)? {
+        let location = min(location, text.length)
+        let back = max(0, location - limit)
+        let start: Int
+        if location == 0 {
+            start = 0
+        } else {
+            let newline = text.range(of: "\n", options: [.literal, .backwards], range: NSRange(location: back, length: location - back))
+            if newline.location != NSNotFound {
+                start = newline.location + 1
+            } else if back == 0 {
+                start = 0
+            } else {
+                return nil
+            }
         }
-        if protectedRanges(in: text).contains(where: { NSLocationInRange(start, $0) }) { return (range, nil) }
+        let forward = min(text.length, location + limit) - location
+        let newline = text.range(of: "\n", options: .literal, range: NSRange(location: location, length: forward))
+        let next: Int
+        if newline.location != NSNotFound {
+            next = newline.location + 1
+        } else if location + forward == text.length {
+            next = text.length
+        } else {
+            return nil
+        }
+        var contentEnd = next
+        if contentEnd > start, text.character(at: contentEnd - 1) == 0x0A { contentEnd -= 1 }
+        if contentEnd > start, text.character(at: contentEnd - 1) == 0x0D { contentEnd -= 1 }
+        let range = NSRange(location: start, length: next - start)
+        guard next > start, let line = classify(text, lineStart: start, contentEnd: contentEnd),
+              !isProtected(start, in: protected) else { return (range, nil) }
         return (range, line)
     }
 
-    /// The line's shape alone, without the code-block check: cheap enough for every keystroke.
-    public static func shape(in text: NSString, at location: Int) -> (range: NSRange, line: Line?) {
-        let start = lineStart(text, at: min(location, text.length))
-        let bounds = lineBounds(text, lineStart: start)
-        let range = NSRange(location: start, length: bounds.next - start)
-        guard bounds.next > start else { return (range, nil) }
-        return (range, classify(text, lineStart: start, contentEnd: bounds.contentEnd))
+    /// Whether `location` lies in one of `ranges` (sorted, disjoint): a binary search.
+    public static func isProtected(_ location: Int, in ranges: [NSRange]) -> Bool {
+        var low = 0
+        var high = ranges.count - 1
+        while low <= high {
+            let middle = (low + high) / 2
+            let range = ranges[middle]
+            if location < range.location {
+                high = middle - 1
+            } else if location >= NSMaxRange(range) {
+                low = middle + 1
+            } else {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// `ranges` after an edit that changed no fence or front matter line: ranges after the edit
+    /// move by `changeInLength`, one holding it grows or shrinks with it.
+    public static func shifted(_ ranges: [NSRange], editedRange: NSRange, changeInLength: Int) -> [NSRange] {
+        let before = NSRange(location: editedRange.location, length: max(0, editedRange.length - changeInLength))
+        return ranges.compactMap { range in
+            if NSMaxRange(range) <= before.location { return range }
+            if range.location >= NSMaxRange(before) {
+                return NSRange(location: range.location + changeInLength, length: range.length)
+            }
+            let length = range.length + changeInLength
+            return length > 0 ? NSRange(location: range.location, length: length) : nil
+        }
+    }
+
+    /// Whether text holds something that opens or closes a code block or the front matter
+    /// (```` ``` ````, `~~~`, `---`): an edit that adds or removes one can change which lines are
+    /// headings anywhere below it.
+    public static func mayChangeBlocks(_ string: NSString) -> Bool {
+        ["```", "~~~", "---"].contains { string.range(of: $0, options: .literal).location != NSNotFound }
+    }
+
+    /// Every line starting in `scope` shaped like a heading, code blocks NOT considered: what a
+    /// check compares against what the text shows.
+    public static func headingShapedLines(in text: NSString, scope: NSRange) -> [(range: NSRange, line: Line)] {
+        let clamped = NSIntersectionRange(scope, NSRange(location: 0, length: text.length))
+        guard clamped.length > 0 else { return [] }
+        let start = lineStart(text, at: clamped.location)
+        return lines(in: text, scope: NSRange(location: start, length: NSMaxRange(clamped) - start), protected: [])
+    }
+
+    /// Where two sets of protected ranges (each sorted, disjoint) disagree: the only places a
+    /// moved fence can change which lines are headings.
+    public static func changedSpans(_ old: [NSRange], _ new: [NSRange]) -> [NSRange] {
+        var edges = Set<Int>()
+        for range in old + new { edges.insert(range.location); edges.insert(NSMaxRange(range)) }
+        let sorted = edges.sorted()
+        var spans: [NSRange] = []
+        for (from, to) in zip(sorted, sorted.dropFirst()) where to > from {
+            guard isProtected(from, in: old) != isProtected(from, in: new) else { continue }
+            if let last = spans.last, NSMaxRange(last) == from {
+                spans[spans.count - 1].length += to - from
+            } else {
+                spans.append(NSRange(location: from, length: to - from))
+            }
+        }
+        return spans
     }
 
     static func lineStart(_ text: NSString, at location: Int) -> Int {

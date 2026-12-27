@@ -639,8 +639,8 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate, @uncheck
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
-        if let height = emptyLineHeight, shrinkEmptyLine(layoutManager, glyphRange: glyphRange, to: height,
-                                                         rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
+        if let height = emptyLineHeight, EmptyLineLayout.shrink(layoutManager, glyphRange: glyphRange, to: height,
+                                                                rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
             return true
         }
         guard glyphRange.length > 0, !chipRows.isEmpty else { return false }
@@ -677,13 +677,31 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate, @uncheck
     }
 }
 
-extension EmbeddedImageFoldLayout {
+/// Styled Write's half-height empty lines, set as each line is laid out (never a text
+/// attribute). The editor's `EmbeddedImageFoldLayout` calls `shrink` first; the AI review
+/// overlay, which must lay out line for line like the editor, uses this delegate.
+final class EmptyLineLayout: NSObject, NSLayoutManagerDelegate, @unchecked Sendable {
+    var height: CGFloat?
+
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<CGRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<CGRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        guard let height else { return false }
+        return Self.shrink(layoutManager, glyphRange: glyphRange, to: height,
+                           rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset)
+    }
+
     /// An empty line (only `\n` or `\r\n`, starting a line) is drawn `height` tall, its caret
     /// included. Blank lines inside a code block shrink too: telling them apart would need the
     /// code blocks on every line laid out.
-    func shrinkEmptyLine(_ layoutManager: NSLayoutManager, glyphRange: NSRange, to height: CGFloat,
-                         rect: UnsafeMutablePointer<CGRect>, used: UnsafeMutablePointer<CGRect>,
-                         baseline: UnsafeMutablePointer<CGFloat>) -> Bool {
+    static func shrink(_ layoutManager: NSLayoutManager, glyphRange: NSRange, to height: CGFloat,
+                       rect: UnsafeMutablePointer<CGRect>, used: UnsafeMutablePointer<CGRect>,
+                       baseline: UnsafeMutablePointer<CGFloat>) -> Bool {
         guard glyphRange.length > 0, glyphRange.length <= 2, let storage = layoutManager.textStorage,
               rect.pointee.height > height else { return false }
         let first = layoutManager.characterIndexForGlyph(at: glyphRange.location)
