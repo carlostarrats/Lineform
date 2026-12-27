@@ -111,6 +111,65 @@ final class EmbeddedImagesTests: XCTestCase {
         XCTAssertEqual(height(at: ns.range(of: "Third").location), body, accuracy: 0.5)
     }
 
+    func testBlockSpacingWidensEmptyLinesInWrite() throws {
+        let textView = makeEditor(text: "First\n\nSecond\n")
+        let layoutManager = textView.layoutManager
+        func emptyHeight() -> CGFloat {
+            layoutManager.ensureLayout(for: textView.textContainer)
+            return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: 6), effectiveRange: nil).height
+        }
+        let atDefault = emptyHeight()
+        XCTAssertEqual(atDefault, MarkdownWriteLayout.emptyLineHeight(profile: .original), accuracy: 0.5, "the approved half line at the default")
+        var wider = textView.profile
+        wider.paragraphSpacing += 12
+        textView.profile = wider
+        XCTAssertEqual(emptyHeight(), atDefault + 12, accuracy: 1, "the slider moves Write's paragraph gap")
+        var none = textView.profile
+        none.paragraphSpacing = 0
+        textView.profile = none
+        XCTAssertLessThan(emptyHeight(), atDefault, "less spacing, a smaller gap")
+        XCTAssertEqual(textView.textStorage.string, "First\n\nSecond\n", "layout only, never the text")
+    }
+
+    /// Every page setting the panel offers changes what Write shows (owner, 2026-12-27: Block
+    /// Spacing did nothing in Write). Line Focus and the read-aloud highlight are Read only.
+    func testEveryPageSettingChangesWrite() throws {
+        let text = "# Title\n\nA paragraph long enough to wrap across the column at least once on a phone screen, so width and spacing both show.\n\nSecond paragraph.\n"
+        let textView = makeEditor(text: text)
+        func signature() -> String {
+            let layoutManager = textView.layoutManager
+            layoutManager.ensureLayout(for: textView.textContainer)
+            var parts = ["\(textView.textContainerInset)", "\(textView.textContainer.size.width)"]
+            for index in [0, 10, 40, 120, textView.textStorage.length - 3] {
+                let glyph = layoutManager.glyphIndexForCharacter(at: index)
+                let fragment = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                parts.append("\(fragment) \(layoutManager.location(forGlyphAt: glyph))")
+            }
+            parts.append("\(String(describing: textView.textStorage.attribute(.foregroundColor, at: 12, effectiveRange: nil)))")
+            parts.append("\(String(describing: textView.backgroundColor))")
+            return parts.joined(separator: " | ")
+        }
+        let settings: [(String, (inout ReadingProfile) -> Void)] = [
+            ("Font", { $0.fontID = $0.fontID == .newYork ? .sfPro : .newYork }),
+            ("Font Size", { $0.fontSize += 3 }),
+            ("Line Height", { $0.lineHeightMultiple += 0.3 }),
+            ("Block Spacing", { $0.paragraphSpacing += 10 }),
+            ("Letter Spacing", { $0.letterSpacing += 1 }),
+            ("Column Width", { $0.columnWidth = 300 }),
+            ("Theme", { $0.themeID = $0.themeID == .night ? .paper : .night }),
+        ]
+        for (name, change) in settings {
+            let base = ReadingProfile.original
+            textView.profile = base
+            let before = signature()
+            var changed = base
+            change(&changed)
+            textView.profile = changed
+            XCTAssertNotEqual(signature(), before, "\(name) changes nothing in Write")
+            XCTAssertEqual(textView.textStorage.string, text, "\(name) never touches the text")
+        }
+    }
+
     func testAHugePayloadLaysOutQuicklyAndTypingStaysLineLocal() throws {
         // About 6 MB of base64: a minute of layout when every character had its own null glyph.
         let payload = String(repeating: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg", count: 60_000)

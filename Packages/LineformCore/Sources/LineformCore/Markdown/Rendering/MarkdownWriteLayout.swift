@@ -388,9 +388,12 @@ public enum MarkdownWriteLayout {
         }
     }
 
-    /// An empty line's height in Write: half a body line, so a blank line reads as a paragraph gap.
+    /// An empty line's height in Write: half a body line, so a blank line reads as a paragraph gap,
+    /// plus whatever Block Spacing adds over the page default (owner, 2026-12-27: the slider did
+    /// nothing in Write). At the default it is exactly the approved half line; never under 2 pt.
     public static func emptyLineHeight(profile: ReadingProfile) -> CGFloat {
-        (bodyLineHeight(profile: profile) / 2).rounded()
+        let extra = CGFloat(profile.paragraphSpacing - PageDefaults.paragraphSpacing)
+        return max(2, (bodyLineHeight(profile: profile) / 2 + extra).rounded())
     }
 
     /// One body line's height on screen: the font's natural height times the line-height setting.
