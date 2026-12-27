@@ -118,7 +118,8 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
             reveal(app.buttons[section].firstMatch, in: app)
             tap(app.buttons[section].firstMatch, "Word \(section)")
             XCTAssertTrue(app.buttons[labels.back].waitForExistence(timeout: 5), "\(section) never opened")
-            try audit(app, screen: "Menu ▸ \(section)", sheetIsUp: true)
+            try audit(app, screen: "Menu ▸ \(section)", sheetIsUp: true,
+                      isMarkdownBasics: section == labels.menuSections[2])
             // The ← fades once the page settles (owner, 2026-11-29), and an audit outlasts it; the
             // page button is then ⋯, which brings the words back with this page in the card.
             let corner = app.buttons["wordMenu.corner"]
@@ -244,13 +245,13 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
     ///   vertical: true)` inside a ScrollView, so it can grow but never clip.
     private func audit(
         _ app: XCUIApplication, screen: String, sheetIsUp: Bool = false, textGrowsInScrollView: Bool = false,
-        sheetIsScaled: Bool = false, isEditTableSheet: Bool = false
+        sheetIsScaled: Bool = false, isEditTableSheet: Bool = false, isMarkdownBasics: Bool = false
     ) throws {
         // Let a sheet or a section switch finish drawing before the audit samples it.
         Thread.sleep(forTimeInterval: 1)
         let exceptions = AuditExceptions(
             app: app, sheetIsUp: sheetIsUp, textGrowsInScrollView: textGrowsInScrollView, sheetIsScaled: sheetIsScaled,
-            isEditTableSheet: isEditTableSheet
+            isEditTableSheet: isEditTableSheet, isMarkdownBasics: isMarkdownBasics
         )
         try XCTContext.runActivity(named: "Audit \(screen)") { activity in
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -277,6 +278,8 @@ private struct AuditExceptions {
     var sheetIsScaled = false
     /// Only the Edit Table sheet has a system navigation bar with Cancel and Done (in English).
     var isEditTableSheet = false
+    /// Markdown Basics: its syntax samples are `.fixedSize(horizontal: false, vertical: true)`.
+    var isMarkdownBasics = false
 
     /// AA for text. The audit's contrast check is re-measured on the screen's own pixels.
     static let minimumContrast = 4.5
@@ -329,6 +332,12 @@ private struct AuditExceptions {
             // is fractional, still after they settle), and the audit reads that scale as
             // clipping, even for a 340 pt button labelled "Jetzt nicht".
             return "scaled sheet"
+        case .textClipped where isMarkdownBasics && element.elementType == .staticText && element.label == "# Heading 1":
+            // iOS 27's audit (first seen 2026-12-27, also on the released 2.0 code) flags the first
+            // syntax sample only, never "## Heading 2" below it, built the same way. The sample is
+            // `.fixedSize(horizontal: false, vertical: true)` in the Menu's ScrollView, so it grows
+            // and cannot clip; the German screenshots show it in full at both sizes.
+            return "Basics syntax sample grows in a ScrollView"
         case .textClipped where textGrowsInScrollView:
             // First run's points: each is `.fixedSize(horizontal: false, vertical: true)` in a
             // ScrollView (`FirstRunOverlay.points`), so it grows and scrolls; it cannot clip. The
