@@ -2273,6 +2273,35 @@ in the iPhone catalog with the Mac's translations.
   only, never text. Debounced refresh on scene active, on `document.url` changes and on a Files
   rescan of a note root; the first refresh in a process replaces everything, later ones send only
   the diff. Inert under XCTest. A tap runs Open Lineform Note.
+
+## Home Screen widget
+
+`LineformWidgets` (iPhone only, `SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"`; the Mac has no widget) holds the
+Recent Documents widget and Control Center's New Lineform Note. The app writes the newest documents
+to `RecentDocuments.json` in the App Group (`WidgetRecents`, titles, locations and folder names
+only, never contents); the widget only reads it and never links `LineformCore`.
+
+- **Look** (owner, 2026-12-27; mockup `docs/mockups/2026-12-27-widgets/`, large option A). Every
+  size: the app icon's L mark, then "Recent" in secondary gray. Small: two notes, time under the
+  title. Medium: three rows, title left and time right, one line. Large: six rows, title and time,
+  the note's folder below. Neutral `.separator` hairlines (the green separators were dropped), the
+  system content margins, `.background` container. Text size is capped at xLarge. If the rows
+  don't fit (iPhone SE, large text), `ViewThatFits` tightens the row spacing first, then shows
+  one row fewer, rather than clip the last row.
+- **The mark** is `LineformWidgets/Assets.xcassets/LineformMark`, a copy of the icon's
+  `lineform 2.svg` kept as a vector template image. The path has both a black fill and a 10-unit
+  black outline; as a template both take the foreground colour, so the mark is one solid shape in
+  light, dark, tinted and clear. (Recolouring only the fill left a black edge on dark in the
+  mockup.) If the icon artwork changes, copy the new SVG here too.
+- **Folder name** (`WidgetRecentDocument.folder`): the parent folder's own name, or the root's
+  location ("On My iPhone", "iCloud") for a note at the top, as Files names it. It is optional so
+  a list written by an older build still decodes; the widget shows the location until the app
+  rewrites the list (`WidgetRecentsTests`).
+- **Taps**: small opens the newest note (`widgetURL`, one link only); medium and large rows are
+  each a `Link` to `lineform://open?path=…`. An empty list opens a new note.
+- The list is rewritten when the app becomes active or goes to the background; a widget showing paths from before a
+  simulator reinstall fails to open until the app has run once (the app container moved).
+
 ## Share extension
 
 `LineformShareiOS` puts Lineform in every app's share sheet (spec
