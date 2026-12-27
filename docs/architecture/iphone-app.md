@@ -1300,8 +1300,11 @@ puts the keyboard away first.
   (`FilesTagChips`, at most 12, each with its note count); a tap makes the tag a token in the
   field (`FilesTokenField`, a stock `UISearchTextField` in a representable so its tokens and
   Backspace are the system's). Tokens and words combine (search.md § Tags in search). The counts
-  come from the session's `MarkdownTagIndex`, refreshed when Files appears and when its roots
-  change; it stops with the menu session.
+  come from `FilesStore.tagIndex` (one for the app's life, so the chips are already there when
+  Files opens), refreshed (latest wins, off the main thread) when Files appears and when its
+  roots change; it is not stopped when Files goes, so a page opening as another fades keeps its
+  scan. While a section slides in, the card's strip takes no taps, so a tap on a
+  chip as Files arrives lands on the chip instead of closing the menu.
 - **Search** sits at the top. It is `SearchController`, made on the first query (never in
   `init`). Search stays here, in ⋯ ▸ Files: there is never a find bar on the document page
   (owner's option C, §24 of the TestFlight feedback, `mockups/find-replace.html`). Under the field,

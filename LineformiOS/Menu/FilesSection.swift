@@ -311,9 +311,7 @@ struct FilesSection: View {
             } else if !searchesOpenDocument {
                 // With the open document as the scope and nothing typed, nothing shows under the
                 // box and the scope pill (option C).
-                if let tagIndex = session.tagIndex {
-                    FilesTagChips(index: tagIndex) { addTag($0) }
-                }
+                FilesTagChips(index: store.tagIndex) { addTag($0) }
                 roots
                 recent
             }
@@ -331,6 +329,8 @@ struct FilesSection: View {
             refreshTags()
         }
         // The search keeps running while the menu may be reopened on it; the session ends it.
+        // The tag scan is not stopped here: it is off the main thread and latest-wins, and a
+        // Files page fading out while a new one opens would cancel the new page's scan.
         .onDisappear { if !session.openedDocument { search?.stop() } }
     }
 
@@ -339,12 +339,10 @@ struct FilesSection: View {
         !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !searchesOpenDocument && !tags.isEmpty
     }
 
-    /// Every note's tags, counted off the main thread (only changed files are read again). Made
-    /// the first time Files shows, never at launch.
+    /// Every note's tags, counted off the main thread (only changed files are read again), only
+    /// while Files shows, never at launch. The chips already shown stay while it runs.
     private func refreshTags() {
-        let index = session.tagIndex ?? MarkdownTagIndex()
-        session.tagIndex = index
-        _ = index.refresh(entries: SearchController.entries(from: Self.phoneRoots(store.roots), excluding: nil))
+        _ = store.tagIndex.refresh(entries: SearchController.entries(from: Self.phoneRoots(store.roots), excluding: nil))
     }
 
     /// A chip was tapped: its tag joins the field's tokens and the search runs on it.

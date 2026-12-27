@@ -925,7 +925,11 @@ struct MenuSlideOver<Words: View, Page: View>: ViewModifier, @preconcurrency Ani
                 }
             }
             .overlay {
-                if out && !isClosing {
+                // The strip (the card parked out over the words) takes taps only while the card
+                // is out for the words: while it slides back to show a section, the section's own
+                // controls take them. Covering the moving card, it swallowed a tap on a Files tag
+                // chip made as the page arrived (2026-12-27).
+                if out && !isClosing && (!showsPage || isPageParked) {
                     Button(action: onStripTap) {
                         Color.clear.contentShape(Rectangle())
                     }

@@ -209,8 +209,6 @@ final class WordMenuSession {
     var search: SearchController?
     /// The tag filter's tokens in Files' search (All documents).
     var filesTags: [String] = []
-    /// Every note's tags, counted off the main thread while Files is on screen (made there).
-    var tagIndex: MarkdownTagIndex?
     /// "Search this document": the menu closes and the page's find bar opens with the query.
     /// Nil where the page has no text view to search (the list in the menu stays).
     @ObservationIgnored var findInDocument: ((String) -> Void)?
@@ -235,7 +233,6 @@ final class WordMenuSession {
     /// The session is over: Files' search stops scanning and searching.
     func end() {
         search?.stop()
-        tagIndex?.stop()
     }
 
     /// The page the way back returns to, for VoiceOver: "Back to Files" (or the folder's name).

@@ -210,6 +210,10 @@ final class FilesStore {
 
     /// The document on screen, so a rename follows it and a Trash detaches it.
     @ObservationIgnored weak var openDocument: OpenDocument?
+    /// Every note's tags (Files' chips), kept with the store so the chips are there the moment
+    /// Files opens: one made per menu showed them only after its first scan, so a tap aimed at a
+    /// chip as the page appeared met no chip. Refreshed (changed files only) while Files shows.
+    let tagIndex = MarkdownTagIndex()
 
     private(set) var sortOrder: OutlineFileSortOrder
     private(set) var showsHidden: Bool
