@@ -2,7 +2,7 @@
 name: lineform
 description: Send Markdown to Lineform, the native Mac Markdown editor, and write notes that render well there. Use when the user asks to open, send, save or show something "in Lineform", wants a reply or document as a Lineform note, asks you to edit one of their Lineform notes, or wants their Lineform notes used as context. macOS only; needs the `lineform` command (see README.md).
 metadata:
-  version: "1.2.1"
+  version: "1.2.2"
 ---
 
 # Lineform
@@ -40,7 +40,8 @@ callouts, `| a | b |` tables, fenced code with a language, Mermaid fences, LaTeX
   URLs are never fetched and show as a placeholder.
 - A plain amount like `it costs $5` stays text; inline math needs its closing dollar sign.
 - `---` is a divider, except at the very top of a file, where it opens front matter.
-- Read and Preview show the rendering; Write shows the source.
+- Read and Preview show the rendering. Write shows the source, styled: headings at their
+  sizes, and front matter folded to one line until the user opens it.
 
 ## 3. Edit notes in place
 
@@ -50,6 +51,8 @@ callouts, `| a | b |` tables, fenced code with a language, Mermaid fences, LaTeX
   highlighted in orange so the user can review it. A changed file gets an amber dot in
   Lineform's Files sidebar.
 - Keep the user's line endings, front matter and structure; change only what was asked.
+- Tags are `tags: [a, b]` in front matter or `#tag` words in the text (not only digits).
+  Lineform's search filters notes by tag, so reuse the user's existing tags.
 
 ## 4. Use notes as context
 

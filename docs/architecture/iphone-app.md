@@ -338,8 +338,10 @@ for line alike. Do not switch it to TextKit 2.
   The AI review overlay styles with `writeLayout: true` and its own `WriteEmptyLineLayout`, so it
   lays out line for line like the editor. Empty lines are NOT an attribute: a paragraph style per
   empty line made Japanese 100× slower. `EmbeddedImageFoldLayout` calls
-  `WriteEmptyLineLayout.shrink` at layout time (blank lines inside code blocks shrink too). Speed
-  record: `docs/notes/styled-write-speed-baseline.md`.
+  `WriteEmptyLineLayout.shrink` at layout time (blank lines inside code blocks shrink too). Block
+  Spacing sets that height (2026-12-27, both apps; `MarkdownWriteLayout.emptyLineHeight`): a third
+  of a body line at 0, exactly the half line at the page default, a full body line at the top, so
+  every notch moves Write's paragraph gap. Speed record: `docs/notes/styled-write-speed-baseline.md`.
 - **Page defaults.** `PageDefaults` (both apps): line height ×1.3, no letter spacing, 8 pt paragraph
   spacing; the Mac's column is 600 pt, the iPhone's stays 820 (landscape Read and print only). `ReadingProfileStore` drops a saved theme override equal to
   the old page (`ReadingPreset.pageBeforeTightening`), so an untouched page moves to the new one
@@ -1823,7 +1825,8 @@ format row of 2026-11-24.
   typing: List (Bulleted List, Numbered List), Table, the paperclip; a selection: B, I, Link, Replace
   (a menu of `replaceChoices`: Replace With… where History can keep the selection, Another Word for
   one word while connected; absent when it would be empty); the caret on a table row (`|`):
-  + Row, + Column, Tidy. A selection wins over the table state.
+  Edit Table, Tidy (2026-12-27; + Row and + Column moved into the Edit Table sheet, the
+  **Edit Table** bullet earlier in this file). A selection wins over the table state.
 - **Aa and the Format sheet.** Notes' treatment, matched against the owner's Notes screenshots
   (2026-12-02). Aa swaps the editor's keyboard for an empty input view and drops the bar (the
   caret stays in the page) and presents `FormatSheetController`, Apple's standard page sheet: the
@@ -1846,12 +1849,12 @@ format row of 2026-11-24.
   Scanned Text, the system's Live Text camera (`captureTextFromCamera`), which types what it reads
   at the caret; hidden where the editor can't perform it. Pickers come 0.4 s after the menu closes.
 - **Table commands** (`MarkdownTableEditing.addRow` / `addColumn` in LineformCore, also the Mac's
-  Format ▸ Add Row / Add Column): + Row inserts an empty row below the caret's (below the delimiter
+  Format ▸ Add Row / Add Column; on iPhone no longer on the bar since 2026-12-27): + Row inserts an empty row below the caret's (below the delimiter
   from the header); + Column inserts an empty column right of the caret's and rewrites the table
   aligned, declining where Tidy declines (`\|`, backticks). Tidy is the old Reformat Table renamed.
   In Write a table's pipes and its delimiter row are drawn in the marker ink
   (`MarkdownTokenKind.tableSyntax`, line-local: only lines that start with `|`).
-- **Accessibility.** VoiceOver hears each command ("Format", "Attach", "Add Row", "Tidy Table");
+- **Accessibility.** VoiceOver hears each command ("Format", "Attach", "Edit Table", "Tidy Table");
   Voice Control also takes the word on the key. Text stops at xxxLarge with the Large Content
   Viewer beyond. Aa carries the selected trait while its panel is up.
 
