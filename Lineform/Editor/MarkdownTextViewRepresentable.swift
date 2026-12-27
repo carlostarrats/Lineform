@@ -62,7 +62,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         // Select the active tab's undo manager before any edit can register one.
         context.coordinator.currentTabID = activeTabID
         context.coordinator.retainUndoManagers(for: liveTabIDs)
-        textView.string = text
+        textView.performAsAppSelection { textView.string = text }
         context.coordinator.noteSyncedText(text)
         textView.correctsEmptyInsertionPointToFinalColumn = text.isEmpty
         textView.imageInsertionDocumentDirectory = documentDirectory
@@ -143,7 +143,9 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
             // sidebar swap requests (0,0) instead and is handled below.
             let preservesScroll = requestedSelection == nil
             let scrollRatio = preservesScroll ? textView.captureProportionalScrollOffset() : 0
-            textView.string = text
+            textView.performAsAppSelection { textView.string = text }
+            // Another note going in folds its front matter; a live reload keeps it as it was.
+            if !preservesScroll { textView.reloadFrontMatterFold() }
             context.coordinator.noteSyncedText(text)
             textView.refreshMarkdownHighlighting()
             if preservesScroll {
@@ -172,7 +174,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
         if let range = requestedSelection {
             let safeRange = NSIntersectionRange(range, NSRange(location: 0, length: (textView.string as NSString).length))
             context.coordinator.performWithoutSelectionUpdates {
-                textView.setSelectedRange(safeRange)
+                textView.performAsAppSelection { textView.setSelectedRange(safeRange) }
             }
             textView.scrollRangeToVisible(safeRange)
             DispatchQueue.main.async {
@@ -186,7 +188,7 @@ struct MarkdownTextViewRepresentable: NSViewRepresentable {
             // the reader wanted to navigate, not highlight text. Collapse the insertion point
             // to the heading's start (so typing/caret is sensibly placed) but draw no selection.
             context.coordinator.performWithoutSelectionUpdates {
-                textView.setSelectedRange(NSRange(location: safeRange.location, length: 0))
+                textView.performAsAppSelection { textView.setSelectedRange(NSRange(location: safeRange.location, length: 0)) }
             }
             textView.scrollCharacterRangeToTopPersistently(safeRange)
             DispatchQueue.main.async {

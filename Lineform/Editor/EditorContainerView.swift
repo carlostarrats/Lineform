@@ -46,6 +46,11 @@ struct EditorContainerView: View {
     @State private var searchQuery = ""
     @State private var searchScope: EditorSearchScope = .thisFile
     @StateObject private var crossFileSearchModel = CrossFileSearchModel()
+    /// The toolbar search's tag tokens (All Files only) and the tags `#` offers, from every
+    /// note's tags counted off the main thread while search is in use.
+    @State private var searchTags: [EditorSearchTag] = []
+    @State private var suggestedSearchTags: [EditorSearchTag] = []
+    @StateObject private var tagIndex = MarkdownTagIndex()
     @State private var searchMatches: [NSRange] = []
     @State private var activeSearchIndex: Int?
     /// Spans written by Replace during the current replace run, in live-text coordinates. Cleared
@@ -337,7 +342,12 @@ struct EditorContainerView: View {
             usesDarkChrome: theme.usesDarkChrome,
             pageBackground: theme.backgroundColor
         ))
-        .searchable(text: $searchQuery, isPresented: $isSearchPresented, placement: .toolbar, prompt: "Search")
+        .searchable(
+            text: $searchQuery, tokens: $searchTags, suggestedTokens: $suggestedSearchTags,
+            isPresented: $isSearchPresented, placement: .toolbar, prompt: "Search"
+        ) { token in
+            Text(verbatim: "#\(token.tag)")
+        }
         .searchScopes($searchScope) {
             Text("This File").tag(EditorSearchScope.thisFile)
             Text("All Files").tag(EditorSearchScope.allFiles)
@@ -850,6 +860,12 @@ struct EditorContainerView: View {
         .onChange(of: searchQuery) { _, _ in
             handleSearchQueryChange()
         }
+        .onChange(of: searchTags) { _, _ in
+            handleSearchTagsChange()
+        }
+        .onChange(of: tagIndex.counts) { _, _ in
+            handleTagCountsChange()
+        }
         .onChange(of: searchScope) { _, newScope in
             handleSearchScopeChange(newScope)
         }
@@ -876,7 +892,72 @@ struct EditorContainerView: View {
         }
     }
 
+    /// The words typed after the tokens, less a `#tag` being typed while it names a tag (it is
+    /// picking one); `#define` or `issue #12` with no such tag is searched as typed.
+    private var searchWords: String {
+        guard let fragment = Self.typedTagFragment(in: searchQuery), !suggestedSearchTags.isEmpty else { return searchQuery }
+        return String(searchQuery.dropLast(fragment.count + 1))
+    }
+
+    /// The `#frag` at the end of `query` (without the `#`), when the last word is one.
+    static func typedTagFragment(in query: String) -> String? {
+        let lastWord = query.split(whereSeparator: { $0 == " " || $0 == "\u{3000}" }).last.map(String.init) ?? ""
+        guard query.last != " ", lastWord.hasPrefix("#"), !lastWord.hasPrefix("\\#") else { return nil }
+        return String(lastWord.dropFirst())
+    }
+
+    /// Typing `#` offers the notes' tags, most used first, narrowed by what follows it.
+    private func refreshSuggestedSearchTags() {
+        guard let fragment = Self.typedTagFragment(in: searchQuery) else {
+            if !suggestedSearchTags.isEmpty { suggestedSearchTags = [] }
+            return
+        }
+        if tagIndex.counts.isEmpty, !tagIndex.isLoading { refreshTagIndex(scanning: true) }
+        let key = MarkdownTags.key(fragment)
+        let chosen = Set(searchTags.map(\.id))
+        suggestedSearchTags = tagIndex.counts
+            .filter { !chosen.contains($0.id) && (key.isEmpty || $0.id.hasPrefix(key)) }
+            .prefix(8)
+            .map { EditorSearchTag(tag: $0.tag) }
+    }
+
+    /// Counts every note's tags off the main thread (only changed files are read again). The
+    /// first time, the folders are scanned as for All Files: typing `#` is a search gesture.
+    private func refreshTagIndex(scanning: Bool = false) {
+        if scanning, !fileBrowserStore.hasPerformedICloudScan {
+            fileBrowserStore.reloadWorkspaceFolders()
+            fileBrowserStore.refreshICloud()
+            fileBrowserStore.refreshWorkspace()
+        }
+        _ = tagIndex.refresh(entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots))
+    }
+
+    /// A tag became a token (picked from `#`'s list) or one was removed: the `#frag` typed to
+    /// pick it goes, and the search moves to All Files, the only place tags filter.
+    private func handleSearchTagsChange() {
+        if let fragment = Self.typedTagFragment(in: searchQuery), !searchTags.isEmpty {
+            searchQuery = String(searchQuery.dropLast(fragment.count + 1))
+        }
+        suggestedSearchTags = []
+        guard !searchTags.isEmpty || searchScope == .allFiles else { return }
+        if searchScope != .allFiles {
+            searchScope = .allFiles   // handleSearchScopeChange runs the search
+        } else {
+            updateCrossFileSearch()
+        }
+    }
+
+    /// The tag counts landed (they are read off the main thread after the first `#`): offer them
+    /// now, not at the next key, and search again if the `#word` turned out to name a tag or not.
+    private func handleTagCountsChange() {
+        guard Self.typedTagFragment(in: searchQuery) != nil else { return }
+        let before = searchWords
+        refreshSuggestedSearchTags()
+        if searchScope == .allFiles, searchWords != before { updateCrossFileSearch() }
+    }
+
     private func handleSearchQueryChange() {
+        refreshSuggestedSearchTags()
         replacementInsertions = []
         if searchScope == .allFiles {
             updateCrossFileSearch()
@@ -901,6 +982,8 @@ struct EditorContainerView: View {
             }
             updateCrossFileSearch()
         case .thisFile:
+            // Tags filter notes, never this file's words: back in This File they go.
+            if !searchTags.isEmpty { searchTags = [] }
             crossFileSearchModel.reset()
             refreshSearchMatches(selectFirstWhenNeeded: true, navigatesToActiveMatch: false)
         }
@@ -914,8 +997,9 @@ struct EditorContainerView: View {
     /// clause — no search residue after dismissing search). A non-empty query keeps the page up,
     /// since the field still shows the query and search is still considered active in that case.
     private func handleSearchFocusChange(_ focused: Bool) {
+        if focused { refreshTagIndex() }
         guard !focused, !isShowingFindReplace else { return }
-        guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, searchTags.isEmpty else { return }
         // An empty search that loses focus is over, in either scope: leave search entirely so
         // the scope bar doesn't linger with nothing to search for.
         clearAllSearchState()
@@ -1189,7 +1273,9 @@ struct EditorContainerView: View {
             // unchanged, so the translucent toolbar's sampled color cannot shift).
             if searchScope == .allFiles {
                 CrossFileSearchResultsView(
-                    query: searchQuery,
+                    query: searchWords,
+                    tags: searchTags.map(\.tag),
+                    taggedCount: crossFileSearchModel.taggedCount,
                     results: crossFileSearchModel.results,
                     isSearching: crossFileSearchModel.isSearching,
                     theme: currentTheme,
@@ -2958,6 +3044,8 @@ struct EditorContainerView: View {
         speechController.stop()
         requestedSelection = NSRange(location: 0, length: 0)
         searchQuery = ""
+        searchTags = []
+        suggestedSearchTags = []
         searchMatches = []
         activeSearchIndex = nil
         replacementInsertions = []
@@ -2985,6 +3073,8 @@ struct EditorContainerView: View {
     /// scope bar), search focus resigned.
     private func clearAllSearchState() {
         searchQuery = ""
+        searchTags = []
+        suggestedSearchTags = []
         searchMatches = []
         activeSearchIndex = nil
         replacementInsertions = []
@@ -3047,7 +3137,8 @@ struct EditorContainerView: View {
     /// current sidebar-scanned tree — the same entries ⌘K's QuickOpenPalette uses.
     private func updateCrossFileSearch() {
         crossFileSearchModel.search(
-            query: searchQuery,
+            query: searchWords,
+            tags: searchTags.map(\.tag),
             entries: QuickOpenIndex.flatten(roots: fileBrowserStore.searchableRoots)
         )
     }
@@ -3055,8 +3146,9 @@ struct EditorContainerView: View {
     /// Re-runs the All Files scan when the scanned roots change, but only while All Files is
     /// the active scope with a non-empty query — otherwise there is nothing to refresh.
     private func reissueCrossFileSearchIfActive() {
+        if isSearchFocused || !searchTags.isEmpty { refreshTagIndex() }
         guard searchScope == .allFiles,
-              !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+              !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !searchTags.isEmpty else {
             return
         }
         updateCrossFileSearch()
@@ -3722,6 +3814,12 @@ private struct SpeechNotificationHandlers: ViewModifier {
                 }
             }
     }
+}
+
+/// A tag token in the toolbar search: notes carrying it are the only ones searched.
+struct EditorSearchTag: Identifiable, Hashable {
+    let tag: String
+    var id: String { MarkdownTags.key(tag) }
 }
 
 private struct ReissueCrossFileSearchOnRootChange: ViewModifier {

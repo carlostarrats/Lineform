@@ -1296,6 +1296,12 @@ puts the keyboard away first.
 `FilesSection`, `FolderView` (a folder's page) and `FilesStore`. It keeps the Mac's rules
 (files-sidebar.md) and adds iPhone ones:
 
+- **Tags** (2026-12-27): with nothing typed, the most used tags show as chips under the field
+  (`FilesTagChips`, at most 12, each with its note count); a tap makes the tag a token in the
+  field (`FilesTokenField`, a stock `UISearchTextField` in a representable so its tokens and
+  Backspace are the system's). Tokens and words combine (search.md § Tags in search). The counts
+  come from the session's `MarkdownTagIndex`, refreshed when Files appears and when its roots
+  change; it stops with the menu session.
 - **Search** sits at the top. It is `SearchController`, made on the first query (never in
   `init`). Search stays here, in ⋯ ▸ Files: there is never a find bar on the document page
   (owner's option C, §24 of the TestFlight feedback, `mockups/find-replace.html`). Under the field,

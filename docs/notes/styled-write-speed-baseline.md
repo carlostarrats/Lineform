@@ -171,3 +171,29 @@ Mac (ms, medians):
   The app's own setup (`makeNSView` order) does not; the test now uses it. No crash reports of
   this from real use.
 - Budgets for the change are in the plan review ("How to measure the speed gate").
+
+## Tags and one-line front matter (2026-12-27)
+
+Before = `814cc7e`, after = branch `tags-front-matter`, built once each and run alternately, five
+rounds, medians (same machine and method as above; the Chinese and Japanese notes open with front
+matter, so the fold is on in them). The one outlier was the after build's first Chinese run
+(Read → Write 321 ms, then 6.3 / 4.5 / 6.1 / 6.3 ms), a cold start.
+
+iPhone (ms, medians, before → after):
+
+| Note | Open | Key in body | Key in heading | Type `## ` | Font-size change | Read → Write |
+|---|---|---|---|---|---|---|
+| Corpus | 36.2 → 36.1 | 1.60 → 1.62 | 1.60 → 1.63 | 0.77 → 0.77 | 20.1 → 20.1 | 6.5 → 6.5 |
+| Chinese | 63.5 → 63.3 | 1.04 → 1.03 | 1.06 → 1.08 | 0.76 → 0.76 | 31.5 → 31.7 | 6.0 → 6.3 |
+| Japanese | 155.1 → 155.9 | 6.44 → 6.51 | 6.43 → 6.54 | 6.27 → 6.30 | 118.9 → 118.8 | 1,267 → 1,294 |
+
+Mac (ms, medians, before → after):
+
+| Note | Open | Key in body | Key in heading | Type `## ` | Font-size change |
+|---|---|---|---|---|---|
+| Corpus | 936 → 937 | 0.84 → 0.88 | 0.86 → 0.90 | 1.25 → 1.27 | 1,028 → 1,038 |
+| Japanese | 4,562 → 4,567 | 9.14 → 9.16 | 8.69 → 8.59 | 12.41 → 12.55 | 4,754 → 4,795 |
+
+Two small differences held in all five rounds: Mac corpus keystrokes +0.04 ms (no front matter
+in that note) and iPhone Japanese Read → Write +27 ms (+2%, on a figure that was already 1.27 s).
+Both stay far under a frame for typing; the Japanese Read → Write cost predates this change.

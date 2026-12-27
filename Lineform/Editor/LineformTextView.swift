@@ -449,6 +449,7 @@ final class LineformTextView: NSTextView {
         let resolvedFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
         // Before the base reset below, which lays every line out again.
         (layoutManager as? LineformEditorLayoutManager)?.foldLayout.emptyLineHeight = MarkdownWriteLayout.emptyLineHeight(profile: profile)
+        (layoutManager as? LineformEditorLayoutManager)?.foldLayout.bodyLineHeight = MarkdownWriteLayout.bodyLineHeight(profile: profile)
         // Reset the text to one run of base attributes first (the full highlight below writes
         // the same base anyway). `font =` and `textColor =` add an attribute run by run, and a
         // long Japanese note holds about 300,000 font-fallback runs (kanji, kana and `、。` each
@@ -1235,6 +1236,8 @@ final class LineformTextView: NSTextView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // A new click: no earlier click's front-matter caret carries over.
+        embeddedImageFoldLayout?.caretOpenedByClick = nil
         if
             let window,
             EditorFloatingControlHitTestRegistry.handleMouseDown(
@@ -1254,7 +1257,7 @@ final class LineformTextView: NSTextView {
 
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting stillSelectingFlag: Bool) {
         // An embedded picture's chip is one unit for the caret.
-        let ranges = foldSnappedSelection(ranges)
+        let ranges = frontMatterSelection(foldSnappedSelection(ranges), stillSelecting: stillSelectingFlag)
         super.setSelectedRanges(historyClampedSelection(ranges) ?? ranges, affinity: affinity,
                                 stillSelecting: stillSelectingFlag)
         // Typing with no selection (the common case) costs nothing here: both lists are empty.
@@ -1312,6 +1315,8 @@ final class LineformTextView: NSTextView {
         drawMarginBars(in: rect)
         // Embedded pictures' chips, over their hidden base64 (under the selection).
         drawEmbeddedImageChips(in: rect)
+        // The folded front matter's one gray line.
+        drawFrontMatterSummary(in: rect)
         // Read Aloud's word, under the selection.
         drawEditorSpokenWord(in: rect)
         // Over History's fills and Find's matches, under the glyphs (`drawBackground` runs first).

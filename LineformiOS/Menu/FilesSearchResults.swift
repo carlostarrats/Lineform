@@ -219,7 +219,8 @@ struct FilesSearchResults: View {
             holdingNameOnlyCards: controller.isSearchingFiles
         )
         VStack(alignment: .leading, spacing: WordMenuMetrics.rowSpacing) {
-            if let status = controller.visibleStatusText {
+            // With a tag: "12 notes tagged #harbour · 3 mention “tide”" over the cards.
+            if let status = controller.tagSummaryText ?? controller.visibleStatusText {
                 Text(status)
                     .font(.footnote)
                     .foregroundStyle(palette.color(palette.secondary))

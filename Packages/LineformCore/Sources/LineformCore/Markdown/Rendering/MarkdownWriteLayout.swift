@@ -406,7 +406,7 @@ public enum MarkdownWriteLayout {
     }
 
     /// One body line's height on screen: the font's natural height times the line-height setting.
-    static func bodyLineHeight(profile: ReadingProfile) -> CGFloat {
+    public static func bodyLineHeight(profile: ReadingProfile) -> CGFloat {
         let font = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
         let natural = max(font.ascender - font.descender + font.leading, font.pointSize)
         return natural * max(1, CGFloat(profile.lineHeightMultiple))

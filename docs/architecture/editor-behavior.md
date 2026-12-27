@@ -107,6 +107,31 @@ in this area.
   whole-document walk is additionally gated behind a cheap line-local prefix match, so Returns on
   ordinary prose (0.001 ms) never pay for it.
 
+## Front matter on one line in Write (both apps, 2026-12-27)
+
+Write shows the YAML front matter folded to one gray line, "Dec 20, 2026 · Sample Writer ·
+harbour, survey" (date, author, tags; else the title; else "Front matter"), mockup
+`docs/mockups/2026-12-27-tags-and-front-matter` screen 3. Read is unchanged.
+
+- Layout only, like the picture chip: `WriteFrontMatterFold` (LineformCore) gives the block's
+  characters null glyphs (line endings kept), keeps the first line at body height for the drawn
+  summary, and lays every later line out 0.01 pt tall (TextKit re-lays a 0-height fragment at its
+  natural height). Text storage, the file, undo, copy, Find and spell check keep every character.
+- Open or folded: a note opens folded; the app's caret (opening, position restore, a jump) is
+  moved past a folded block. The writer's caret (tap, click, arrow keys, VoiceOver) opens it and
+  lands at the end of the last key line; leaving the block folds it again. Any edit inside the
+  block (including typing its closing `---`) shows it open, so nothing is typed out of sight. A
+  whole-text replacement (live reload, a whole-document command) keeps it as it was.
+- Only a block that ends in a line break and is at most `maximumFoldedLength` (4,096) characters
+  folds: text after the closing `---` on its line, or a `---` rule far down a note that opens
+  with one, stays visible, and the per-edit summary work stays bounded.
+- Per edit, the block is read again only for an edit at or before its end (or, with none, one that
+  could close one), so typing in the body costs nothing.
+- Mac: the app marks its own selections with `LineformTextView.performAsAppSelection {}` (never
+  guessed from `NSApp.currentEvent`, which stays the last key press during a ⌘] tab switch); a
+  click's mouse-up keeps the caret its mouse-down placed. iPhone: the app's selections are
+  `selectProgrammatically`; an opened or folded block redraws every overlay drawn by position.
+
 ## Styled Write (Mac, 2026-12-27)
 
 Write shows headings at Read's size and weight (one table for both apps and both modes:

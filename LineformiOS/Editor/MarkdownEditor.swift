@@ -198,6 +198,7 @@ struct MarkdownEditor: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             // A picture's chip is one unit: the caret never stops inside it.
             (textView as? LineformTextView)?.snapSelectionOutOfEmbeddedFolds()
+            (textView as? LineformTextView)?.updateFrontMatterFoldForSelection()
             (textView as? LineformTextView)?.setNeedsEmbeddedPillUpdate()
             (textView as? LineformTextView)?.refreshReadingAssists()
             (textView as? LineformTextView)?.highlighterSelectionDidChange()

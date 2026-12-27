@@ -161,6 +161,54 @@ final class LineformTextViewEmbeddedImageTests: XCTestCase {
         XCTAssertEqual(textView.selectedRange(), NSRange(location: start, length: end + 1 - start))
     }
 
+    // MARK: - Front matter
+
+    /// Write folds the front matter to one line (layout only): a note opens folded with the caret
+    /// after it; the writer's caret entering opens it, leaving folds it; typing, undo and the
+    /// text (CRLF, BOM) are untouched.
+    func testFrontMatterFoldsToOneLineAndOpensForTheWritersCaret() throws {
+        let text = "\u{FEFF}---\r\ndate: 2026-12-20\r\nauthor: Sample Writer\r\ntags: [harbour, survey]\r\n---\r\n# 見出し\r\n本文\r\n"
+        let vendor = UndoManagerVendor()
+        let textView = makeTextView(text)
+        textView.delegate = vendor
+        let layoutManager = try XCTUnwrap(textView.layoutManager)
+        let block = try XCTUnwrap(textView.frontMatterFold.block)
+        func top(_ character: Int) -> CGFloat {
+            layoutManager.ensureLayout(for: textView.textContainer!)
+            return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+        }
+        func lineHeight(_ character: Int) -> CGFloat {
+            layoutManager.ensureLayout(for: textView.textContainer!)
+            return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).height
+        }
+
+        // A selection the app sets inside the folded block moves past it.
+        textView.performAsAppSelection { textView.setSelectedRange(NSRange(location: 0, length: 0)) }
+        XCTAssertEqual(textView.selectedRange().location, NSMaxRange(block))
+        XCTAssertNotNil(textView.frontMatterFold.folded)
+        XCTAssertEqual(textView.frontMatterFold.summary, "Dec 20, 2026 · Sample Writer · harbour, survey")
+        let firstLine = lineHeight(0)
+        XCTAssertGreaterThan(firstLine, 10)
+        XCTAssertEqual(top(NSMaxRange(block)), firstLine, accuracy: 1, "the block takes one line")
+
+        let second = (text as NSString).range(of: "date").location
+        textView.setSelectedRange(NSRange(location: second, length: 0))
+        XCTAssertNil(textView.frontMatterFold.folded, "the caret inside opens it")
+        XCTAssertEqual(textView.selectedRange().location, (text as NSString).range(of: "survey]").location + 7,
+                       "the caret lands at the end of the last key line")
+        XCTAssertGreaterThan(top(NSMaxRange(block)), firstLine * 3)
+
+        textView.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        XCTAssertNotNil(textView.frontMatterFold.folded, "leaving folds it")
+        vendor.manager.beginUndoGrouping()
+        textView.insertText("x", replacementRange: textView.selectedRange())
+        vendor.manager.endUndoGrouping()
+        XCTAssertEqual(textView.string, text + "x", "layout only, never the text")
+        vendor.manager.undo()
+        XCTAssertEqual(textView.string, text)
+        XCTAssertNotNil(textView.frontMatterFold.folded)
+    }
+
     func testEditInsideThePayloadIsRefused() throws {
         let definition = "[pic]: data:image/png;base64,\(Self.smallPNG)"
         let text = "A\n\(definition)\nB"

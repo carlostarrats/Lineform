@@ -94,6 +94,48 @@ final class EmbeddedImagesTests: XCTestCase {
 
     /// Styled Write: an empty line (`\n` or `\r\n`) is laid out at half a body line, by the
     /// same layout hook that keeps a picture on one row; body lines keep their full height.
+    /// Write's front matter folds to one gray line; the caret entering opens it, leaving folds it.
+    /// Layout only: the text, undo and typing elsewhere are untouched (CRLF and BOM included).
+    func testFrontMatterFoldsToOneLineAndOpensForTheCaret() throws {
+        for text in [
+            "---\ndate: 2026-12-20\nauthor: Sample Writer\ntags: [harbour, survey]\n---\n# Harbour survey\n\nBody\n",
+            "\u{FEFF}---\r\ntitle: T\r\ntags: [a]\r\n---\r\n# 見出し\r\n本文\r\n",
+        ] {
+            let textView = makeEditor(text: text)
+            let layoutManager = textView.layoutManager
+            let ns = textView.textStorage.string as NSString
+            func lineHeight(at character: Int) -> CGFloat {
+                layoutManager.ensureLayout(for: textView.textContainer)
+                return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).height
+            }
+            let block = try XCTUnwrap(textView.frontMatterFold.block)
+            XCTAssertNotNil(textView.frontMatterFold.folded, "opens folded")
+            XCTAssertGreaterThanOrEqual(textView.selectedRange.location, NSMaxRange(block), "the caret starts after the block")
+            let secondLine = ns.range(of: "\n").location + 1
+            func top(at character: Int) -> CGFloat {
+                layoutManager.ensureLayout(for: textView.textContainer)
+                return layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).minY
+            }
+            let firstLine = lineHeight(at: block.location)
+            XCTAssertGreaterThan(firstLine, 10, "its first line shows the summary")
+            XCTAssertEqual(top(at: NSMaxRange(block)), firstLine, accuracy: 1, "the block takes one line: the next line sits right under it")
+            XCTAssertTrue(textView.frontMatterFold.summary.contains("harbour") || textView.frontMatterFold.summary == "T"
+                          || textView.frontMatterFold.summary.contains("a"))
+
+            textView.selectedRange = NSRange(location: secondLine, length: 0)
+            textView.updateFrontMatterFoldForSelection()
+            XCTAssertNil(textView.frontMatterFold.folded, "the caret inside opens it")
+            XCTAssertGreaterThan(top(at: NSMaxRange(block)), firstLine * 3, "every line shows")
+
+            textView.selectedRange = NSRange(location: ns.length, length: 0)
+            textView.updateFrontMatterFoldForSelection()
+            XCTAssertNotNil(textView.frontMatterFold.folded, "leaving folds it again")
+            textView.insertText("x")
+            XCTAssertEqual(textView.textStorage.string, text + "x", "layout only, never the text")
+            XCTAssertNotNil(textView.frontMatterFold.folded)
+        }
+    }
+
     func testEmptyLinesAreHalfHeight() throws {
         let textView = makeEditor(text: "First line\n\nSecond line\r\n\r\nThird\n")
         let layoutManager = textView.layoutManager

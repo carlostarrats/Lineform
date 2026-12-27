@@ -550,6 +550,10 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         // (measured 2026-12-26). Unfixed, it arrives as a few runs and is fixed once in place.
         let styled = NSMutableAttributedString(string: text, attributes: attributes)
         MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope, writeLayout: true)
+        // A note opens with its front matter folded to one line (a reload of a note already
+        // showing front matter keeps it open or folded as it was).
+        let foldsFrontMatter = isNewDocument || frontMatterFold.block == nil
+        if foldsFrontMatter { reloadFrontMatterFold(for: text) }
         state.isReplacingWholeText = true
         attributedText = styled
         state.isReplacingWholeText = false
@@ -559,6 +563,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         let location = min(selection.location, length)
         // The app's own selection (a position restore): it never raises the selection row.
         selectProgrammatically(NSRange(location: location, length: min(selection.length, length - location)))
+        updateFrontMatterFoldForSelection(snappingOut: foldsFrontMatter)
         if isNewDocument {
             // No persistent restore of the old document may pull the page back down.
             state.persistentScrollTarget = nil
@@ -578,8 +583,10 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         for _ in 0..<2 where abs(contentOffset.y + adjustedContentInset.top) > 0.5 {
             setContentOffset(CGPoint(x: contentOffset.x, y: -adjustedContentInset.top), animated: false)
         }
+        // The caret the note opened with (after a folded front matter, not always 0).
+        let openingCaret = selectedRange
         DispatchQueue.main.async { [weak self] in
-            guard let self, !self.isTracking, !self.isDecelerating, self.selectedRange == NSRange(location: 0, length: 0) else { return }
+            guard let self, !self.isTracking, !self.isDecelerating, self.selectedRange == openingCaret else { return }
             let top = -self.adjustedContentInset.top
             if abs(self.contentOffset.y - top) > 0.5 {
                 self.setContentOffset(CGPoint(x: self.contentOffset.x, y: top), animated: false)

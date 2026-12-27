@@ -45,9 +45,12 @@ final class LineformEditorLayoutManager: NSLayoutManager {
     ) {
         var changed: [NSRange] = []
         if editMask.contains(.editedCharacters) {
-            changed = foldLayout.textDidChange(
-                editedRange: newCharRange, changeInLength: delta, text: textStorage.string as NSString
-            )
+            let text = textStorage.string as NSString
+            changed = foldLayout.textDidChange(editedRange: newCharRange, changeInLength: delta, text: text)
+            // The front matter's one-line fold: re-read only for an edit near the top.
+            if let block = foldLayout.frontMatter.textDidChange(editedRange: newCharRange, changeInLength: delta, text: text) {
+                changed.append(block)
+            }
         }
         super.processEditing(
             for: textStorage, edited: editMask, range: newCharRange,
@@ -144,6 +147,13 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
     /// Styled Write's empty lines (`MarkdownWriteLayout.emptyLineHeight`), set at layout time,
     /// never as a paragraph style (see `WriteEmptyLineLayout`). nil leaves empty lines alone.
     var emptyLineHeight: CGFloat?
+    /// The front matter's one-line fold (`WriteFrontMatterFold`) and its line's height.
+    var frontMatter = WriteFrontMatterFold()
+    var bodyLineHeight: CGFloat = 22
+    /// A selection the app is setting (`LineformTextView.performAsAppSelection`).
+    var isSettingAppSelection = false
+    /// The caret a click opening the front matter put in place, kept until the click's mouse up.
+    var caretOpenedByClick: Int?
     private var chipWidths: [String: CGFloat] = [:]
     /// Where each BIG fold's chip row was laid out (keyed by the fold's start), so the payload's
     /// later line fragments can sit on that same row. Written while laying out the chip's
@@ -340,17 +350,25 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
         forGlyphRange glyphRange: NSRange
     ) -> Int {
         let count = glyphRange.length
-        guard count > 0, !index.folds.isEmpty else { return 0 }
+        guard count > 0 else { return 0 }
         let first = charIndexes[0]
         let last = charIndexes[count - 1]
-        let hits = folds(intersecting: NSRange(location: first, length: last - first + 1))
-        guard !hits.isEmpty else { return 0 }
+        let frontMatterBatch = frontMatter.folded.map { first < NSMaxRange($0) } ?? false
+        let hits = index.folds.isEmpty ? [] : folds(intersecting: NSRange(location: first, length: last - first + 1))
+        guard frontMatterBatch || !hits.isEmpty else { return 0 }
         let properties = UnsafeMutablePointer<NSLayoutManager.GlyphProperty>.allocate(capacity: count)
         defer { properties.deallocate() }
+        properties.initialize(from: props, count: count)
+        // The folded front matter first: null glyphs for all but its line endings (layout only);
+        // a batch reaching past it goes on through the picture rules.
+        var changed = false
+        if frontMatterBatch, let storage = layoutManager.textStorage {
+            changed = frontMatter.nullGlyphProperties(properties, characterIndexes: charIndexes, count: count, text: storage.string as NSString)
+        }
         var cursor = hits.startIndex
-        for i in 0..<count {
+        for i in 0..<count where !hits.isEmpty {
             let character = charIndexes[i]
-            var property = props[i]
+            var property = properties[i]
             while cursor < hits.endIndex, character >= NSMaxRange(hits[cursor].foldRange) { cursor += 1 }
             if cursor < hits.endIndex, character >= hits[cursor].foldRange.location {
                 let fold = hits[cursor].foldRange
@@ -358,6 +376,7 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
             }
             properties[i] = property
         }
+        guard changed || !hits.isEmpty else { return 0 }
         layoutManager.setGlyphs(glyphs, properties: properties, characterIndexes: charIndexes, font: aFont, forGlyphRange: glyphRange)
         return count
     }
@@ -408,6 +427,10 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate {
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
+        if frontMatter.collapse(layoutManager, glyphRange: glyphRange, bodyLineHeight: bodyLineHeight,
+                                rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
+            return true
+        }
         if let height = emptyLineHeight, WriteEmptyLineLayout.shrink(layoutManager, glyphRange: glyphRange, to: height,
                                                                      rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
             return true
@@ -604,6 +627,100 @@ extension LineformTextView {
         manager.foldLayout.bodyFontSize = fontSize
         manager.invalidateAllFolds()
         refreshEmbeddedImagePill()
+    }
+
+    // MARK: Front matter
+
+    /// The front matter's fold (`WriteFrontMatterFold`).
+    var frontMatterFold: WriteFrontMatterFold { embeddedImageFoldLayout?.frontMatter ?? WriteFrontMatterFold() }
+
+    /// Runs a selection the APP sets (a note opening, a reload, a position restore, a jump): a
+    /// caret it puts inside the folded front matter moves past it. Every other selection change
+    /// (a click, a key, VoiceOver, Voice Control) is the writer's and opens the block.
+    func performAsAppSelection(_ body: () -> Void) {
+        guard let foldLayout = embeddedImageFoldLayout else { return body() }
+        let outer = foldLayout.isSettingAppSelection
+        foldLayout.isSettingAppSelection = true
+        defer { foldLayout.isSettingAppSelection = outer }
+        body()
+    }
+
+    /// A new note's front matter starts folded (a reload keeps it as it was).
+    func reloadFrontMatterFold() {
+        guard let manager = layoutManager as? LineformEditorLayoutManager else { return }
+        let text = string as NSString
+        guard let changed = manager.foldLayout.frontMatter.reload(text: text) else { return }
+        let range = NSIntersectionRange(changed, NSRange(location: 0, length: text.length))
+        guard range.length > 0 else { return }
+        manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+        manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+        needsDisplay = true
+    }
+
+    /// The selection moved: a caret or selection entering the folded front matter opens it, one
+    /// leaving folds it again. A caret the app sets inside a folded block moves past it instead,
+    /// so a note opens with the block folded.
+    func frontMatterSelection(_ ranges: [NSValue], stillSelecting: Bool) -> [NSValue] {
+        guard let manager = layoutManager as? LineformEditorLayoutManager,
+              let block = manager.foldLayout.frontMatter.block, let first = ranges.first?.rangeValue else { return ranges }
+        let foldLayout = manager.foldLayout
+        let fold = foldLayout.frontMatter
+        let inside = fold.contains(selection: first)
+        if inside, !fold.isOpen, first.length == 0, foldLayout.isSettingAppSelection {
+            return [NSValue(range: NSRange(location: NSMaxRange(block), length: 0))]
+        }
+        let opening = inside && !fold.isOpen
+        if let changed = foldLayout.frontMatter.setOpen(inside) {
+            let range = NSIntersectionRange(changed, NSRange(location: 0, length: textStorage?.length ?? 0))
+            if range.length > 0 {
+                manager.invalidateGlyphs(forCharacterRange: range, changeInLength: 0, actualCharacterRange: nil)
+                manager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+                needsDisplay = true
+            }
+        }
+        // A click or key that opens the block puts the caret where the writer will write: the
+        // end of its last key line, not the hidden spot the click hit. A click reports its caret
+        // twice (mouse down, then mouse up from its own tracking), so the mouse up keeps it too.
+        if opening, first.length == 0, let caret = foldLayout.frontMatter.caretOnOpening(in: string as NSString) {
+            foldLayout.caretOpenedByClick = stillSelecting ? caret : nil
+            return [NSValue(range: NSRange(location: caret, length: 0))]
+        }
+        if let caret = foldLayout.caretOpenedByClick {
+            // The rest of that click (a pixel of drift included) keeps the caret; its mouse up ends it.
+            if !stillSelecting { foldLayout.caretOpenedByClick = nil }
+            if caret <= (textStorage?.length ?? 0) {
+                return [NSValue(range: NSRange(location: caret, length: 0))]
+            }
+        }
+        return ranges
+    }
+
+    /// The folded front matter's gray line (`drawBackground`): date · author · tags.
+    func drawFrontMatterSummary(in rect: NSRect) {
+        guard let foldLayout = embeddedImageFoldLayout, let folded = foldLayout.frontMatter.folded,
+              let layoutManager, let textContainer, NSMaxRange(folded) <= (textStorage?.length ?? 0) else { return }
+        let glyph = layoutManager.glyphIndexForCharacter(at: folded.location)
+        guard glyph < layoutManager.numberOfGlyphs else { return }
+        let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let padding = textContainer.lineFragmentPadding
+        guard let bodyFont = font else { return }
+        let height = ceil(bodyFont.ascender - bodyFont.descender + bodyFont.leading)
+        let box = NSRect(
+            x: line.minX + padding + textContainerOrigin.x,
+            y: line.minY + max(0, (line.height - height) / 2) + textContainerOrigin.y,
+            width: max(0, line.width - padding * 2), height: height
+        )
+        guard box.intersects(rect) else { return }
+        let theme = Theme.theme(for: appliedReadingProfile)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: bodyFont,
+            .foregroundColor: theme.readableInk(theme.textColor.withAlphaComponent(0.6)),
+            .paragraphStyle: paragraph,
+        ]
+        (foldLayout.frontMatter.summary as NSString).draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                                         attributes: attributes)
     }
 
     // MARK: Chip drawing
