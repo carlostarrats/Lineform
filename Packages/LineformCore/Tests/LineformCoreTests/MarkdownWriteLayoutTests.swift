@@ -140,11 +140,25 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         layoutManager.ensureLayout(for: container)
 
         var edits = 0
-        let observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
+        var rewritten: [String] = []
+        let before = NSAttributedString(attributedString: storage)
+        let observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in
+            edits += 1
+            let range = storage.editedRange
+            let old = range.location + range.length <= before.length
+                ? before.attributes(at: range.location, effectiveRange: nil) : [:]
+            let new = storage.attributes(at: range.location, effectiveRange: nil)
+            let changed = Set(old.keys.map(\.rawValue)).union(new.keys.map(\.rawValue)).filter { key in
+                let k = NSAttributedString.Key(key)
+                return !((old[k] as? NSObject)?.isEqual(new[k]) ?? (new[k] == nil))
+            }
+            let snippet = (storage.string as NSString).substring(with: range)
+            rewritten.append("\(range) \(snippet.debugDescription) changed: \(changed.sorted()) old: \(old) new: \(new)")
+        }
         defer { NotificationCenter.default.removeObserver(observer) }
 
         MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all, writeLayout: true)
-        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing")
+        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing: \(rewritten)")
 
         let headingSize = (storage.attribute(.font, at: 2, effectiveRange: nil) as? PlatformFont)?.pointSize ?? 0
         XCTAssertGreaterThan(headingSize, 17)
