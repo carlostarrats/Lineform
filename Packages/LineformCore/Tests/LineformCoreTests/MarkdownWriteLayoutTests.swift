@@ -177,4 +177,26 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         let text = storage.string as NSString
         XCTAssertEqual(tracker.protectedRanges(in: text), MarkdownWriteLayout.protectedRanges(in: text))
     }
+
+    /// The AI review overlays restyle whole only when a decision's lines start like a fence or
+    /// `---` (old lines in the old text, new lines in the new), never for a table's `|---|` row.
+    func testTouchedLinesChangeBlocksReadsLineStartsOnly() {
+        func changes(_ old: String, _ new: String) -> Bool {
+            let o = old as NSString, n = new as NSString
+            var prefix = 0
+            while prefix < min(o.length, n.length), o.character(at: prefix) == n.character(at: prefix) { prefix += 1 }
+            var suffix = 0
+            while suffix < min(o.length, n.length) - prefix,
+                  o.character(at: o.length - 1 - suffix) == n.character(at: n.length - 1 - suffix) { suffix += 1 }
+            return MarkdownWriteLineTracker.touchedLinesChangeBlocks(o, in: NSRange(location: prefix, length: o.length - prefix - suffix))
+                || MarkdownWriteLineTracker.touchedLinesChangeBlocks(n, in: NSRange(location: prefix, length: n.length - prefix - suffix))
+        }
+        XCTAssertTrue(changes("text\n``\n# H\n", "text\n```\n# H\n"), "two backticks to three")
+        XCTAssertTrue(changes("a\n--\n# H\n", "a\n---\n# H\n"), "-- to ---")
+        XCTAssertTrue(changes("```js\nx\n```\n# H\n", "````js\nx\n```\n# H\n"), "a longer fence")
+        XCTAssertTrue(changes("a\n```\nx\n", "a ```\nx\n"), "a join pulls the fence line in")
+        XCTAssertFalse(changes("| a | b |\n|---|---|\n| 1 | 2 |\n", "| a | b |\n|---|:--|\n| 1 | 2 |\n"), "a table row")
+        XCTAssertFalse(changes("Wait --- then go.\n# H\n", "Wait --- then stop.\n# H\n"), "a dash in prose")
+        XCTAssertFalse(changes("Use ```code``` here.\n", "Use ```code``` there.\n"), "inline backticks")
+    }
 }

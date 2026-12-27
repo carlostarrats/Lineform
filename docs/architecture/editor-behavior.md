@@ -142,8 +142,11 @@ the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules
   programmatic edit that removed a fence elsewhere, and the remembered code blocks went wrong
   (`MarkdownWriteLayoutTests.testAnnouncedEditVouchesOnlyForItsOwnLines`).
 - The AI review overlays (Mac `AIReviewTextView`, iPhone `AIReviewOverlay`) restyle only the
-  decided lines, except when the decision adds or removes a fence or `---` line: then the whole
-  overlay, since headings below it change.
+  decided lines, except when a line the decision touches starts like a fence or `---` (old lines
+  in the old text, new in the new, a joined line included;
+  `MarkdownWriteLineTracker.touchedLinesChangeBlocks`): then the whole overlay, since headings
+  below it change. Only line starts count, so a table's `|---|` row stays incremental (the whole
+  restyle is ~680 ms on 1 MB).
 - `applyTypography`'s base reset also sets the heading lines (`MarkdownTokenStyler.applyWriteLines`),
   so the full highlight after it changes no line's layout. Without it a font-size change laid
   1 MB out an extra time (Japanese 7.2 s, now 4.7 s, as before styled Write).

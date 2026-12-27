@@ -238,6 +238,26 @@ public final class MarkdownWriteLineTracker {
         return found.ranges
     }
 
+    /// Whether any line `range` touches in `text` starts like a fence or a `---` line
+    /// (`changesBlocks`): for callers that compare two texts (the AI review overlays), each side
+    /// tested in its own string. Only each line's first characters are read, so a table's
+    /// `|---|` row or a dash in prose doesn't count.
+    public static func touchedLinesChangeBlocks(_ text: NSString, in range: NSRange) -> Bool {
+        var lines = text.lineRange(for: range)
+        // A range ending in a line break (a join) also touches the line after it.
+        if range.length > 0, NSMaxRange(range) == NSMaxRange(lines), NSMaxRange(lines) < text.length {
+            lines = NSUnionRange(lines, text.lineRange(for: NSRange(location: NSMaxRange(lines), length: 0)))
+        }
+        var start = lines.location
+        while start < NSMaxRange(lines) {
+            if changesBlocks(text, line: NSRange(location: start, length: min(64, NSMaxRange(lines) - start))) { return true }
+            let next = text.range(of: "\n", options: .literal, range: NSRange(location: start, length: NSMaxRange(lines) - start))
+            guard next.location != NSNotFound else { break }
+            start = next.location + 1
+        }
+        return false
+    }
+
     /// A line that is (or now looks like) a fence or a `---` delimiter: lines below may have
     /// moved into or out of a code block or the front matter.
     static func changesBlocks(_ text: NSString, line: NSRange) -> Bool {

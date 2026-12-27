@@ -184,8 +184,8 @@ final class AIReviewOverlayTextView: UITextView {
         // A decision that adds or removes a fence or `---` line changes which lines are headings
         // anywhere below it: style the whole overlay, as the editor would be. Whole lines, each in
         // its own string: the trimmed span can hold one backtick of a new ``` .
-        if MarkdownWriteLayout.mayChangeBlocks(old.substring(with: old.lineRange(for: oldSpan)) as NSString)
-            || MarkdownWriteLayout.mayChangeBlocks(new.substring(with: new.lineRange(for: newSpan)) as NSString) {
+        if MarkdownWriteLineTracker.touchedLinesChangeBlocks(old, in: oldSpan)
+            || MarkdownWriteLineTracker.touchedLinesChangeBlocks(new, in: newSpan) {
             storage.beginEditing()
             storage.replaceCharacters(in: oldSpan, with: NSAttributedString(
                 string: new.substring(with: newSpan), attributes: MarkdownTextStyle.baseAttributes(for: profile)))

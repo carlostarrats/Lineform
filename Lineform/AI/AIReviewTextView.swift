@@ -104,8 +104,8 @@ final class AIReviewTextView: NSTextView {
         // each in its own string: the trimmed span can hold one backtick of a new ``` .
         if let span {
             let oldText = previous.string as NSString, newText = composition.string as NSString
-            if MarkdownWriteLayout.mayChangeBlocks(oldText.substring(with: oldText.lineRange(for: span.old)) as NSString)
-                || MarkdownWriteLayout.mayChangeBlocks(newText.substring(with: newText.lineRange(for: span.new)) as NSString) {
+            if MarkdownWriteLineTracker.touchedLinesChangeBlocks(oldText, in: span.old)
+                || MarkdownWriteLineTracker.touchedLinesChangeBlocks(newText, in: span.new) {
                 isIncremental = false
             }
         }
