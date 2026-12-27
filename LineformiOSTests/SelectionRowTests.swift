@@ -301,24 +301,47 @@ final class SelectionRowTests: XCTestCase {
         XCTAssertFalse(undo.canUndo)
     }
 
-    /// The table changed under the sheet (a reload): Done writes nothing and says so. A table with
-    /// code in it never opens in the grid.
-    func testEditTableRefusesChangedAndCodeTables() throws {
+    /// The table changed under the sheet (a reload): Done writes nothing and the sheet stays up
+    /// with its edits (it says so itself). A table with code in it, or too big for the grid, never
+    /// opens in it.
+    func testEditTableRefusesChangedCodeAndHugeTables() throws {
         let (editor, controller, _) = try makeEditor("| A | B |\n| - | - |\n| 1 | 2 |\n", connected: false)
         editor.selectedRange = NSRange(location: 2, length: 0)
         controller.perform(.editTable)
         var grid = try XCTUnwrap(controller.editingTable?.grid)
         grid.rows[0][0] = "9"
         editor.setDocumentText("| A | B |\n| - | - |\n| 1 | 5 |\n")
-        controller.commitTableEdit(grid)
+        XCTAssertFalse(controller.commitTableEdit(grid), "refused")
         XCTAssertEqual(editor.text, "| A | B |\n| - | - |\n| 1 | 5 |\n")
-        XCTAssertEqual(controller.tableNotice, .changedMeanwhile)
-        controller.tableNotice = nil
+        XCTAssertNotNil(controller.editingTable, "the sheet stays up, so nothing typed is lost")
+        XCTAssertNil(controller.tableNotice)
+        controller.editingTable = nil
+        controller.tableSheetDidClose()
+
         editor.setDocumentText("| A | B |\n| - | - |\n| `x` | 2 |\n")
         editor.selectedRange = NSRange(location: 2, length: 0)
         controller.perform(.editTable)
         XCTAssertNil(controller.editingTable)
         XCTAssertEqual(controller.tableNotice, .hasCode)
+        controller.tableNotice = nil
+
+        let columns = 8
+        let rows = SelectionController.tableEditorCellLimit / columns
+        func table(bodyRows: Int) -> String {
+            let line = "|" + String(repeating: " x |", count: columns) + "\n"
+            return line + "|" + String(repeating: " - |", count: columns) + "\n" + String(repeating: line, count: bodyRows)
+        }
+        editor.setDocumentText(table(bodyRows: rows - 1))
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNotNil(controller.editingTable, "at the limit it opens")
+        controller.editingTable = nil
+        controller.tableSheetDidClose()
+        editor.setDocumentText(table(bodyRows: rows))
+        editor.selectedRange = NSRange(location: 2, length: 0)
+        controller.perform(.editTable)
+        XCTAssertNil(controller.editingTable)
+        XCTAssertEqual(controller.tableNotice, .tooBig)
     }
 
     /// Insert Table and Reformat Table moved to the row: one undo step each, through the editor.

@@ -357,20 +357,26 @@ for line alike. Do not switch it to TextKit 2.
   table as text the writer can type in; Edit Table on the writing bar is the other way. Nothing is
   drawn over the table. `SelectionController.openTableEditor` reads the caret's table with
   `MarkdownTableGrid.read` (LineformCore; the renderer's table definition via
-  `MarkdownTableEditing.locate`, cells split on UNESCAPED pipes) and `DocumentScreen`
-  (`EditTablePresentation`) shows `EditTableSheet`: stock `TextField` cells in a `Grid` in a
-  two-way `ScrollView`, + Row and + Column under it, row and column actions in a `contextMenu`
-  (long press), medium detent for up to 5 body rows and large above, large as soon as a cell is
-  focused; a swipe down is held while there are changes. Done → `commitTableEdit` →
-  `MarkdownTableGrid.writeBack`: nothing when unchanged (an untidy table is NOT tidied by a Done
-  with no edit) or when the table's source changed under the sheet (literal comparison; the
-  writer is told), else ONE `applyRuleEdit` over the table's own range, aligned as Tidy writes it.
-  Kept: the indent, colons per column, the line ending in force, a leading BOM (outside the range),
-  ragged rows' extra cells (the grid is as wide as the widest row), NFD text. A typed `|` is
-  written `\|`; a line break in a cell becomes a space. A table with a backtick anywhere is never
-  opened in the grid (GFM splits on pipes inside code spans; Tidy refuses the same tables): the
-  writer is told to edit it as text. The caret returns to the row it was on; the keyboard comes
-  back if it was up.
+  `MarkdownTableEditing.locate`, cells split by the renderer's own `MarkdownTableParser.split`, so
+  `\|` stays in a cell everywhere) and `DocumentScreen` (`EditTablePresentation`) shows
+  `EditTableSheet`: a two-way `ScrollView` over a `LazyVStack` of `LazyHStack` rows, column widths
+  measured once from the cells (96–280 pt; they only grow while typing), every cell a `Text` except
+  the one being edited, which is the only `TextField` (tap a cell to edit it, Return moves on).
+  + Row and + Column sit under it; row and column actions are a `contextMenu` on the `Text` cells
+  only, so a long press in the field being typed in shows just the system text menu. Medium detent
+  for up to 5 body rows and large above, large as soon as a cell is focused; a swipe down is held
+  while there are changes. Tables over `SelectionController.tableEditorCellLimit` (2,000 cells,
+  header included) are not opened: the writer is told to edit them as text in Write.
+  Done → `commitTableEdit` → `MarkdownTableGrid.writeBack`: nothing when unchanged (an untidy
+  table is NOT tidied by a Done with no edit); when the table's source changed under the sheet
+  (literal comparison), NOTHING is written and the sheet STAYS UP with its edits and an alert:
+  Copy Table (the grid as Markdown to the clipboard), Discard Edits, Keep Editing. Otherwise ONE
+  `applyRuleEdit` over the table's own range, aligned as Tidy writes it. Kept: the indent, colons
+  per column, the line ending in force, a leading BOM (outside the range), ragged rows' extra
+  cells (the grid is as wide as the widest row), NFD text. A typed `|` is written `\|`; a line
+  break in a cell becomes a space. A table with a backtick anywhere is never opened in the grid
+  (GFM splits on pipes inside code spans; Tidy refuses the same tables): the writer is told to
+  edit it as text. The caret returns to the row it was on; the keyboard comes back if it was up.
 - **One edit path.** Every rule edit goes through `applyRuleEdit`: one localized
   `replaceCharacters` (a whole-text `MarkdownEdit` is reduced to the span between its common
   prefix and suffix), one undo step, then the delegate's `textViewDidChange` so `OpenDocument`

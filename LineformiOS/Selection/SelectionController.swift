@@ -333,33 +333,48 @@ final class SelectionController: NSObject, ObservableObject {
             tableNotice = .hasCode
             return
         }
+        guard grid.cellCount <= Self.tableEditorCellLimit else {
+            tableNotice = .tooBig
+            return
+        }
         restoresKeyboardAfterTable = editor.isFirstResponder
         hide()
         _ = editor.resignFirstResponder()
         editingTable = TableGridSession(grid: grid, caret: editor.selectedRange)
     }
 
+    /// The most cells Edit Table opens (header included). Measured 2026-12-27 on the iPhone 17 Pro
+    /// simulator with the lazy grid: see `docs/research/2026-12-26-styled-write-plan.md` § Table
+    /// grid. A bigger table is told to use Write, where it is plain text and costs nothing.
+    static let tableEditorCellLimit = 2_000
+
     /// Done: the edited grid goes back into the text as one undo step (`applyRuleEdit`, a
     /// localized replacement of the table's own range), or nothing is written when nothing
-    /// changed or the table changed under the sheet.
-    func commitTableEdit(_ grid: MarkdownTableGrid) {
-        let session = editingTable
+    /// changed. Returns `false`, writing nothing and leaving the sheet up, when the table changed
+    /// under the sheet (a reload from another device): the sheet says so, and nothing typed is
+    /// lost until the writer chooses.
+    @discardableResult
+    func commitTableEdit(_ grid: MarkdownTableGrid) -> Bool {
+        guard let editor, let session = editingTable else {
+            editingTable = nil
+            return true
+        }
+        let outcome = grid.writeBack(in: editor.textStorage.string)
+        if case .changedElsewhere = outcome { return false }
         editingTable = nil
-        guard let editor, let session else { return }
-        switch grid.writeBack(in: editor.textStorage.string) {
+        switch outcome {
         case let .replace(range, text):
             let written = NSRange(location: range.location, length: (text as NSString).length)
             let caret = NSRange(location: Self.caretAfterTableEdit(session: session, written: written, text: text), length: 0)
             if editor.applyRuleEdit(replacing: range, with: text, selecting: caret) {
                 editor.flashFormattingChange(around: written)
             }
-        case .changedElsewhere:
-            tableNotice = .changedMeanwhile
         case .refused:
             tableNotice = .hasCode
-        case .unchanged:
+        case .unchanged, .changedElsewhere:
             break
         }
+        return true
     }
 
     /// The caret stays on the row it was on (the same line of the table, at its first cell),
@@ -1637,22 +1652,21 @@ struct TableGridSession: Identifiable {
 enum TableNotice: Identifiable {
     /// A backtick in the table: the grid can't write it back unchanged.
     case hasCode
-    /// The table's text changed while the sheet was up (a reload from another device).
-    case changedMeanwhile
+    /// More cells than `SelectionController.tableEditorCellLimit`.
+    case tooBig
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .hasCode: return String(localized: "This table has code in it")
-        case .changedMeanwhile: return String(localized: "The table changed while you were editing")
+        case .tooBig: return String(localized: "This table is too big to edit here")
         }
     }
 
     var message: String {
         switch self {
-        case .hasCode: return String(localized: "Edit it as text in Write.")
-        case .changedMeanwhile: return String(localized: "Nothing was written. Open Edit Table again.")
+        case .hasCode, .tooBig: return String(localized: "Edit it as text in Write.")
         }
     }
 }

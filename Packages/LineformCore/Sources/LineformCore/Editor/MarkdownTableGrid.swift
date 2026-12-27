@@ -43,6 +43,8 @@ public struct MarkdownTableGrid: Equatable, Sendable {
     private let readDelimiters: [String]
 
     public var columnCount: Int { headers.count }
+    /// Every cell, the header row included.
+    public var cellCount: Int { (rows.count + 1) * columnCount }
 
     /// Whether any cell, row or column differs from what was read.
     public var hasChanges: Bool {

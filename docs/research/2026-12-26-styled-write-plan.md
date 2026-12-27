@@ -91,3 +91,23 @@ Choices made while building (recorded so they can be revisited):
 - Up to 5 body rows open at half height.
 - The fade at the right edge in the mockup is the system scroll indicator instead (stock only).
 - The sheet is iPhone only for now; the Mac has no Edit Table yet.
+
+Fable round 1 fixes (2026-12-27):
+- A `|` in a header broke the table (the shared splitter split on every pipe). Every table reader
+  now splits through `MarkdownTableParser.split`, GFM-style: a pipe after an odd run of
+  backslashes stays in the cell; the reader sees `|` (backslash dropped, as GFM does, code spans
+  too). Tidy and + Column still refuse `\|` and backtick tables (they rebuild rows from the
+  reader's text).
+- Big tables froze the app (a non-lazy `Grid` of `TextField`s: 200×8 took ~40 s to open, reopen
+  hung). Now lazy rows and columns, widths measured once, one live `TextField`. Measured on the
+  iPhone 17 Pro simulator (Debug build), main-thread busy time from tapping Edit Table until the
+  sheet settles, sheet animation included (`sample`): 40×5 ≈ 440 ms; 200×8 ≈ 510 ms open,
+  ≈ 510 ms reopen after Cancel; 249×8 (2,000 cells) ≈ 490 ms; 99×20 before columns were lazy
+  ≈ 760 ms. Cost barely grows with rows, so the cap is about typing and Done (both O(cells)), not
+  opening: **2,000 cells** (`SelectionController.tableEditorCellLimit`). Bigger tables get "This
+  table is too big to edit here / Edit it as text in Write."
+- Long-pressing the cell being typed in showed the text menu and the row/column menu together.
+  The row/column menu is now only on cells not being edited.
+- Done when the table changed under the sheet (a reload from another device) used to close the
+  sheet and lose the edits. Now it writes nothing and keeps the sheet up with an alert: Copy Table,
+  Discard Edits, Keep Editing.
