@@ -1,4 +1,4 @@
-# Next update: 2.0.1 (build 62)
+# Next update: 2.0.1 (build 63)
 
 2.0 has been live on both stores since 2026-12-03 (iPhone build 61, Mac build 58). 2.0.1 ships
 both apps together on branch `release-2.0.1`. Delete this file once 2.0.1 is submitted.
