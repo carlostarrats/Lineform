@@ -177,7 +177,7 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         }
 
         MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all, writeLayout: true)
-        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing. Font runs that differ: \(fontDiffs.prefix(8))")
+        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing. Font runs that differ: \(fontDiffs.prefix(8)). Recorded original at the symbol: \(String(describing: storage.attribute(originalFont, at: 7, effectiveRange: nil)))")
 
         let headingSize = (storage.attribute(.font, at: 2, effectiveRange: nil) as? PlatformFont)?.pointSize ?? 0
         XCTAssertGreaterThan(headingSize, 17)
