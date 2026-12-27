@@ -120,11 +120,16 @@ final class EmbeddedImagesTests: XCTestCase {
         }
         let atDefault = emptyHeight()
         XCTAssertEqual(atDefault, MarkdownWriteLayout.emptyLineHeight(profile: .original), accuracy: 0.5, "the approved half line at the default")
+        // Every notch of the slider moves the gap, bottom to top, at a small and the default size.
+        for fontSize in [12.0, ReadingProfile.original.fontSize] {
+        var sized = ReadingProfile.original
+        sized.fontSize = fontSize
+        textView.profile = sized
+        layoutManager.ensureLayout(for: textView.textContainer)
         let body = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).height
-        // Every step of the slider moves the gap, bottom to top: no dead end.
         var previous: CGFloat = 0
-        for spacing in stride(from: 0.0, through: 24.0, by: 2.0) {
-            var changed = textView.profile
+        for spacing in stride(from: 0.0, through: 24.0, by: 1.0) {
+            var changed = sized
             changed.paragraphSpacing = spacing
             textView.profile = changed
             let height = emptyHeight()
@@ -132,6 +137,7 @@ final class EmbeddedImagesTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(height, body / 3 - 1, "a caret you can still see at \(spacing)")
             XCTAssertLessThanOrEqual(height, body + 0.5, "never taller than a line at \(spacing)")
             previous = height
+        }
         }
         XCTAssertEqual(textView.textStorage.string, "First\n\nSecond\n", "layout only, never the text")
     }

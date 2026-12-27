@@ -401,7 +401,8 @@ public enum MarkdownWriteLayout {
         let fraction: Double = spacing <= standard
             ? 1.0 / 3.0 + (0.5 - 1.0 / 3.0) * (spacing - range.lowerBound) / (standard - range.lowerBound)
             : 0.5 + 0.5 * (spacing - standard) / (range.upperBound - standard)
-        return min(body, max(2, (body * CGFloat(fraction)).rounded()))
+        // Not rounded: one notch is under a point at small sizes, and rounding left notches dead.
+        return min(body, max(2, body * CGFloat(fraction)))
     }
 
     /// One body line's height on screen: the font's natural height times the line-height setting.
