@@ -187,8 +187,8 @@ slides (owner, 2026-11-27; `OrientationGate`).
   (`FormatBarAccessoryView`), so it rides the keyboard. Items are spread evenly, every target at
   least 44 pt, menus are native SwiftUI `Menu`s. It holds Ask (connected only), Aa, then by state:
   typing: List, Table, paperclip (Add Photo, Take Photo, Add File, Add Scanned Text); a selection:
-  B, I, Link, Replace (Replace With…, Another Word); the caret on a table row: + Row, + Column,
-  Tidy. A settled selection raises it (0.35 s); while the editor has the SOFTWARE keyboard up it
+  B, I, Link, Replace (Replace With…, Another Word); the caret on a table row: Edit Table, Tidy
+  (2026-12-27; + Row and + Column moved into the sheet). A settled selection raises it (0.35 s); while the editor has the SOFTWARE keyboard up it
   shows for a caret too (it goes with the keyboard; a hardware keyboard alone raises none; nothing
   about it changes while an input method composes). With a caret, Ask opens the AI sheet for the
   whole document (`askAIForWholeDocument`, `WholeDocumentAIPolicy`); each command is ONE undo
@@ -353,6 +353,24 @@ for line alike. Do not switch it to TextKit 2.
   an ordinary Tab. The Mac's Format shortcuts (⌘1–⌘6, ⌘0, ⌘B, ⌘I, ⌘`, ⌘⇧X, ⌘⇧8, ⌘⇧7, ⌘L,
   ⌃⌘T, ⌃⌘R) are key commands with priority over the system's. The public commands for later
   steps are `insertTable()`, `reformatTable()`, `setHeadingLevel(_:)` and `apply(_:)`.
+- **Edit Table** (owner, 2026-12-27, `docs/mockups/2026-12-27-table-grid`, v2). Write keeps a
+  table as text the writer can type in; Edit Table on the writing bar is the other way. Nothing is
+  drawn over the table. `SelectionController.openTableEditor` reads the caret's table with
+  `MarkdownTableGrid.read` (LineformCore; the renderer's table definition via
+  `MarkdownTableEditing.locate`, cells split on UNESCAPED pipes) and `DocumentScreen`
+  (`EditTablePresentation`) shows `EditTableSheet`: stock `TextField` cells in a `Grid` in a
+  two-way `ScrollView`, + Row and + Column under it, row and column actions in a `contextMenu`
+  (long press), medium detent for up to 5 body rows and large above, large as soon as a cell is
+  focused; a swipe down is held while there are changes. Done → `commitTableEdit` →
+  `MarkdownTableGrid.writeBack`: nothing when unchanged (an untidy table is NOT tidied by a Done
+  with no edit) or when the table's source changed under the sheet (literal comparison; the
+  writer is told), else ONE `applyRuleEdit` over the table's own range, aligned as Tidy writes it.
+  Kept: the indent, colons per column, the line ending in force, a leading BOM (outside the range),
+  ragged rows' extra cells (the grid is as wide as the widest row), NFD text. A typed `|` is
+  written `\|`; a line break in a cell becomes a space. A table with a backtick anywhere is never
+  opened in the grid (GFM splits on pipes inside code spans; Tidy refuses the same tables): the
+  writer is told to edit it as text. The caret returns to the row it was on; the keyboard comes
+  back if it was up.
 - **One edit path.** Every rule edit goes through `applyRuleEdit`: one localized
   `replaceCharacters` (a whole-text `MarkdownEdit` is reduced to the span between its common
   prefix and suffix), one undo step, then the delegate's `textViewDidChange` so `OpenDocument`

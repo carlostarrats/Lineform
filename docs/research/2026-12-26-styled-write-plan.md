@@ -73,3 +73,21 @@ Headings, half-height empty lines and the tighter page, as decided. Choices made
 setext headings (`===`/`---` underlines) stay plain text in Write; a bare `#` or `#tag` is never a
 heading, so a hashtag doesn't flash large while typed. Empty lines are shrunk at layout time, not
 by attribute (speed). Numbers: `docs/notes/styled-write-speed-baseline.md`. The Mac comes later.
+
+## Table grid (approved 2026-12-27, mockup v2, built on iPhone on branch `table-grid`)
+
+Approved: Write keeps the table as text, editable in place. With the caret in a table the writing
+bar (above the keyboard, or at the bottom with it down) shows Aa · Edit Table · Tidy; nothing is
+drawn over the text. Edit Table opens a native sheet: Cancel / Edit Table / Done, cells to type in,
+sideways scrolling for wide tables, + Row and + Column, a long press for insert/delete row and
+column. Half height for a short table, full for a long one, always draggable; typing goes full
+height so the keyboard doesn't cover rows.
+
+Choices made while building (recorded so they can be revisited):
+- Done rewrites the table aligned, as Tidy does; an unchanged Done writes nothing.
+- A table with a backtick is not opened in the grid (an alert says to edit it as text); escaped
+  pipes are supported, and a typed `|` is escaped.
+- A ragged row's extra cells become a real column rather than being dropped.
+- Up to 5 body rows open at half height.
+- The fade at the right edge in the mockup is the system scroll indicator instead (stock only).
+- The sheet is iPhone only for now; the Mac has no Edit Table yet.
