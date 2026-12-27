@@ -33,7 +33,7 @@ public final class MarkdownWriteLineTracker {
     private var protectedRanges: [NSRange]?
     private var protectedRangesEndOpen = false
     /// The edit the replace hook saw coming: where, how long before, how long after. Only a
-    /// storage edit matching it exactly counts as seen.
+    /// storage edit holding it, with the same change in length, counts as seen.
     private var announcedEdit: (location: Int, oldLength: Int, newLength: Int)?
 
     public init() {}
@@ -112,8 +112,13 @@ public final class MarkdownWriteLineTracker {
         }
         let announcement = announcedEdit
         announcedEdit = nil
+        // Seen when the storage's edit holds the announced one with the same change in length: an
+        // editor may restyle the rest of the line in the same transaction (the Mac does when a
+        // line becomes a heading), which only widens the edited range. The whole widened range
+        // is checked below either way.
         let announced = announcement.map {
-            $0.location == edited.location && $0.newLength == edited.length && $0.oldLength == edited.length - delta
+            edited.location <= $0.location && NSMaxRange(edited) >= $0.location + $0.newLength
+                && $0.newLength - $0.oldLength == delta
         } ?? false
         if !announced || untracked || edited.length > Self.localLimit || -delta > Self.localLimit {
             needsWholeCheck = true
@@ -201,6 +206,16 @@ public final class MarkdownWriteLineTracker {
     public static func typingAttributes(for line: MarkdownWriteLayout.Line?, profile: ReadingProfile) -> [NSAttributedString.Key: Any] {
         MarkdownTextStyle.baseAttributes(for: profile)
             .merging(line.map { MarkdownWriteLayout.attributes(for: $0, profile: profile) } ?? [:]) { $1 }
+    }
+
+    /// The code blocks and front matter of `text` as it is now, for the styling passes
+    /// (`MarkdownTokenStyler`'s `protected:`), so a typing pause doesn't search the whole note.
+    /// The remembered ones once every edit has been checked; with an edit still pending they may
+    /// be out of date, so they are found afresh and NOT remembered (the next `fix` must compare
+    /// against the ones from before its edit).
+    public func protectedRanges(in text: NSString) -> [NSRange] {
+        guard pendingEdit == nil, !needsWholeCheck else { return MarkdownWriteLayout.protectedRanges(in: text) }
+        return protectedLineRanges(in: text)
     }
 
     /// The remembered code blocks and front matter, found again when unknown.

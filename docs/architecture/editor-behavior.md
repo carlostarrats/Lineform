@@ -131,6 +131,20 @@ the iPhone (`docs/architecture/iphone-app.md` § Styled Write has the full rules
 - With no letter spacing the full highlight's kern on large picture payloads is what keeps typing
   beside a 6 MB picture fast (`MarkdownTokenStyler.hiddenPayloadAttributes`): `applyTypography`'s
   base reset removes it, and the full highlight right after puts it back.
+- The typing-pause and full passes get the tracker's remembered code blocks
+  (`MarkdownWriteLineTracker.protectedRanges(in:)`, passed as `protected:`). Finding them afresh
+  costs ~8 ms per MB, which made every Mac keystroke 9 ms on 1 MB (was 0.8).
+- An edit counts as announced when the storage's edited range holds the announced edit with the
+  same change in length. The Mac restyles the rest of a line in the same transaction when it
+  becomes a heading, which widens the range; an exact match sent every `## ` to the whole-note
+  check (11 ms on 1 MB).
+- `applyTypography`'s base reset also sets the heading lines (`MarkdownTokenStyler.applyWriteLines`),
+  so the full highlight after it changes no line's layout. Without it a font-size change laid
+  1 MB out an extra time (Japanese 7.2 s, now 4.7 s, as before styled Write).
+- `EmbeddedImageFoldTypesetter` keeps a plain `init()`: a frame change during layout re-enters
+  layout, and AppKit makes a second typesetter of the same class with `init()`. Without it a
+  font-size change on a 1 MB note crashed. That one has no fold layout and falls back to the
+  system rules, which ask the layout manager's delegate.
 
 ## Selections that split a character (2026-07-27)
 

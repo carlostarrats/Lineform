@@ -82,6 +82,33 @@ Budgets run in the same pass: open 1 MB 36.4 ms (was 66 before the fixes below),
   from the rendered string (`recordPillSources`), and `refitBlockAttachments` finds pictures by
   their U+FFFC character.
 
+## After styled Write on the Mac (2026-12-27, branch `mac-styled-write`)
+
+Mac (ms, medians), same tests and notes. The page is now 26 pt lines at 17 pt, no letter spacing,
+a 600 pt column.
+
+| Note | Open | Key in body | Key in heading | Type `## ` | Font-size change |
+|---|---|---|---|---|---|
+| Corpus | 925 | 0.96 | 0.95 | 1.37 | 1,038 |
+| Heading-dense | 843 | 1.00 | 1.00 | 1.48 | 903 |
+| Chinese | 712 | 0.88 | 4.52 | 1.40 | 928 |
+| Japanese | 4,555 | 8.47 | 8.67 | 12.62 | 4,695 |
+| CRLF + BOM | 922 | 0.90 | 0.91 | 1.33 | 1,032 |
+
+- Open and font-size change are faster than before (corpus open 1,775 → 925): no letter spacing
+  means far fewer runs to lay out.
+- A keystroke costs about 0.15 ms more on English (0.78 → 0.95), well under a frame. Typing
+  `## ` costs 0.5 ms more: the line is resized to a heading as the space lands. Chinese typing
+  inside a heading is 4.5 ms (was 2.75): the larger heading size falls back to a different font.
+- Three costs found and fixed on the way (details in `docs/architecture/editor-behavior.md`
+  § Styled Write (Mac)): every pause re-searched the note for code blocks (keystroke 9 ms);
+  `## ` went to the whole-note check (11 ms); a font-size change laid Japanese out an extra time
+  (7.2 s).
+
+iPhone after the shared tracker (same tests, another simulator busy on the machine): corpus open
+37.0, key 1.74, `## ` 0.84; Japanese open 162, key 6.75, Read → Write 1,294. Within noise of the
+headings record above.
+
 ## Before the fix (first recording)
 
 iPhone (ms, medians):

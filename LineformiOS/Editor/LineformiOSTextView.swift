@@ -598,7 +598,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope, writeLayout: true)
+        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope, writeLayout: true,
+                                  protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         // After the token colours, in the same scope: the lighter AI ink.
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
@@ -616,7 +617,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -632,7 +634,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             return
         }
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -650,7 +653,8 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         if let last = lastHighlightedTokenRange, MarkdownTokenScope.range(last, covers: scope) {
             return
         }
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true,
+                                        protected: state.lineTracker.protectedRanges(in: textStorage.string as NSString))
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope

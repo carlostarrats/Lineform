@@ -459,6 +459,10 @@ final class LineformTextView: NSTextView {
             storage.setAttributes(MarkdownSyntaxHighlighter.baseAttributes(for: profile), range: NSRange(location: 0, length: storage.length))
             font = resolvedFont
             textColor = theme.textColor
+            // Headings at their size already, so the full highlight below changes no line's
+            // layout (`MarkdownTokenStyler.applyWriteLines`).
+            MarkdownTokenStyler.applyWriteLines(to: storage, profile: profile,
+                                                protected: writeLineTracker.protectedRanges(in: storage.string as NSString))
             storage.endEditing()
         } else {
             font = resolvedFont
@@ -539,9 +543,10 @@ final class LineformTextView: NSTextView {
     /// back to the whole document when there is no enclosing scroll view (tests, etc.).
     func refreshMarkdownHighlighting() {
         let scope = currentVisibleTokenScope()
-        markdownHighlighter.highlight(textView: self, profile: activeReadingProfile, tokenScope: scope)
-        // The full pass laid every line out: nothing pending, and code blocks found afresh.
+        // The full pass lays every line out: nothing stays pending, and the code blocks it finds
+        // are remembered for the next keystroke and pause.
         writeLineTracker.reset()
+        markdownHighlighter.highlight(textView: self, profile: activeReadingProfile, tokenScope: scope)
         lastHighlightedTokenRange = scope ?? NSRange(location: 0, length: (string as NSString).length)
         reapplyHistoryCounterSpacingIfNeeded()
     }

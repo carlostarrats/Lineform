@@ -54,7 +54,8 @@ final class MarkdownSyntaxHighlighter {
         }
 
         let selectedRange = textView.selectedRange()
-        MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: tokenScope, writeLayout: true)
+        MarkdownTokenStyler.apply(to: storage, profile: profile, tokenScope: tokenScope, writeLayout: true,
+                                  protected: (textView as? LineformTextView)?.writeLineTracker.protectedRanges(in: storage.string as NSString))
         textView.setSelectedRange(selectedRange)
     }
 
@@ -74,7 +75,8 @@ final class MarkdownSyntaxHighlighter {
         }
 
         let selectedRange = textView.selectedRange()
-        MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: clamped, writeLayout: true)
+        MarkdownTokenStyler.applyTokens(to: storage, profile: profile, scope: clamped, writeLayout: true,
+                                        protected: (textView as? LineformTextView)?.writeLineTracker.protectedRanges(in: storage.string as NSString))
         textView.setSelectedRange(selectedRange)
     }
 }

@@ -102,17 +102,27 @@ final class LineformEditorLayoutManager: NSLayoutManager {
 /// delegate once per control glyph, behind a weak load and a lock, which on a multi-megabyte
 /// payload is a large share of the note's layout. Other characters go to the system rules.
 final class EmbeddedImageFoldTypesetter: NSATSTypesetter {
-    private unowned let foldLayout: EmbeddedImageFoldLayout
+    private weak var foldLayout: EmbeddedImageFoldLayout?
 
     init(foldLayout: EmbeddedImageFoldLayout) {
         self.foldLayout = foldLayout
         super.init()
     }
 
+    /// A layout started inside another (a frame change mid-layout re-enters layout) finds the
+    /// typesetter busy, and AppKit makes a fresh one of the same class with `init()`. That one
+    /// has no fold layout and answers through the system rules, which ask the layout manager's
+    /// delegate (`EmbeddedImageFoldLayout`) instead: the same answers, more slowly. Without this
+    /// initializer the app crashed (2026-12-27, a font-size change on a 1 MB note).
+    override init() {
+        foldLayout = nil
+        super.init()
+    }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     override func actionForControlCharacter(at charIndex: Int) -> NSTypesetterControlCharacterAction {
-        guard let fold = foldLayout.cachedFoldRange(containing: charIndex) else {
+        guard let fold = foldLayout?.cachedFoldRange(containing: charIndex) else {
             return super.actionForControlCharacter(at: charIndex)
         }
         if fold.location == charIndex { return .whitespaceAction }

@@ -15,8 +15,11 @@ public enum MarkdownTokenStyler {
     /// `tokenScope`. `nil` colours the whole document. Takes any mutable attributed string, so
     /// a caller can style a plain one before handing it to a text view (`setDocumentText`).
     /// `writeLayout` (iPhone): heading lines at their sizes and half-height empty lines over the
-    /// WHOLE document, like the base, so line heights off screen are right too.
-    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?, writeLayout: Bool = false) {
+    /// WHOLE document, like the base, so line heights off screen are right too. `protected`: the
+    /// code blocks and front matter when the caller already knows them
+    /// (`MarkdownWriteLineTracker.protectedRanges`); finding them costs ~8 ms per MB.
+    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?,
+                             writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let fullRange = NSRange(location: 0, length: storage.length)
         let scope = NSIntersectionRange(tokenScope ?? fullRange, fullRange)
 
@@ -25,7 +28,7 @@ public enum MarkdownTokenStyler {
         let sink = AttributeSink(direct: storage)
         let text = storage.string as NSString
         if writeLayout {
-            addLineLayout(to: sink, text: text, profile: profile, scope: fullRange)
+            addLineLayout(to: sink, text: text, profile: profile, scope: fullRange, protected: protected)
         }
         addTokenAttributes(to: sink, text: text, profile: profile, scope: scope)
         if profile.letterSpacing == 0 {
@@ -45,7 +48,8 @@ public enum MarkdownTokenStyler {
     /// and re-applies tokens within it. Does not touch the rest of the document — base is already
     /// whole-document from the last full pass, and edits preserve attributes. The per-pass cost is
     /// bounded to the scope.
-    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange, writeLayout: Bool = false) {
+    public static func applyTokens(to storage: NSTextStorage, profile: ReadingProfile, scope: NSRange,
+                                   writeLayout: Bool = false, protected: [NSRange]? = nil) {
         let clamped = NSIntersectionRange(scope, NSRange(location: 0, length: storage.length))
         guard clamped.length > 0 else {
             return
@@ -66,15 +70,27 @@ public enum MarkdownTokenStyler {
             sink.set(base, range: piece)
         }
         if writeLayout {
-            addLineLayout(to: sink, text: text, profile: profile, scope: clamped)
+            addLineLayout(to: sink, text: text, profile: profile, scope: clamped, protected: protected)
         }
         addTokenAttributes(to: sink, text: text, profile: profile, scope: clamped, skipping: skipped)
         sink.commit()
     }
 
+    /// Sets Write's heading lines (size and spacing, base included) over the whole of `storage`,
+    /// nothing else. For a caller that has just reset the text to base attributes and runs a
+    /// full pass right after: with the headings already right, that pass changes nothing the
+    /// layout depends on (a Mac font-size change on 1 MB of Japanese laid the note out an extra
+    /// time, 7.2 s against 4.6 s, measured 2026-12-27).
+    public static func applyWriteLines(to storage: NSMutableAttributedString, profile: ReadingProfile, protected: [NSRange]? = nil) {
+        let text = storage.string as NSString
+        addLineLayout(to: AttributeSink(direct: storage), text: text, profile: profile,
+                      scope: NSRange(location: 0, length: text.length), protected: protected)
+    }
+
     /// Write's line layout (`MarkdownWriteLayout`) for the lines starting in `scope`.
-    private static func addLineLayout(to sink: AttributeSink, text: NSString, profile: ReadingProfile, scope: NSRange) {
-        let protected = MarkdownWriteLayout.protectedRanges(in: text)
+    private static func addLineLayout(to sink: AttributeSink, text: NSString, profile: ReadingProfile, scope: NSRange,
+                                      protected known: [NSRange]?) {
+        let protected = known ?? MarkdownWriteLayout.protectedRanges(in: text)
         // Built once per kind, base included, and SET (not added) over the line, which runs
         // before the tokens: a 1 MB note has thousands of empty lines.
         let base = MarkdownTextStyle.baseAttributes(for: profile)

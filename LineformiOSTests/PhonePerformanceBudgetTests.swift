@@ -600,7 +600,10 @@ final class PhonePerformanceBudgetTests: XCTestCase {
             for button in reader.overlayButtons {
                 let pill = try XCTUnwrap(all.first { $0.kind == button.kind && NSEqualRanges($0.sourceRange, button.sourceRange) },
                                          "\(place): a placed pill the whole set does not have")
-                XCTAssertEqual(button.frame, pill.rect, place)
+                // Within a hair: a frame 1 M pt down differs in the last bits between two layouts.
+                XCTAssertEqual(button.frame.minX, pill.rect.minX, accuracy: 0.01, place)
+                XCTAssertEqual(button.frame.minY, pill.rect.minY, accuracy: 0.01, place)
+                XCTAssertEqual(button.frame.size, pill.rect.size, place)
                 XCTAssertEqual(button.codeBlockNumber, pill.codeBlockNumber, place)
             }
         }
@@ -682,7 +685,10 @@ final class PhonePerformanceBudgetTests: XCTestCase {
         for pill in expected {
             let button = try XCTUnwrap(reader.overlayButtons.first { $0.kind == pill.kind && NSEqualRanges($0.sourceRange, pill.sourceRange) },
                                        "\(place): a pill on the page was not placed")
-            XCTAssertEqual(button.frame, pill.rect, place)
+            // Within a hair: a frame 1 M pt down differs in the last bits between two layouts.
+            XCTAssertEqual(button.frame.minX, pill.rect.minX, accuracy: 0.01, place)
+            XCTAssertEqual(button.frame.minY, pill.rect.minY, accuracy: 0.01, place)
+            XCTAssertEqual(button.frame.size, pill.rect.size, place)
             XCTAssertEqual(button.codeBlockNumber, pill.codeBlockNumber, place)
         }
     }
