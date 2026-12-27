@@ -12,6 +12,36 @@ final class MarkdownTokenStylerTests: XCTestCase {
         storage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? PlatformColor
     }
 
+    /// Japanese falls back to three fonts (kanji, kana, `、。`), so the stored text holds a font
+    /// run every few characters. A typing pass over unchanged styling must still write nothing;
+    /// comparing against an unfixed copy rewrote the window on every pause (267 ms a keystroke
+    /// on 1 MB, 2026-12-26).
+    func testRepeatTokenPassOverFallbackFontsWritesNothing() {
+        let sentence = "満潮の前に東の岸壁を歩き、防舷材の傷み具合を一つずつ記録した。乾ドックの門扉からの漏水は、思ったより少なかった。"
+        let doc = "# 見出し\n\n" + Array(repeating: sentence, count: 40).joined(separator: "\n\n") + "\n\n**太字** と `コード`"
+        let storage = NSTextStorage(string: doc)
+        let all = NSRange(location: 0, length: storage.length)
+        MarkdownTokenStyler.apply(to: storage, profile: .original, tokenScope: all)
+        storage.ensureAttributesAreFixed(in: all)
+        var fallbackRuns = 0
+        storage.enumerateAttribute(.font, in: all) { _, _, _ in fallbackRuns += 1 }
+        XCTAssertGreaterThan(fallbackRuns, 50, "the fixture must hold many font-fallback runs")
+
+        var edits = 0
+        let observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all)
+        XCTAssertEqual(edits, 0, "unchanged styling must not be written back")
+
+        // A real change in the scope is still written.
+        storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "\n\n## 新しい見出し")
+        edits = 0
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: NSRange(location: 0, length: storage.length))
+        XCTAssertGreaterThan(edits, 0)
+        let hash = (storage.string as NSString).range(of: "## 新").location
+        XCTAssertEqual(color(storage, at: hash), MarkdownTextStyle.markdownMarkerColor(for: .original))
+    }
+
     func testApplyColorsTokensOnlyInsideTheScope() {
         let doc = "# Top heading\n" + String(repeating: "plain body line\n", count: 200) + "# Bottom heading"
         let storage = NSTextStorage(string: doc)

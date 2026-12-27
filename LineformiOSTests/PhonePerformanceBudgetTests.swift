@@ -217,21 +217,6 @@ final class PhonePerformanceBudgetTests: XCTestCase {
             for _ in 0..<3 {
                 let editor = makeEditor(text, profile: profile, caretAtEnd: true)
                 editor.layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: ns.length), actualCharacterRange: nil)
-                if name == "japanese" {
-                    // Replacing 1 MB of Japanese under a page at the end takes about 69 s (a live
-                    // reload near the end; recorded in the baseline note). Time the open at the
-                    // top instead, which fits the 60 s test allowance.
-                    let fresh = LineformTextView.make(profile: profile)
-                    host(fresh)
-                    open.append(StylingPerformanceTests.time {
-                        guard let decoded = MarkdownFileCodec.decode(data) else { return }
-                        fresh.setDocumentText(decoded, isNewDocument: true)
-                        fresh.layoutIfNeeded()
-                    })
-                    fresh.removeFromSuperview()
-                    editor.removeFromSuperview()
-                    break
-                }
                 open.append(StylingPerformanceTests.time { Self.open(data, in: editor) })
                 editor.removeFromSuperview()
             }

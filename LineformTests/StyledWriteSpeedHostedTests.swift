@@ -23,7 +23,7 @@ final class StyledWriteSpeedHostedTests: XCTestCase {
             let length = (text as NSString).length
 
             var open: [TimeInterval] = []
-            for _ in 0..<(name == "japanese" ? 1 : 3) {
+            for _ in 0..<3 {
                 var rig: Rig?
                 open.append(Self.time { rig = Rig(profile: profile, text: text) })
                 rig?.close()
@@ -47,9 +47,7 @@ final class StyledWriteSpeedHostedTests: XCTestCase {
 
             var restyle: [TimeInterval] = []
             var sized = profile
-            // A font-size change with the page at the end of 1 MB of Japanese ran past 45 s
-            // (recorded in the baseline note); it would exceed the 60 s allowance.
-            for step in 0..<(name == "japanese" ? 0 : 3) {
+            for step in 0..<3 {
                 sized.fontSize = step.isMultiple(of: 2) ? 18 : 17
                 restyle.append(Self.time {
                     rig.editor.applyTypography(sized)
@@ -60,7 +58,7 @@ final class StyledWriteSpeedHostedTests: XCTestCase {
             rig.close()
 
             let ms = { (values: [TimeInterval]) in values.isEmpty ? 0 : Self.median(values) * 1000 }
-            print(String(format: "[perf] styled-write mac %@ (%d KB): open %.1f ms · keystroke body %.2f ms · keystroke in heading %.2f ms · type \"## \" %.2f ms · font-size restyle %.1f ms (0 = not run)",
+            print(String(format: "[perf] styled-write mac %@ (%d KB): open %.1f ms · keystroke body %.2f ms · keystroke in heading %.2f ms · type \"## \" %.2f ms · font-size restyle %.1f ms",
                          name, length / 1024, ms(open), ms(body), ms(inHeading), ms(makeHeading), ms(restyle)))
         }
     }

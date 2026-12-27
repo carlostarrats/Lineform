@@ -442,8 +442,21 @@ final class LineformTextView: NSTextView {
         // is SF Pro), so this is forward insurance against the next retirement — not a fix for a
         // visible defect. See `FontOption.resolved(for:)`.
         let resolvedFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
-        font = resolvedFont
-        textColor = theme.textColor
+        // Reset the text to one run of base attributes first (the full highlight below writes
+        // the same base anyway). `font =` and `textColor =` add an attribute run by run, and a
+        // long Japanese note holds about 300,000 font-fallback runs (kanji, kana and `、。` each
+        // fall back to a different font): a font-size change on 1 MB ran past 45 s, measured
+        // 2026-12-26. One run makes both setters cheap.
+        if let storage = textStorage, storage.length > 0 {
+            storage.beginEditing()
+            storage.setAttributes(MarkdownSyntaxHighlighter.baseAttributes(for: profile), range: NSRange(location: 0, length: storage.length))
+            font = resolvedFont
+            textColor = theme.textColor
+            storage.endEditing()
+        } else {
+            font = resolvedFont
+            textColor = theme.textColor
+        }
         backgroundColor = theme.backgroundColor
         drawsBackground = true
         // The highlighter's blue, as on iPhone (the caret and the selection are one colour).
