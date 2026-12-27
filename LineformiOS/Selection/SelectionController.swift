@@ -349,7 +349,7 @@ final class SelectionController: NSObject, ObservableObject {
         switch grid.writeBack(in: editor.textStorage.string) {
         case let .replace(range, text):
             let written = NSRange(location: range.location, length: (text as NSString).length)
-            let caret = NSRange(location: min(max(session.caret.location, range.location), NSMaxRange(written)), length: 0)
+            let caret = NSRange(location: Self.caretAfterTableEdit(session: session, written: written, text: text), length: 0)
             if editor.applyRuleEdit(replacing: range, with: text, selecting: caret) {
                 editor.flashFormattingChange(around: written)
             }
@@ -360,6 +360,21 @@ final class SelectionController: NSObject, ObservableObject {
         case .unchanged:
             break
         }
+    }
+
+    /// The caret stays on the row it was on (the same line of the table, at its first cell),
+    /// since aligning the table moves every column; a row deleted under it leaves it on the last.
+    static func caretAfterTableEdit(session: TableGridSession, written: NSRange, text: String) -> Int {
+        let original = session.grid.original as NSString
+        let offset = min(max(0, session.caret.location - session.grid.range.location), original.length)
+        let row = original.substring(to: offset).filter { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }.count
+        var lineStart = 0
+        let lines = text.components(separatedBy: "\n")
+        for line in lines.prefix(min(row, lines.count - 1)) { lineStart += (line as NSString).length + 1 }
+        let line = lines[min(row, lines.count - 1)] as NSString
+        let pipe = line.range(of: "|")
+        let inLine = pipe.location == NSNotFound ? 0 : min(pipe.location + 2, line.length)
+        return written.location + lineStart + inLine
     }
 
     /// The sheet has gone by any path (Done, Cancel, a swipe): the keyboard and the row come back

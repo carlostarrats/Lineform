@@ -267,7 +267,7 @@ final class SelectionRowTests: XCTestCase {
         let (editor, controller, _) = try makeEditor(text, connected: false)
         let undo = try XCTUnwrap(editor.undoManager)
         undo.removeAllActions()
-        editor.selectedRange = NSRange(location: 9, length: 0)
+        editor.selectedRange = NSRange(location: 33, length: 0)
         controller.perform(.editTable)
         var grid = try XCTUnwrap(controller.editingTable?.grid, "the sheet opens on the table")
         XCTAssertEqual(grid.rows, [["1", "2"]])
@@ -276,6 +276,8 @@ final class SelectionRowTests: XCTestCase {
         controller.commitTableEdit(grid)
         XCTAssertNil(controller.editingTable)
         XCTAssertEqual(editor.text, "Intro\r\n| A   | B   |\r\n| --- | --- |\r\n| 1   | two |\r\n|     |     |\r\nEnd")
+        // The caret was in the body row "| 1 | 2 |"; it stays on that row, at its first cell.
+        XCTAssertEqual(editor.selectedRange, NSRange(location: 7 + 15 + 15 + 2, length: 0), "the caret stays on its row")
         undo.undo()
         XCTAssertEqual(editor.text, text, "one undo puts the table back")
         XCTAssertFalse(undo.canUndo, "exactly one step")

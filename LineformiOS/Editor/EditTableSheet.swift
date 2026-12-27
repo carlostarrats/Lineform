@@ -61,7 +61,7 @@ struct EditTableSheet: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             .navigationTitle(String(localized: "Edit Table"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
