@@ -80,7 +80,7 @@ public struct MarkdownTableGrid: Equatable, Sendable {
         let delimiters = padded(delimiter.map { $0.isEmpty ? "---" : $0 }, with: "---")
         return MarkdownTableGrid(
             headers: headers, rows: rows, delimiters: delimiters, range: range, original: original,
-            isEditable: !original.contains("`"),
+            isEditable: !original.unicodeScalars.contains("`"),
             indent: String(lines[0].drop(while: { $0 == "\u{FEFF}" }).prefix(while: { $0 == " " || $0 == "\t" })),
             lineEnding: MarkdownLineEnding.inForce(at: region.range.location, in: ns).text,
             readHeaders: headers, readRows: rows, readDelimiters: delimiters
@@ -121,18 +121,21 @@ public struct MarkdownTableGrid: Equatable, Sendable {
         let oneLine = cell.components(separatedBy: CharacterSet(charactersIn: "\r\n\u{2028}\u{2029}\u{85}"))
             .joined(separator: " ")
             .trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
-        var result = ""
+        // Scalar by scalar, exactly as `MarkdownTableParser.split` reads: a `|` followed by a
+        // combining mark (U+0301, U+200D, U+FE0F) is one Character but still a pipe to the
+        // splitter, so walking Characters left it unescaped and Done split the cell in two.
+        var result = String.UnicodeScalarView()
         var backslashes = 0
-        for character in oneLine {
-            if character == "|" {
+        for scalar in oneLine.unicodeScalars {
+            if scalar == "|" {
                 // An even run (zero included) needs one backslash; an odd run needs one more to
                 // stay even plus the escaping one.
-                result += backslashes % 2 == 0 ? "\\" : "\\\\"
+                result.append(contentsOf: (backslashes % 2 == 0 ? "\\" : "\\\\").unicodeScalars)
             }
-            result.append(character)
-            backslashes = character == "\\" ? backslashes + 1 : 0
+            result.append(scalar)
+            backslashes = scalar == "\\" ? backslashes + 1 : 0
         }
-        return result
+        return String(result)
     }
 
     // MARK: - Editing

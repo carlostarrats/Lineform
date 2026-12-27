@@ -367,7 +367,9 @@ for line alike. Do not switch it to TextKit 2.
   straight after Return lands in the next cell. The field, not SwiftUI, owns which cell it is on:
   SwiftUI moves it only when the writer picks a cell (`pickCount`), because during fast Returns
   SwiftUI can hand it an older cell; do not go back to a `TextField` per cell with `@FocusState`
-  (it dropped the key after Return) or let `updateUIView` push text. No autocorrection, smart
+  (it dropped the key after Return) or let `updateUIView` push text. The cell under the field has NO accessibility element
+  (not `.accessibilityHidden`, which leaves it listed) and its row is rebuilt when the field moves
+  in or out, so VoiceOver finds the cell once. No autocorrection, smart
   quotes or dashes in the field (as in Write: no silent rewrites). + Row and + Column sit under it
   (capped at the first accessibility size, with the large content viewer); row and column actions
   are a `contextMenu` on the `Text` cells and the same actions as VoiceOver custom actions on each

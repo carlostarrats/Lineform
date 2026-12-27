@@ -137,6 +137,69 @@ final class MarkdownTableGridTests: XCTestCase {
         XCTAssertEqual((insertion as NSString).length - 1, (lines[0] as NSString).length)
     }
 
+    /// Fable round 3: `escape` walked Characters, so `|` + U+0301 got no backslash while the
+    /// splitter (scalars) still cut there: Done turned a 2-cell row into 3 and Tidy then dropped
+    /// a cell. The exact case, then a property run: random cells drawn from pipes, backslashes,
+    /// combining marks, ZWJ, VS16, CJK and emoji survive write → read, and Tidy on the written
+    /// table changes nothing.
+    func testPipeBeforeACombiningMarkStaysInItsCell() throws {
+        let text = "| A | B |\n| - | - |\n| 1 | 2 |"
+        var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))
+        grid.rows[0][0] = "|\u{301}a"
+        let result = try XCTUnwrap(apply(grid, to: text))
+        let reread = try XCTUnwrap(MarkdownTableGrid.read(in: result, at: 2))
+        XCTAssertEqual(reread.rows.map { $0.map { Array($0.unicodeScalars) } },
+                       [[Array("|\u{301}a".unicodeScalars), Array("2".unicodeScalars)]])
+        XCTAssertNil(MarkdownTableEditing.reformat(in: result, selectedRange: NSRange(location: 2, length: 0)),
+                     "Tidy refuses a table holding \\| (even with a mark after the pipe)")
+    }
+
+    func testRandomCellsSurviveWriteReadAndTidy() throws {
+        let alphabet: [String] = ["|", "|", "\\", "\\", "\u{301}", "\u{200D}", "\u{FE0F}", "中", "表",
+                                  "😀", "👩", "a", "b", "-", ":"]
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next(_ bound: Int) -> Int {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return Int((z ^ (z >> 31)) % UInt64(bound))
+        }
+        func randomCell() -> String { (0..<next(7)).map { _ in alphabet[next(alphabet.count)] }.joined() }
+        /// What a cell reads back as: a pipe after an ODD backslash run can't be written exactly
+        /// (`escape` keeps it in the cell by adding one backslash); everything else is exact.
+        func expected(_ cell: String) -> [Unicode.Scalar] {
+            var out: [Unicode.Scalar] = []
+            var run = 0
+            for scalar in cell.unicodeScalars {
+                if scalar == "|", run % 2 == 1 { out.append("\\") }
+                out.append(scalar)
+                run = scalar == "\\" ? run + 1 : 0
+            }
+            return out
+        }
+        for trial in 0..<400 {
+            let columns = 1 + next(3)
+            let bodyRows = 1 + next(3)
+            let base = "| " + Array(repeating: "H", count: columns).joined(separator: " | ") + " |\n|"
+                + String(repeating: " - |", count: columns) + "\n"
+                + Array(repeating: "| " + Array(repeating: "x", count: columns).joined(separator: " | ") + " |",
+                        count: bodyRows).joined(separator: "\n")
+            var grid = try XCTUnwrap(MarkdownTableGrid.read(in: base, at: 2))
+            grid.headers = (0..<columns).map { _ in "H" + randomCell() }
+            grid.rows = (0..<bodyRows).map { _ in (0..<columns).map { _ in randomCell() } }
+            let written = try XCTUnwrap(apply(grid, to: base), "trial \(trial)")
+            let reread = try XCTUnwrap(MarkdownTableGrid.read(in: written, at: 2), "trial \(trial): \(written)")
+            XCTAssertEqual(reread.headers.map { Array($0.unicodeScalars) }, grid.headers.map(expected),
+                           "trial \(trial): \(written)")
+            XCTAssertEqual(reread.rows.map { $0.map { Array($0.unicodeScalars) } }, grid.rows.map { $0.map(expected) },
+                           "trial \(trial): \(written)")
+            if let tidied = MarkdownTableEditing.reformat(in: written, selectedRange: NSRange(location: 2, length: 0)) {
+                XCTAssertTrue((tidied.text as NSString).isEqual(to: written), "trial \(trial): Tidy changed\n\(written)\n\(tidied.text)")
+            }
+        }
+    }
+
     func testBacktickTablesAreRefused() throws {
         let text = "| Code | Note |\n| --- | --- |\n| `a|b` | x |\n"
         var grid = try XCTUnwrap(MarkdownTableGrid.read(in: text, at: 2))

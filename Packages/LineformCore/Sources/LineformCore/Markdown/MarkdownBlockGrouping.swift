@@ -176,8 +176,18 @@ public enum MarkdownTableParser {
     /// A cell's text as a reader sees it: the backslash of each escaped pipe dropped (GFM does
     /// this before inline parsing, so `` `a\|b` `` shows `a|b` too). Inside one cell every pipe
     /// is escaped, so this removes exactly one backslash per pipe.
+    ///
+    /// Scalar by scalar like `split`: Foundation's `replacingOccurrences` compares composed
+    /// character sequences, so it missed `\|` when a combining mark followed the pipe.
     public static func unescapePipes(_ cell: String) -> String {
-        cell.contains("\\|") ? cell.replacingOccurrences(of: "\\|", with: "|") : cell
+        let scalars = Array(cell.unicodeScalars)
+        guard scalars.contains("|") else { return cell }
+        var result = String.UnicodeScalarView()
+        for (index, scalar) in scalars.enumerated() {
+            if scalar == "\\", index + 1 < scalars.count, scalars[index + 1] == "|" { continue }
+            result.append(scalar)
+        }
+        return String(result)
     }
 
     static func alignment(of delimiterCell: String) -> MarkdownTableAlignment {

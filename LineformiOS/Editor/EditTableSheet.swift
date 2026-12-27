@@ -182,6 +182,17 @@ struct EditTableSheet: View {
                 cell(Cell(row: row, column: column))
             }
         }
+        // The cell under the field has no accessibility element (the field stands for it), but a
+        // lazy stack keeps the elements it first built and only updates their label and value: a
+        // cell that switched to no element stayed listed as a button, so the edited cell was
+        // listed twice (XCUITest, AXe). The row the field is in is built again whenever the field
+        // moves in or out of it, or to another cell in it.
+        .id(RowIdentity(row: row, editingColumn: editing?.row == row ? editing?.column : nil))
+    }
+
+    private struct RowIdentity: Hashable {
+        let row: Int
+        let editingColumn: Int?
     }
 
     private func cell(_ cell: Cell) -> some View {
@@ -208,17 +219,45 @@ struct EditTableSheet: View {
             }
             .anchorPreference(key: EditingCellBounds.self, value: .bounds) { editing == cell ? $0 : nil }
             .id(cell)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityName(for: cell))
-            .accessibilityValue(value)
-            .accessibilityAddTraits(cell.row < 0 ? [.isHeader, .isButton] : .isButton)
-            .accessibilityAction { pick(cell) }
-            .accessibilityActions {
-                ForEach(actions.filter(\.isEnabled)) { action in
-                    Button(action.title, action: action.run)
-                }
+            .modifier(CellAccessibility(
+                isUnderField: editing == cell,
+                name: accessibilityName(for: cell),
+                value: value,
+                isHeader: cell.row < 0,
+                actions: actions.filter(\.isEnabled),
+                activate: { pick(cell) }
+            ))
+    }
+
+    /// One accessibility element per cell, with the row and column actions; the cell under the
+    /// text field has none at all, so VoiceOver finds that cell once, as the field.
+    private struct CellAccessibility: ViewModifier {
+        let isUnderField: Bool
+        let name: String
+        let value: String
+        let isHeader: Bool
+        let actions: [CellAction]
+        let activate: () -> Void
+
+        func body(content: Content) -> some View {
+            if isUnderField {
+                // Not `.accessibilityHidden(true)`: that only marks the element hidden, and it
+                // stays in the tree (XCUITest and AXe still list it next to the field).
+                content.accessibilityRepresentation { EmptyView() }
+            } else {
+                content
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(name)
+                    .accessibilityValue(value)
+                    .accessibilityAddTraits(isHeader ? [.isHeader, .isButton] : .isButton)
+                    .accessibilityAction(.default, activate)
+                    .accessibilityActions {
+                        ForEach(actions) { action in
+                            Button(action.title, action: action.run)
+                        }
+                    }
             }
-            .accessibilityHidden(editing == cell)
+        }
     }
 
     private func pick(_ cell: Cell) {

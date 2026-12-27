@@ -137,3 +137,21 @@ Fable round 2 fixes (2026-12-27):
   Autocorrection and smart quotes/dashes are off in cells (owner's coordinator call: a cell keeps
   exactly what was typed; checked `Anaq` and `"x" -- it's` land unchanged). The cell being edited
   is in the accessibility tree once (the field; its `Text` is hidden), checked in the dump.
+
+Fable round 3 fixes (2026-12-27):
+- Text loss: the Edit Table writer escaped pipes Character by Character, so `|` + U+0301 (or
+  U+200D, U+FE0F) got no backslash while the splitter (scalars) still cut there: Done made a
+  2-cell row 3 cells and Tidy then dropped one. `escape`, `unescapePipes`, Tidy's refusal check
+  and the written-width count now all walk unicode scalars, as `split` does. Tests: the exact
+  case, and a seeded run of 400 random tables (cells from pipes, backslashes, U+0301, ZWJ, VS16,
+  CJK, emoji) where write → read gives the same cells and Tidy changes nothing.
+- VoiceOver listing the edited cell twice (correcting the round 2 note above: the simulator tool
+  I checked with drops hidden elements; XCUITest and AXe still listed the cell button).
+  `.accessibilityHidden` only flags the element, and the lazy row kept the element it first built
+  even when the cell switched to none. The cell under the field now has no element
+  (`accessibilityRepresentation { EmptyView() }`) and its row is rebuilt when the field enters,
+  leaves or moves within it. UI test `testEditTableListsTheEditedCellOnce` (fails before, passes
+  after) also audits the sheet; the nav bar's own Cancel/Done are excepted from the Dynamic Type
+  check (UIKit caps them and shows the large content viewer).
+- Proof: fast typing with Return still lands every letter (3×3 table 9 cells; 20-column table
+  40 cells over two rows, all 1,980 cells checked).

@@ -37,6 +37,47 @@ final class PhoneAccessibilityAuditUITests: XCTestCase {
         try auditFirstRun(contentSize: Self.largestContentSize)
     }
 
+    /// The Edit Table sheet's one moving text field sits over the cell being edited. VoiceOver
+    /// must find that cell once (the field), not also as the cell button underneath, after a tap
+    /// and after Return moves the field. In English: the check is the element tree, not the words.
+    func testEditTableListsTheEditedCellOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-LineformiOSFirstRunCompleted.v1", "YES"]
+        app.launchArguments += ["-Lineform.settings.checksForAnnouncements", "NO"]
+        app.launchArguments += ["-Lineform.whatsNew.seenReleaseIDs", "(\"2.0\")"]
+        app.launch()
+
+        let editor = app.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10), "The document's text view never appeared")
+        if app.buttons["Not now"].waitForExistence(timeout: 3) {
+            app.buttons["Not now"].tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        editor.tap()
+        editor.typeText("| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |")
+        let editTable = app.buttons["Edit Table"].firstMatch
+        XCTAssertTrue(editTable.waitForExistence(timeout: 5), "Edit Table never showed on a table line")
+        editTable.tap()
+        let cell = app.buttons["B, row 1"].firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 5), "The sheet's cells never appeared")
+        cell.tap()
+        Thread.sleep(forTimeInterval: 1)
+
+        func assertListedOnce(_ label: String, _ moment: String) {
+            XCTAssertEqual(app.textFields.matching(identifier: label).count, 1, "\(moment): no field for \(label)")
+            XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).count, 1,
+                           "\(moment): \(label) is listed more than once")
+        }
+        assertListedOnce("B, row 1", "After a tap")
+        app.textFields.firstMatch.typeText("x\n")
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertEqual(app.buttons["B, row 1"].firstMatch.value as? String, "2x", "The left cell lost its edit")
+        assertListedOnce("C, row 1", "After Return")
+        XCTAssertTrue(app.buttons["B, row 1"].exists, "The cell left behind is a button again")
+        try audit(app, screen: "Edit Table", sheetIsUp: true)
+    }
+
     // MARK: - Screens
 
     private func auditScreens(contentSize: String?) throws {
@@ -237,6 +278,10 @@ private struct AuditExceptions {
     /// AA for text. The audit's contrast check is re-measured on the screen's own pixels.
     static let minimumContrast = 4.5
 
+    private func isInNavigationBar(_ element: XCUIElement) -> Bool {
+        app.navigationBars.allElementsBoundByIndex.contains { $0.frame.contains(element.frame) }
+    }
+
     func reasonToIgnore(_ issue: XCUIAccessibilityAuditIssue) -> String? {
         guard let element = issue.element else {
             // The audit names no element when the text sits under a modal sheet: the page behind
@@ -250,6 +295,11 @@ private struct AuditExceptions {
             // choice in Styling, and never tracks Dynamic Type (`docs/architecture/iphone-app.md`
             // § Accessibility): parity with the Mac, and exports would re-paginate.
             return "document text follows the reading profile"
+        case .dynamicType where element.elementType == .button && isInNavigationBar(element):
+            // The system navigation bar's own buttons (Edit Table's Cancel and Done): UIKit caps
+            // their size and shows them large in the Large Content Viewer on a long press, as in
+            // every app's sheets.
+            return "system navigation bar button"
         case .dynamicType where isInsidePresetCard(element):
             // The preset cards' "Aa" and titles are drawn in the preset's own face at a size
             // scaled by `@ScaledMetric` (`StylingPresetCard`); the audit only recognises text

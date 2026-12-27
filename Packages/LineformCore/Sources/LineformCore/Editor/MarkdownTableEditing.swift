@@ -216,7 +216,7 @@ public enum MarkdownTableEditing {
 
         let ns = text as NSString
         let original = ns.substring(with: region.range)
-        guard !original.contains("\\|"), !original.contains("`") else { return nil }
+        guard !refusesRewrite(original) else { return nil }
 
         let widths = columnWidths(for: region)
         // Read the colons off the ORIGINAL delimiter rather than `region.table.alignments`.
@@ -292,7 +292,7 @@ public enum MarkdownTableEditing {
         guard let region = locate(in: text, at: selectedRange.location) else { return nil }
         let ns = text as NSString
         let original = ns.substring(with: region.range)
-        guard !original.contains("\\|"), !original.contains("`") else { return nil }
+        guard !refusesRewrite(original) else { return nil }
 
         let caret = selectedRange.location
         var caretLine = region.lineRanges.firstIndex(where: {
@@ -503,6 +503,18 @@ public enum MarkdownTableEditing {
         return ranges
     }
 
+    /// Tidy and + Column rebuild rows from the parsed cells, so they refuse any table holding `\|`
+    /// or a backtick. Checked scalar by scalar: `String.contains` matches whole Characters and
+    /// missed `\|` or `` ` `` with a combining mark (U+0301, U+200D, U+FE0F) after it.
+    static func refusesRewrite(_ table: String) -> Bool {
+        var previous: Unicode.Scalar?
+        for scalar in table.unicodeScalars {
+            if scalar == "`" || (scalar == "|" && previous == "\\") { return true }
+            previous = scalar
+        }
+        return false
+    }
+
     /// Per-column render width: the widest cell in that column, floored at 3 so every delimiter
     /// cell can still spell `---`, `:--`, `--:`, or `:-:`.
     ///
@@ -518,7 +530,7 @@ public enum MarkdownTableEditing {
             rows.reduce(3) { widest, row in
                 guard row.indices.contains(column) else { return widest }
                 let cell = row[column]
-                return max(widest, cell.count + cell.reduce(0) { $1 == "|" ? $0 + 1 : $0 })
+                return max(widest, cell.count + cell.unicodeScalars.reduce(0) { $1 == "|" ? $0 + 1 : $0 })
             }
         }
     }
