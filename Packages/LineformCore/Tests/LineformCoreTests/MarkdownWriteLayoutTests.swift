@@ -157,8 +157,27 @@ final class MarkdownWriteLayoutTests: XCTestCase {
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
+        // What the pass compares: the text as stored against the same text with its fallback
+        // fonts undone and fixed again. A difference here is what makes it rewrite.
+        let originalFont = NSAttributedString.Key("NSOriginalFont")
+        let refixed = NSMutableAttributedString(attributedString: storage)
+        refixed.enumerateAttribute(originalFont, in: all) { value, range, _ in
+            if let value { refixed.addAttribute(.font, value: value, range: range) }
+        }
+        refixed.removeAttribute(originalFont, range: all)
+        refixed.fixAttributes(in: all)
+        var fontDiffs: [String] = []
+        storage.enumerateAttribute(.font, in: all) { value, range, _ in
+            var other: NSRange = NSRange(location: 0, length: 0)
+            let mine = value as? PlatformFont
+            let theirs = refixed.attribute(.font, at: range.location, effectiveRange: &other) as? PlatformFont
+            if mine != theirs || other != range {
+                fontDiffs.append("\(range) \((storage.string as NSString).substring(with: range).prefix(8).debugDescription): stored \(mine?.fontName ?? "nil") \(mine?.pointSize ?? 0) vs refixed \(theirs?.fontName ?? "nil") \(theirs?.pointSize ?? 0) \(other)")
+            }
+        }
+
         MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all, writeLayout: true)
-        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing: \(rewritten)")
+        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing. Font runs that differ: \(fontDiffs.prefix(8))")
 
         let headingSize = (storage.attribute(.font, at: 2, effectiveRange: nil) as? PlatformFont)?.pointSize ?? 0
         XCTAssertGreaterThan(headingSize, 17)
