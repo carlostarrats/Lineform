@@ -1992,13 +1992,26 @@ Spec `docs/superpowers/specs/2026-11-30-embedded-images-design.md`; rendering si
   (`_updateContentSize`), which froze a 6 MB note ~4 s per typing pause. A pass with nothing new to
   style now writes nothing (`testRepeatTypingPassLeavesAPayloadParagraphUnedited`). The full pass
   still styles everything.
-- **Compare after font fallback (2026-12-26).** The sink runs `fixAttributes` on each copy before
-  comparing it with the storage. The storage holds a substituted font per run of characters the
-  profile font lacks, and an unfixed copy never compared equal, so the "write only what changed"
-  pass rewrote the window on EVERY pause. Japanese falls back to three fonts (kanji, kana, `、。`):
-  ~1,900 runs a screen, 267 ms a keystroke on the iPhone and 230 ms on the Mac in a 1 MB note, and
-  a 69 s freeze when the iPhone replaced the text with the page near the end. After: 7–8 ms.
-  Guarded by `MarkdownTokenStylerTests.testRepeatTokenPassOverFallbackFontsWritesNothing`.
+- **Compare after font fallback (2026-12-26).** The sink compares the storage with a twin of each
+  copy that has had `fixAttributes`, with the private `NSOriginalFont` removed from both sides
+  (UIKit and AppKit text views both add it to substituted runs; keep the strip on both platforms,
+  never behind `#if os(iOS)`). It
+  writes the UNFIXED copy, so the storage substitutes once, as after a full pass. Why each part:
+  the storage holds a substituted font per run of characters the profile font lacks, so an
+  unfixed copy never compared equal and the "write only what changed" pass rewrote the window on
+  EVERY pause (Japanese falls back to three fonts, kanji, kana and `、。`: ~1,900 runs a screen,
+  230–267 ms a keystroke in a 1 MB note); ignoring `NSOriginalFont` is what makes typing a kana
+  itself settle; writing the fixed copy instead made text-style symbols (`☺︎`,
+  `↩︎`, `‼︎`) substitute twice to different fonts and never settle. Guarded by
+  `MarkdownTokenStylerTests.testRepeatTokenPassOverFallbackFontsWritesNothing` (laid out, typed
+  `あ 漢 、 カ ☺︎ ↩︎`; run it on both platforms). After: ~6.5 ms (iPhone) and ~8.5 ms (Mac) a
+  keystroke typing `あ` in 1 MB of Japanese.
+- **Open styles a plain attributed string (iPhone, 2026-12-26).** `setDocumentText` styles an
+  `NSMutableAttributedString`, not an `NSTextStorage`: a text storage fixes fonts lazily, so 1 MB
+  of Japanese arrived as ~300,000 font runs and `setAttributedText` inserted them one by one into
+  a storage already holding as many (`NSMutableRLEArray insertObject:range:` memmove), a 69 s
+  freeze on a reload with the page near the end. Open of 1 MB Japanese: 1 s → 0.11 s; English
+  28 → 15 ms. `MarkdownTokenStyler.apply` takes any `NSMutableAttributedString` for this.
 - **Mac font or theme change resets to one run first (2026-12-26).** `applyTypography` sets the
   whole text to base attributes before `font =` / `textColor =`: NSTextView applies those setters
   run by run, and 1 MB of Japanese (~300,000 fallback runs) took over 45 s; now ~5 s, which is

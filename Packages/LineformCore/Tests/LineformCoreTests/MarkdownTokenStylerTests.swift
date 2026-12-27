@@ -12,34 +12,62 @@ final class MarkdownTokenStylerTests: XCTestCase {
         storage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? PlatformColor
     }
 
-    /// Japanese falls back to three fonts (kanji, kana, `、。`), so the stored text holds a font
-    /// run every few characters. A typing pass over unchanged styling must still write nothing;
-    /// comparing against an unfixed copy rewrote the window on every pause (267 ms a keystroke
-    /// on 1 MB, 2026-12-26).
+    /// The typing pass writes back only what changed, and it must still see "unchanged" over
+    /// font-fallback text: Japanese falls back to three fonts (kanji, kana, `、。`), so the stored
+    /// text holds a substituted font every few characters (and, in a text view, a private
+    /// `NSOriginalFont`). An unfixed comparison rewrote the window on every pause (267 ms a
+    /// keystroke on 1 MB, 2026-12-26). Run as the editor runs: a layout manager attached, laid
+    /// out, then characters typed with the base attributes, as typing attributes give them.
     func testRepeatTokenPassOverFallbackFontsWritesNothing() {
         let sentence = "満潮の前に東の岸壁を歩き、防舷材の傷み具合を一つずつ記録した。乾ドックの門扉からの漏水は、思ったより少なかった。"
-        let doc = "# 見出し\n\n" + Array(repeating: sentence, count: 40).joined(separator: "\n\n") + "\n\n**太字** と `コード`"
-        let storage = NSTextStorage(string: doc)
-        let all = NSRange(location: 0, length: storage.length)
-        MarkdownTokenStyler.apply(to: storage, profile: .original, tokenScope: all)
-        storage.ensureAttributesAreFixed(in: all)
+        let doc = "# 見出し\n\n" + Array(repeating: sentence, count: 40).joined(separator: "\n\n")
+            + "\n\n**太字** と `コード` ☺︎ ↩︎ ‼︎ `✔︎ ❤︎ ©︎`"
+        let (storage, layoutManager) = laidOutStorage(doc)
         var fallbackRuns = 0
-        storage.enumerateAttribute(.font, in: all) { _, _, _ in fallbackRuns += 1 }
+        storage.enumerateAttribute(.font, in: NSRange(location: 0, length: storage.length)) { _, _, _ in fallbackRuns += 1 }
         XCTAssertGreaterThan(fallbackRuns, 50, "the fixture must hold many font-fallback runs")
 
         var edits = 0
         let observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
         defer { NotificationCenter.default.removeObserver(observer) }
-        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all)
-        XCTAssertEqual(edits, 0, "unchanged styling must not be written back")
+        let all = { NSRange(location: 0, length: storage.length) }
 
-        // A real change in the scope is still written.
-        storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "\n\n## 新しい見出し")
+        // The first typing pass after a full pass, then typed fallback characters and symbols.
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all())
+        XCTAssertEqual(edits, 0, "the first pass after a full pass writes nothing")
+        for typed in ["あ", "漢", "、", "カ", "a", "☺︎", "↩︎"] {
+            storage.replaceCharacters(in: NSRange(location: storage.length, length: 0),
+                                      with: NSAttributedString(string: typed, attributes: MarkdownTextStyle.baseAttributes(for: .original)))
+            layoutManager.ensureLayout(for: layoutManager.textContainers[0])
+            edits = 0
+            MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all())
+            XCTAssertEqual(edits, 0, "typing \(typed) then pausing must not rewrite the window")
+        }
+
+        // A real change is still written, and a second pass over it then writes nothing.
+        storage.replaceCharacters(in: NSRange(location: storage.length, length: 0), with: "\n\n## 新しい見出し ☺︎")
+        layoutManager.ensureLayout(for: layoutManager.textContainers[0])
         edits = 0
-        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: NSRange(location: 0, length: storage.length))
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all())
         XCTAssertGreaterThan(edits, 0)
         let hash = (storage.string as NSString).range(of: "## 新").location
         XCTAssertEqual(color(storage, at: hash), MarkdownTextStyle.markdownMarkerColor(for: .original))
+        layoutManager.ensureLayout(for: layoutManager.textContainers[0])
+        edits = 0
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all())
+        XCTAssertEqual(edits, 0, "the window settles after one write")
+    }
+
+    /// A storage styled by a full pass, with a layout manager attached and laid out.
+    private func laidOutStorage(_ text: String) -> (NSTextStorage, NSLayoutManager) {
+        let storage = NSTextStorage(string: text)
+        let layoutManager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude))
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+        MarkdownTokenStyler.apply(to: storage, profile: .original, tokenScope: NSRange(location: 0, length: storage.length))
+        layoutManager.ensureLayout(for: container)
+        return (storage, layoutManager)
     }
 
     func testApplyColorsTokensOnlyInsideTheScope() {

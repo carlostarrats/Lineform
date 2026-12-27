@@ -18,10 +18,11 @@ both apps together on branch `release-2.0.1`. Delete this file once 2.0.1 is sub
   pruned, Quick Look renders off the main thread with a cap, the widget's app group is pinned, the
   iPhone keeps keystrokes typed just before a file is deleted elsewhere, and the iPhone autosave
   reschedules. The full list is in `docs/audits`.
-- **Long Japanese notes no longer lag (both apps, 2026-12-26).** Typing near the end of a 1 MB
-  Japanese note went from 230–267 ms a key to about 8 ms; a live reload near the end no longer
+- **Long Japanese notes no longer lag (both apps, 2026-12-26).** Typing Japanese near the end of a
+  1 MB note went from 230–267 ms a key to about 6–9 ms; a live reload near the end no longer
   freezes the iPhone for over a minute; a Mac font-size change went from over 45 s to about 5 s.
-  Chinese typing is faster too. Cause and test: `docs/architecture/editor-behavior.md`.
+  Opening is faster on iPhone for every note (1 MB English 28 → 15 ms, Japanese 1 s → 0.11 s).
+  Reviewed by Fable until clean (4 rounds). Cause and test: `docs/architecture/editor-behavior.md`.
 - **CI fixes.** These are only for GitHub; they don't change the apps.
 
 ## App Store "What's New" (same words on both, two lines max)

@@ -12,8 +12,9 @@ import UIKit
 /// Mac writes the same attributes as before and the iPhone editor writes the same ones too.
 public enum MarkdownTokenStyler {
     /// Full refresh: resets the whole document to base attributes and colours tokens only within
-    /// `tokenScope`. `nil` colours the whole document.
-    public static func apply(to storage: NSTextStorage, profile: ReadingProfile, tokenScope: NSRange?) {
+    /// `tokenScope`. `nil` colours the whole document. Takes any mutable attributed string, so
+    /// a caller can style a plain one before handing it to a text view (`setDocumentText`).
+    public static func apply(to storage: NSMutableAttributedString, profile: ReadingProfile, tokenScope: NSRange?) {
         let fullRange = NSRange(location: 0, length: storage.length)
         let scope = NSIntersectionRange(tokenScope ?? fullRange, fullRange)
 
@@ -80,11 +81,11 @@ public enum MarkdownTokenStyler {
     ///   and regenerates glyphs over that whole paragraph-extended range, so a transaction must
     ///   never span a paragraph holding a big payload.
     final class AttributeSink {
-        private let storage: NSTextStorage
+        private let storage: NSMutableAttributedString
         private let diffing: Bool
         private var copies: [(range: NSRange, copy: NSMutableAttributedString)]
 
-        init(direct storage: NSTextStorage) {
+        init(direct storage: NSMutableAttributedString) {
             self.storage = storage
             diffing = false
             copies = []
@@ -117,16 +118,26 @@ public enum MarkdownTokenStyler {
             }
         }
 
-        /// Writes back each piece whose styling changed. The copy gets the storage's font
-        /// substitution first (`fixAttributes`): the storage holds a fallback font per run of
-        /// characters the profile font lacks, and an unfixed copy never compares equal. Japanese
-        /// mixes three fallback fonts (kanji, kana, `、。`), about 1,900 runs a screen, so every
-        /// pause rewrote the window and the text was re-fixed and re-laid: 267 ms a keystroke on
-        /// the iPhone, 230 ms on the Mac, measured 2026-12-26.
+        /// Writes back each piece whose styling changed. The comparison uses a twin of the copy
+        /// with the storage's font substitution applied (`fixAttributes`), and both sides
+        /// without the private `NSOriginalFont`, which UIKit and AppKit text views both add to
+        /// substituted runs (a bare storage with a layout manager may not). The strip is needed
+        /// on BOTH platforms. An unfixed copy never compared equal: Japanese
+        /// falls back to three fonts (kanji, kana, `、。`), about 1,900 runs a screen, so every
+        /// pause rewrote the window and the text was re-fixed and re-laid (267 ms a keystroke on
+        /// the iPhone, 230 ms on the Mac, 1 MB, measured 2026-12-26). The UNFIXED copy is what
+        /// gets written, so the storage does its own single substitution, as after a full pass:
+        /// writing already-substituted fonts made text-style symbols (`☺︎`, `↩︎`) substitute a
+        /// second time to a different font, and the window never settled.
         func commit() {
             for (piece, copy) in copies {
-                copy.fixAttributes(in: NSRange(location: 0, length: copy.length))
-                guard !storage.attributedSubstring(from: piece).isEqual(to: copy) else { continue }
+                let fixed = NSMutableAttributedString(attributedString: copy)
+                let whole = NSRange(location: 0, length: fixed.length)
+                fixed.fixAttributes(in: whole)
+                fixed.removeAttribute(Self.originalFont, range: whole)
+                let current = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: piece))
+                current.removeAttribute(Self.originalFont, range: NSRange(location: 0, length: current.length))
+                guard !current.isEqual(to: fixed) else { continue }
                 storage.beginEditing()
                 copy.enumerateAttributes(in: NSRange(location: 0, length: copy.length)) { attributes, range, _ in
                     storage.setAttributes(attributes, range: NSRange(location: piece.location + range.location, length: range.length))
@@ -134,6 +145,9 @@ public enum MarkdownTokenStyler {
                 storage.endEditing()
             }
         }
+
+        /// The font a substituted run asked for, recorded by UIKit and AppKit text views alike.
+        static let originalFont = NSAttributedString.Key("NSOriginalFont")
     }
 
     /// Base64 picture payloads longer than this are left alone by the incremental pass: Write

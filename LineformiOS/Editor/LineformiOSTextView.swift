@@ -540,7 +540,12 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             around = NSRange(location: 0, length: 0)
         }
         let preScope = MarkdownTokenScope.scopedTokenRange(in: ns, around: around, margin: Self.highlightMargin)
-        let styled = NSTextStorage(string: text, attributes: attributes)
+        // A plain attributed string, not an `NSTextStorage`: a text storage fixes its fonts
+        // lazily, so 1 MB of Japanese (kanji, kana and `、。` each fall back to a different font)
+        // arrived as ~300,000 font runs, and UITextView inserted them one by one into a storage
+        // already holding as many: a 69 s freeze on a reload with the page near the end
+        // (measured 2026-12-26). Unfixed, it arrives as a few runs and is fixed once in place.
+        let styled = NSMutableAttributedString(string: text, attributes: attributes)
         MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope)
         state.isReplacingWholeText = true
         attributedText = styled
