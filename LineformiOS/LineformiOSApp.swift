@@ -61,7 +61,7 @@ struct LineformiOSApp: App {
         }
     }
 
-    /// Writes the newest documents for the home-screen widget (titles and locations only).
+    /// Writes the newest documents for the home-screen widget (titles, locations and folder names only).
     static func refreshWidgetRecents() {
         Task.detached(priority: .utility) {
             let resolver = DocumentFolderResolver.live()
