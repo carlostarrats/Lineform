@@ -42,6 +42,39 @@ Mac (ms, medians):
 The Mac's Japanese open and font-size change (~5 s) are TextKit laying out 1 MB of text with
 ~300,000 font-fallback runs. Left as is.
 
+## After headings and the tighter page (iPhone, 2026-12-26, branch `styled-write-headings`)
+
+Write sizes headings like Read, empty lines are half height, the page is 26 pt lines at 17 pt with
+no letter spacing. Same tests and notes as above.
+
+| Note | Open | Key in body | Key in heading | Type `## ` | Font-size change | Read → Write |
+|---|---|---|---|---|---|---|
+| Corpus | 36.8 | 1.58 | 1.59 | 0.77 | 19.9 | 7.6 |
+| Heading-dense | 47.2 | 1.77 | 1.93 | 0.79 | 30.2 | 7.5 |
+| Chinese | 60.1 | 1.03 | 1.06 | 0.75 | 31.4 | 6.8 |
+| Japanese | 154 | 6.41 | 6.48 | 6.30 | 118 | 1,296 |
+| CRLF + BOM | 36.5 | 1.55 | 1.56 | 0.73 | 18.9 | 8.0 |
+
+Budgets run in the same pass: open 1 MB 36.4 ms (was 66 before the fixes below), keystroke
+1.61 ms, Write → Read at the end 426 ms (was 667), reading-assists profile setter 347 ms (was 505).
+
+- **Typing is unchanged.** Open and font-size change cost more (finding headings and code blocks
+  over the whole note, ~10 ms per MB) but stay well under a frame's worth on English.
+- **Japanese Read → Write (1.3 s) is not new work.** The whole Japanese test takes 24.4 s at both
+  the old and the new line spacing. The cost is TextKit choosing fallback fonts for all of 1 MB of
+  Japanese (`fixFontAttributeInRange`, quadratic `NSMutableRLEArray` inserts) the first time
+  layout reaches the end. At 1.5 line height the test paid it in an untimed step (jumping the
+  caret to the end); at 1.3 it lands in the timed switch. Fixing fonts eagerly after the base pass
+  was tried and is worse (the test ran past 60 s). Left for its own investigation.
+- **What made the first build slow (do not retry):** a paragraph style per empty line (Japanese
+  Read → Write 13 ms → 1.3 s, open 107 → 471 ms). Empty lines are now shrunk at layout time in
+  `EmbeddedImageFoldLayout.shrinkEmptyLine`, with nothing written to the text. Six literal
+  searches for heading starts were replaced by one `#` search (8.3 → 2.2 ms per MB).
+- **Read** found its copy and reconnect pills with `enumerateAttribute` over the whole text
+  storage on every layout pass, which forces every font to be fixed; it now records them once
+  from the rendered string (`recordPillSources`), and `refitBlockAttachments` finds pictures by
+  their U+FFFC character.
+
 ## Before the fix (first recording)
 
 iPhone (ms, medians):

@@ -1,0 +1,147 @@
+import XCTest
+@testable import LineformCore
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// Styled Write's line layout (iPhone): which lines are headings, and that a pass over
+/// a laid-out note with sized headings settles (writes nothing the second time).
+@MainActor
+final class MarkdownWriteLayoutTests: XCTestCase {
+    private func kinds(_ text: String) -> [String: MarkdownWriteLayout.Line] {
+        let ns = text as NSString
+        let all = NSRange(location: 0, length: ns.length)
+        var result: [String: MarkdownWriteLayout.Line] = [:]
+        for (range, line) in MarkdownWriteLayout.lines(in: ns, scope: all, protected: MarkdownWriteLayout.protectedRanges(in: ns)) {
+            result[ns.substring(with: range).trimmingCharacters(in: .newlines)] = line
+        }
+        return result
+    }
+
+    func testHeadings() {
+        let found = kinds("# One\n\nBody\n## Two\n   ### Three\n    #### code\n####### seven\n#tag\n#\n#　全角\n")
+        XCTAssertEqual(found["# One"], .heading(1))
+        XCTAssertEqual(found["## Two"], .heading(2))
+        XCTAssertEqual(found["   ### Three"], .heading(3))
+        XCTAssertNil(found["    #### code"], "four spaces is an indented code block")
+        XCTAssertNil(found["####### seven"])
+        XCTAssertNil(found["#tag"], "a hashtag is body text")
+        XCTAssertNil(found["#"], "a bare # never flashes a heading while typing")
+        XCTAssertNil(found["#　全角"], "a full-width space is not a heading, as in Read")
+        XCTAssertNil(found["Body"])
+        XCTAssertEqual(found.count, 3, "only the three headings; empty lines are the layout's job")
+    }
+
+    func testCodeBlocksAndFrontMatterAreLeftAlone() {
+        let text = "---\ntitle: x\n# not\n\n---\n# Real\n\n```bash\n# comment\n\n```\n## After\n~~~\n# tilde\n~~~~\n### End\n"
+        let found = kinds(text)
+        XCTAssertNil(found["# not"])
+        XCTAssertNil(found["# comment"])
+        XCTAssertNil(found["# tilde"])
+        XCTAssertEqual(found["# Real"], .heading(1))
+        XCTAssertEqual(found["## After"], .heading(2))
+        XCTAssertEqual(found["### End"], .heading(3))
+        XCTAssertEqual(found.count, 3, "only the three real headings: \(found.keys.sorted())")
+    }
+
+    func testUnclosedFenceProtectsToTheEnd() {
+        XCTAssertNil(kinds("```\n# a\n\n# b\n")["# b"])
+    }
+
+    func testCRLFAndBOM() {
+        let found = kinds("\u{FEFF}# Title\r\n\r\n## Next\r\nBody\r\n")
+        XCTAssertEqual(found["\u{FEFF}# Title"], .heading(1))
+        XCTAssertEqual(found["## Next"], .heading(2))
+    }
+
+    func testScopeOnlyReportsLinesStartingInside() {
+        let text = "# A\n\nbody\n## B\n" as NSString
+        let scope = NSRange(location: 5, length: text.length - 5)
+        let lines = MarkdownWriteLayout.lines(in: text, scope: scope, protected: [])
+        XCTAssertEqual(lines.map(\.line), [.heading(2)])
+    }
+
+    func testFinalLineWithoutBreakAndEndOfText() {
+        let ns = "body\n# Last" as NSString
+        XCTAssertEqual(MarkdownWriteLayout.line(in: ns, at: ns.length).line, .heading(1))
+        XCTAssertNil(MarkdownWriteLayout.shape(in: "body\n" as NSString, at: 5).line, "the empty end of the text has no line to size")
+    }
+
+    /// Sized headings (bold, larger) settle like the base: the first
+    /// typing pass after a full pass writes nothing, also for Japanese headings that fall back to
+    /// other fonts, and typing into a heading settles after one pass.
+    func testLaidOutPassWithLineLayoutSettles() {
+        let body = String(repeating: "港に着いたとき潮は引いていて、船は泥の中に傾いていた。", count: 6)
+        let text = "# 港の散歩 ☺︎\n\n\(body)\n\n## What we saw\n\n```\n# not\n```\n\n### 次回のメモ\n\n\(body)\n"
+        let storage = NSTextStorage(string: text)
+        let layoutManager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 393, height: CGFloat.greatestFiniteMagnitude))
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+        let all = NSRange(location: 0, length: storage.length)
+        MarkdownTokenStyler.apply(to: storage, profile: .original, tokenScope: all, writeLayout: true)
+        layoutManager.ensureLayout(for: container)
+
+        var edits = 0
+        let observer = NotificationCenter.default.addObserver(forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: all, writeLayout: true)
+        XCTAssertEqual(edits, 0, "the first typing pass after a full pass rewrites nothing")
+
+        let headingSize = (storage.attribute(.font, at: 2, effectiveRange: nil) as? PlatformFont)?.pointSize ?? 0
+        XCTAssertGreaterThan(headingSize, 17)
+        XCTAssertEqual(storage.attribute(.writeLine, at: 2, effectiveRange: nil) as? Int, 1)
+        let comment = (storage.string as NSString).range(of: "# not")
+        XCTAssertNil(storage.attribute(.writeLine, at: comment.location, effectiveRange: nil))
+
+        let insertAt = (storage.string as NSString).range(of: "次回").location
+        for typed in ["あ", "a", "漢"] {
+            storage.replaceCharacters(in: NSRange(location: insertAt, length: 0), with: NSAttributedString(string: typed, attributes: MarkdownTextStyle.baseAttributes(for: .original)))
+            layoutManager.ensureLayout(for: container)
+            let scope = NSRange(location: 0, length: storage.length)
+            edits = 0
+            MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: scope, writeLayout: true)
+            XCTAssertGreaterThan(edits, 0, "the typed \(typed) takes the heading size")
+            layoutManager.ensureLayout(for: container)
+            edits = 0
+            MarkdownTokenStyler.applyTokens(to: storage, profile: .original, scope: scope, writeLayout: true)
+            XCTAssertEqual(edits, 0, "settles after typing \(typed)")
+        }
+    }
+
+    /// Without the flag nothing changes (the Mac's Write).
+    func testWithoutLineLayoutHeadingsKeepBodySize() {
+        let storage = NSTextStorage(string: "# Title\n\nbody\n")
+        MarkdownTokenStyler.apply(to: storage, profile: .original, tokenScope: nil)
+        let font = storage.attribute(.font, at: 2, effectiveRange: nil) as? PlatformFont
+        XCTAssertEqual(font?.pointSize, 17)
+        XCTAssertNil(storage.attribute(.writeLine, at: 2, effectiveRange: nil))
+    }
+
+    #if os(iOS)
+    /// A saved copy of a preset equal to its pre-tightening page was never really edited: the
+    /// writer gets the new page. A real edit is kept.
+    func testUneditedSavedPageMovesToTheTighterPage() throws {
+        let suite = "MarkdownWriteLayoutTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let old = try XCTUnwrap(ReadingPreset.pageBeforeTightening(.original))
+        var edited = try XCTUnwrap(ReadingPreset.pageBeforeTightening(.paper))
+        edited.fontSize = 21
+        let overrides = [ReadingPreset.original.id.uuidString: old, ReadingPreset.paper.id.uuidString: edited]
+        defaults.set(try JSONEncoder().encode(overrides), forKey: ReadingProfileStore.overridesKey)
+        defaults.set(try JSONEncoder().encode(old), forKey: "test.active")
+        defaults.set(ReadingPreset.original.id.uuidString, forKey: ReadingProfileStore.activePresetIDKey)
+
+        let store = ReadingProfileStore(defaults: defaults, storageKey: "test.active")
+        XCTAssertEqual(store.activeProfile, ReadingPreset.original.profile)
+        XCTAssertEqual(store.activeProfile.letterSpacing, 0)
+        XCTAssertFalse(store.isEdited(ReadingPreset.original.id))
+        store.applyPreset(.paper)
+        XCTAssertEqual(store.activeProfile.fontSize, 21, "a real edit is kept")
+    }
+    #endif
+}

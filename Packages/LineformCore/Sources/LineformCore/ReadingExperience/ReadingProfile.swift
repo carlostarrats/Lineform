@@ -147,9 +147,9 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
         fontID: .sfPro,
         themeID: .system,
         fontSize: 17,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0.5,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
+        letterSpacing: PageDefaults.letterSpacing,
         columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -161,4 +161,20 @@ public struct ReadingProfile: Codable, Equatable, Identifiable, Sendable {
         reduceMotionEnabled: false,
         adaptiveReadabilityEnabled: false
     )
+}
+
+/// The page of the Themes presets (Original, Quiet, Paper, Code, Calm, Focus); the Accessibility
+/// presets keep their own. iPhone: the tighter page chosen 2026-12-26 (mockup v2, "Tighter"):
+/// about 26 pt lines at 17 pt instead of 30, no added letter spacing, an 8 pt paragraph gap in
+/// Read. The Mac keeps today's page until its Write gets the same change.
+enum PageDefaults {
+    #if os(iOS)
+    static let lineHeightMultiple = 1.3
+    static let letterSpacing = 0.0
+    static let paragraphSpacing = 8.0
+    #else
+    static let lineHeightMultiple = 1.5
+    static let letterSpacing = 0.5
+    static let paragraphSpacing = 12.0
+    #endif
 }

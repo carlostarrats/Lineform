@@ -66,3 +66,10 @@ read in another, so you keep switching to see how the note looks.
 - Page settings are decided in the same round, because Write inherits them.
 - Order: honest mockup and page settings → "before" speed numbers → iPhone headings-only go/no-go
   build → the rest, one piece at a time.
+
+## Built on iPhone (2026-12-26, branch `styled-write-headings`)
+
+Headings, half-height empty lines and the tighter page, as decided. Choices made while building:
+setext headings (`===`/`---` underlines) stay plain text in Write; a bare `#` or `#tag` is never a
+heading, so a hashtag doesn't flash large while typed. Empty lines are shrunk at layout time, not
+by attribute (speed). Numbers: `docs/notes/styled-write-speed-baseline.md`. The Mac comes later.

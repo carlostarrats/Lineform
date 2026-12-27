@@ -53,6 +53,7 @@ extension LineformTextView {
         layout.bodyFont = body
         layout.chipFont = EmbeddedImageChipStyle.chipFont(forBody: body)
         layout.fallbackName = String(localized: "Image")
+        layout.emptyLineHeight = MarkdownWriteLayout.emptyLineHeight(profile: profile)
         setNeedsEmbeddedChipsRedraw()
         setNeedsEmbeddedPillUpdate()
     }
@@ -527,6 +528,11 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate, @uncheck
         return range
     }
     var bodyFont = UIFont.systemFont(ofSize: 17)
+    /// Styled Write's empty lines (`MarkdownWriteLayout.emptyLineHeight`), set here at layout
+    /// time rather than as a paragraph style in the text: a style per empty line split 1 MB of
+    /// Japanese into thousands of pieces and made the system's font fallback 100× slower
+    /// (Read → Write 13 ms → 1.3 s, measured 2026-12-26). nil leaves empty lines alone.
+    var emptyLineHeight: CGFloat?
     var chipFont = UIFont.systemFont(ofSize: 13, weight: .medium)
     var fallbackName = String(localized: "Image")
     /// Where each fold's chip row was laid out (keyed by the fold's start), so the payload's
@@ -633,6 +639,10 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate, @uncheck
         in textContainer: NSTextContainer,
         forGlyphRange glyphRange: NSRange
     ) -> Bool {
+        if let height = emptyLineHeight, shrinkEmptyLine(layoutManager, glyphRange: glyphRange, to: height,
+                                                         rect: lineFragmentRect, used: lineFragmentUsedRect, baseline: baselineOffset) {
+            return true
+        }
         guard glyphRange.length > 0, !chipRows.isEmpty else { return false }
         let character = layoutManager.characterIndexForGlyph(at: glyphRange.location)
         // The chip's own fragment: remember its final row.
@@ -663,6 +673,29 @@ final class EmbeddedImageFoldLayout: NSObject, NSLayoutManagerDelegate, @uncheck
                                               width: max(1, chip.row.maxX - chip.chipEnd), height: chip.row.height)
             lineFragmentUsedRect.pointee = CGRect(x: chip.chipEnd, y: chip.row.minY, width: used.width, height: chip.row.height)
         }
+        return true
+    }
+}
+
+extension EmbeddedImageFoldLayout {
+    /// An empty line (only `\n` or `\r\n`, starting a line) is drawn `height` tall, its caret
+    /// included. Blank lines inside a code block shrink too: telling them apart would need the
+    /// code blocks on every line laid out.
+    func shrinkEmptyLine(_ layoutManager: NSLayoutManager, glyphRange: NSRange, to height: CGFloat,
+                         rect: UnsafeMutablePointer<CGRect>, used: UnsafeMutablePointer<CGRect>,
+                         baseline: UnsafeMutablePointer<CGFloat>) -> Bool {
+        guard glyphRange.length > 0, glyphRange.length <= 2, let storage = layoutManager.textStorage,
+              rect.pointee.height > height else { return false }
+        let first = layoutManager.characterIndexForGlyph(at: glyphRange.location)
+        let text = storage.string as NSString
+        let last = layoutManager.characterIndexForGlyph(at: NSMaxRange(glyphRange) - 1)
+        guard last < text.length, text.character(at: last) == 0x0A,
+              first == last || (first == last - 1 && text.character(at: first) == 0x0D),
+              first == 0 || text.character(at: first - 1) == 0x0A else { return false }
+        let scale = height / rect.pointee.height
+        rect.pointee.size.height = height
+        used.pointee.size.height = min(used.pointee.height, height)
+        baseline.pointee *= scale
         return true
     }
 }

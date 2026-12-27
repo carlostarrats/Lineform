@@ -92,6 +92,25 @@ final class EmbeddedImagesTests: XCTestCase {
         XCTAssertEqual(textView.embeddedImageFolds.folds.first?.foldRange.location, fold.foldRange.location + 3)
     }
 
+    /// Styled Write: an empty line (`\n` or `\r\n`) is laid out at half a body line, by the
+    /// same layout hook that keeps a picture on one row; body lines keep their full height.
+    func testEmptyLinesAreHalfHeight() throws {
+        let textView = makeEditor(text: "First line\n\nSecond line\r\n\r\nThird\n")
+        let layoutManager = textView.layoutManager
+        layoutManager.ensureLayout(for: textView.textContainer)
+        let ns = textView.textStorage.string as NSString
+        func height(at character: Int) -> CGFloat {
+            layoutManager.lineFragmentRect(forGlyphAt: layoutManager.glyphIndexForCharacter(at: character), effectiveRange: nil).height
+        }
+        let half = MarkdownWriteLayout.emptyLineHeight(profile: .original)
+        let body = height(at: 0)
+        XCTAssertGreaterThan(body, half * 1.5)
+        XCTAssertEqual(height(at: ns.range(of: "\n\n").location + 1), half, accuracy: 0.5, "\\n empty line")
+        XCTAssertEqual(height(at: ns.range(of: "\r\n\r\n").location + 2), half, accuracy: 0.5, "\\r\\n empty line")
+        XCTAssertEqual(height(at: ns.range(of: "Second").location), body, accuracy: 0.5)
+        XCTAssertEqual(height(at: ns.range(of: "Third").location), body, accuracy: 0.5)
+    }
+
     func testAHugePayloadLaysOutQuicklyAndTypingStaysLineLocal() throws {
         // About 6 MB of base64: a minute of layout when every character had its own null glyph.
         let payload = String(repeating: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg", count: 60_000)

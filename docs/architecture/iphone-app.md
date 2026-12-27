@@ -318,6 +318,22 @@ for line alike. Do not switch it to TextKit 2.
   3,000 characters (`MarkdownTokenScope`). The token pass runs 0.25 s after the last edit, and on
   scroll only when the window is no longer covered. **Every pass is skipped while there is marked
   text**, the typing-delay pass included; a skipped full pass runs once composition ends.
+- **Styled Write (2026-12-26).** Write shows headings at Read's size and weight
+  (`MarkdownTextStyle.headingFont`, one table for Write and Read: +11/+6/+3/+1/0/0 pt on iPhone)
+  with half a body line above them, and empty lines at half height. Every styler call passes
+  `writeLayout: true`; `MarkdownWriteLayout` decides which lines are headings (≤3 spaces, 1–6 `#`,
+  then a space or tab; a bare `#` or `#tag` stays body text, setext stays plain) and skips code
+  blocks and front matter. Heading lines carry `.writeLine` (display only). While typing,
+  `fixLineLayoutAtCaret` re-checks the caret's line and the one above, so `## ` becomes a heading
+  at once, not at the 0.25 s pass. Empty lines are NOT an attribute: a paragraph style per empty
+  line made Japanese 100× slower. `EmbeddedImageFoldLayout.shrinkEmptyLine` sets their height at
+  layout time (blank lines inside code blocks shrink too). Speed record:
+  `docs/notes/styled-write-speed-baseline.md`.
+- **Page defaults.** `PageDefaults` (iPhone): line height ×1.3, no letter spacing, 8 pt paragraph
+  spacing; the Mac keeps 1.5, 0.5, 12. `ReadingProfileStore` drops a saved theme override equal to
+  the old page (`ReadingPreset.pageBeforeTightening`), so an untouched page moves to the new one
+  and an edited one is kept. With no letter spacing the styler puts kern 0.5 on large embedded
+  picture payloads (CoreText lays out a 6 MB base64 line ~5× slower at kern 0).
 - **Editing rules** (`LineformiOSTextView+Editing.swift`) use the package's pure rules. Return is
   decided in the delegate's `shouldChangeTextIn` with `"\n"`, never from a raw key event, and
   only with no marked text: `MarkdownListContinuation` continues or ends a list, task or quote,

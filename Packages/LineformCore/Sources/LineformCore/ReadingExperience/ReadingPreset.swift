@@ -21,9 +21,9 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         fontID: .newYork,
         themeID: .paper,
         fontSize: 18,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0.5,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
+        letterSpacing: PageDefaults.letterSpacing,
         columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -42,9 +42,9 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         fontID: .newYork,
         themeID: .quiet,
         fontSize: 18,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0.5,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
+        letterSpacing: PageDefaults.letterSpacing,
         columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -63,8 +63,8 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         fontID: .jetBrainsMono,
         themeID: .system,
         fontSize: 16,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
         letterSpacing: 0,
         columnWidth: 820,
         marginWidth: 40,
@@ -84,9 +84,9 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         fontID: .atkinsonHyperlegible,
         themeID: .calm,
         fontSize: 18,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0.5,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
+        letterSpacing: PageDefaults.letterSpacing,
         columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -105,9 +105,9 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         fontID: .atkinsonHyperlegible,
         themeID: .system,
         fontSize: 18,
-        lineHeightMultiple: 1.5,
-        paragraphSpacing: 12,
-        letterSpacing: 0.5,
+        lineHeightMultiple: PageDefaults.lineHeightMultiple,
+        paragraphSpacing: PageDefaults.paragraphSpacing,
+        letterSpacing: PageDefaults.letterSpacing,
         columnWidth: 820,
         marginWidth: 40,
         insertionPointWidth: 2,
@@ -210,6 +210,23 @@ public struct ReadingPreset: Equatable, Identifiable, Sendable {
         .dyslexia,
         .listening
     ]
+
+    /// What a Themes preset was before the iPhone's tighter page (2026-12-26): 30 pt lines,
+    /// +0.5 letter spacing (Code: none), a 12 pt paragraph gap. A saved copy equal to it was never
+    /// really edited (opening the sliders saves one), so the store treats it as the preset's own.
+    /// nil on the Mac, whose page did not change, and for the Accessibility presets.
+    static func pageBeforeTightening(_ preset: ReadingPreset) -> ReadingProfile? {
+        #if os(iOS)
+        guard preset.group == .themes else { return nil }
+        var profile = preset.profile
+        profile.lineHeightMultiple = 1.5
+        profile.paragraphSpacing = 12
+        profile.letterSpacing = preset.id == code.id ? 0 : 0.5
+        return profile
+        #else
+        return nil
+        #endif
+    }
 
     /// The "Themes" group's cards.
     public static var themes: [ReadingPreset] { builtIn.filter { $0.group == .themes } }

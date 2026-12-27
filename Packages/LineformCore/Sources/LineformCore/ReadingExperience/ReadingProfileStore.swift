@@ -50,8 +50,23 @@ public final class ReadingProfileStore: ObservableObject {
                 defaults.set(id.uuidString, forKey: Self.activePresetIDKey)
             }
         }
+        let untightened = restoredOverrides.filter { id, override in
+            ReadingPreset.builtIn.first { $0.id == id }.flatMap(ReadingPreset.pageBeforeTightening) == override
+        }
+        if !untightened.isEmpty {
+            for id in untightened.keys { restoredOverrides[id] = nil }
+            Self.persistOverrides(restoredOverrides, to: defaults)
+        }
         self.overrides = restoredOverrides
-        self.activeProfile = profile
+        // A preset the writer never edited follows its current defaults: the stored copy is only
+        // what the preset WAS, so a change to the defaults (the iPhone's tighter page, 2026-12-26)
+        // reaches everyone who kept them, and nobody who changed them.
+        if let id = presetID, restoredOverrides[id] == nil,
+           let preset = ReadingPreset.builtIn.first(where: { $0.id == id }), preset.profile.id == profile.id {
+            self.activeProfile = preset.profile
+        } else {
+            self.activeProfile = profile
+        }
         self.activePresetID = presetID
     }
 

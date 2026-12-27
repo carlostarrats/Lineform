@@ -546,7 +546,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         // already holding as many: a 69 s freeze on a reload with the page near the end
         // (measured 2026-12-26). Unfixed, it arrives as a few runs and is fixed once in place.
         let styled = NSMutableAttributedString(string: text, attributes: attributes)
-        MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope)
+        MarkdownTokenStyler.apply(to: styled, profile: profile, tokenScope: preScope, writeLayout: true)
         state.isReplacingWholeText = true
         attributedText = styled
         state.isReplacingWholeText = false
@@ -594,7 +594,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope)
+        MarkdownTokenStyler.apply(to: textStorage, profile: profile, tokenScope: scope, writeLayout: true)
         // After the token colours, in the same scope: the lighter AI ink.
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
@@ -612,7 +612,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         needsFullHighlight = false
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -628,7 +628,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
             return
         }
         let scope = currentTokenScope()
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -646,7 +646,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         if let last = lastHighlightedTokenRange, MarkdownTokenScope.range(last, covers: scope) {
             return
         }
-        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope)
+        MarkdownTokenStyler.applyTokens(to: textStorage, profile: profile, scope: scope, writeLayout: true)
         applyAIInk(in: scope)
         setNeedsQuoteBarsRedraw()
         lastHighlightedTokenRange = scope
@@ -655,10 +655,50 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// Called for every text change: schedules the typing-delay pass and the spell-check pass,
     /// never a synchronous one.
     func textDidChangeForHighlighting() {
+        fixLineLayoutAtCaret()
         let selector = #selector(refreshHighlightingAfterTypingDelay)
         NSObject.cancelPreviousPerformRequests(withTarget: self, selector: selector, object: nil)
         perform(selector, with: nil, afterDelay: Self.typingHighlightDelay, inModes: [.common])
         scheduleSpellCheck()
+    }
+
+    /// The instant half of Write's line layout (`MarkdownWriteLayout`): after each edit, the
+    /// caret's line and the one above get their heading size or half height NOW, so `## ` grows
+    /// as it is typed and a new empty line shrinks as Return is pressed, instead of a pause later
+    /// (a jump under the caret). Each line is checked by its shape first, which costs two short
+    /// searches; only a line whose shape disagrees with what it shows pays the code-block check.
+    /// Skipped while an input method is composing; the pause pass catches up.
+    func fixLineLayoutAtCaret() {
+        guard markedTextRange == nil, textStorage.length > 0 else { return }
+        let text = textStorage.string as NSString
+        let caret = min(selectedRange.location, text.length)
+        let current = MarkdownWriteLayout.shape(in: text, at: caret)
+        var checks = [(current.range, current.line, caret)]
+        if current.range.location > 0 {
+            let above = MarkdownWriteLayout.shape(in: text, at: current.range.location - 1)
+            checks.append((above.range, above.line, NSMaxRange(above.range) - 1))
+        }
+        let base = MarkdownTextStyle.baseAttributes(for: profile)
+        for (range, shape, probe) in checks where range.length > 0 {
+            let wanted = shape.map { MarkdownWriteLayout.rawValue(of: $0) }
+            let atStart = textStorage.attribute(.writeLine, at: range.location, effectiveRange: nil) as? Int
+            let probeAt = min(max(range.location, probe - 1), NSMaxRange(range) - 1)
+            let atProbe = textStorage.attribute(.writeLine, at: probeAt, effectiveRange: nil) as? Int
+            guard atStart != wanted || atProbe != wanted else { continue }
+            let line = MarkdownWriteLayout.line(in: text, at: range.location).line
+            let real = line.map { MarkdownWriteLayout.rawValue(of: $0) }
+            guard atStart != real || atProbe != real else { continue }
+            textStorage.beginEditing()
+            textStorage.removeAttribute(.writeLine, range: range)
+            textStorage.addAttributes(MarkdownWriteLayout.attributes(for: nil, profile: profile), range: range)
+            if let line {
+                textStorage.addAttributes(MarkdownWriteLayout.attributes(for: line, profile: profile), range: range)
+            }
+            textStorage.endEditing()
+            if NSLocationInRange(caret, range) || caret == NSMaxRange(range) {
+                typingAttributes = base.merging(line.map { MarkdownWriteLayout.attributes(for: $0, profile: profile) } ?? [:]) { $1 }
+            }
+        }
     }
 
     /// Called from `scrollViewDidScroll` and on a size change.

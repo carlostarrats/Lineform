@@ -18,9 +18,20 @@ final class PhoneAnnouncementTests: XCTestCase {
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("announcements-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // The screen asks `PromptSpacing` in the app's own defaults: a What's New or review sheet
+        // seen in the simulator that day holds announcements back, and these tests then wait in
+        // vain (2026-12-26). Start from no recent prompt; put the device's values back after.
+        for key in Self.spacingKeys {
+            savedSpacing[key] = UserDefaults.standard.object(forKey: key)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
     }
 
+    private static let spacingKeys = [PromptSpacing.lastShownDateKey, PromptSpacing.lastShownAnnouncementKey]
+    private var savedSpacing: [String: Any] = [:]
+
     override func tearDownWithError() throws {
+        for key in Self.spacingKeys { UserDefaults.standard.set(savedSpacing[key], forKey: key) }
         window?.isHidden = true
         window = nil
         for suite in suites { UserDefaults().removePersistentDomain(forName: suite) }
