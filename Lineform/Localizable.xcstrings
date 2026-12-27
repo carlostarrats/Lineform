@@ -865,40 +865,6 @@
         }
       }
     },
-    "(Read / Preview)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lesen / Vorschau)"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lectura / Vista previa)"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "(Lecture / Aperçu)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "（閲覧／プレビュー）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "（阅读 / 预览）"
-          }
-        }
-      }
-    },
     "A web page — your image and link paths kept exactly as written.": {
       "localizations": {
         "de": {

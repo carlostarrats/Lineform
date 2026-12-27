@@ -128,7 +128,7 @@ final class ReadingProfileStoreTests: XCTestCase {
         XCTAssertTrue(labels.contains("Themes"))
         XCTAssertTrue(labels.contains("Font"))
         XCTAssertTrue(labels.contains("Block Spacing"))
-        XCTAssertTrue(labels.contains("(Read / Preview)"))
+        XCTAssertFalse(labels.contains("(Read / Preview)"), "Block Spacing works in Write too (2.0.1)")
         XCTAssertTrue(labels.contains("Column Width"))
         XCTAssertTrue(labels.contains("Reading Ruler"))
         XCTAssertTrue(labels.contains(ReadingExperienceInspector.readingRulerDescription))

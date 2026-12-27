@@ -96,10 +96,8 @@ final class PhoneStylingSelectionAccessibilityTests: XCTestCase {
         await host.settle()
         XCTAssertEqual(store.activeProfile.fontSize, before.rounded(.down) - 1)
 
-        // The qualifier is spoken with its title, as one name.
-        let blockSpacing = StylingRowStyle.accessibilityTitle(
-            title: StylingSheet.blockSpacingTitle, subtitle: StylingSheet.blockSpacingQualifier
-        )
+        // Block Spacing works in Write, Read and Preview (2.0.1), so it carries no qualifier.
+        let blockSpacing = StylingRowStyle.accessibilityTitle(title: StylingSheet.blockSpacingTitle, subtitle: nil)
         XCTAssertEqual(elements.filter { $0.label == blockSpacing }.count, 1, "\(elements)")
     }
 

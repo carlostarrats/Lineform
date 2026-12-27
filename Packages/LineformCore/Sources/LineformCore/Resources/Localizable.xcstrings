@@ -115,36 +115,36 @@
         }
       }
     },
-    "Adds space around blocks in Read and Preview." : {
+    "Adds space between paragraphs and around blocks." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fügt in Lesen und Vorschau Abstand um Blöcke hinzu."
+            "value" : "Fügt Abstand zwischen Absätzen und um Blöcke hinzu."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añade espacio alrededor de los bloques en Lectura y Vista previa."
+            "value" : "Añade espacio entre párrafos y alrededor de los bloques."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajoute de l’espace autour des blocs en Lecture et Aperçu."
+            "value" : "Ajoute de l’espace entre les paragraphes et autour des blocs."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "閲覧とプレビューでブロックの周囲に余白を追加します。"
+            "value" : "段落の間とブロックの周囲に余白を追加します。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在阅读和预览中为块级内容增加间距。"
+            "value" : "在段落之间和块级内容周围增加间距。"
           }
         }
       }

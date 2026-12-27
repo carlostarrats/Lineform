@@ -3604,40 +3604,6 @@
         }
       }
     },
-    "(Read / Preview)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(Lesen / Vorschau)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(Lectura / Vista previa)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(Lecture / Aperçu)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "（閲覧／プレビュー）"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "（阅读 / 预览）"
-          }
-        }
-      }
-    },
     "Aa" : {
       "comment" : "Letterform specimen shown on each theme swatch, not copy. Every bundled and offered font is Latin-script (SF Pro, New York, Atkinson Hyperlegible, OpenDyslexic), so 'Aa' is what the swatch has to render in every locale — the same choice Apple's own font pickers make.",
       "shouldTranslate" : false
