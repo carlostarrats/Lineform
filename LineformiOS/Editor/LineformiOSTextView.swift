@@ -71,8 +71,9 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         var lineLayoutNeedsWholeCheck = false
         var protectedLineRanges: [NSRange]?
         var protectedLineRangesEndOpen = false
-        /// The writer's replace hook saw the coming edit (`noteLineLayoutReplacing`).
-        var lineLayoutEditAnnounced = false
+        /// The edit the writer's replace hook saw coming (`noteLineLayoutReplacing`): where, how
+        /// long before, how long after. Only a storage edit matching it exactly counts as seen.
+        var lineLayoutAnnouncedEdit: (location: Int, oldLength: Int, newLength: Int)?
         var hasAppliedProfile = false
         var lastLayoutSize: CGSize = .zero
         let pageInsets = PageInsets()
@@ -786,6 +787,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
     /// leaving that held a fence or `---` can change lines anywhere below, and a long replacement
     /// is checked whole.
     func noteLineLayoutReplacing(_ range: NSRange, replacementLength: Int) {
+        state.lineLayoutAnnouncedEdit = nil
         let text = textStorage.string as NSString
         guard NSMaxRange(range) <= text.length else { return }
         if range.length > Self.lineLayoutLocalLimit || replacementLength > Self.lineLayoutLocalLimit
@@ -797,7 +799,7 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         // deleted, a character typed before it, a join) can open or close a block. Only each
         // touched line's first characters matter, so a long line (a picture's data) is never
         // read: its start is looked for at most a few thousand characters back.
-        state.lineLayoutEditAnnounced = true
+        state.lineLayoutAnnouncedEdit = (range.location, range.length, replacementLength)
         var starts: [Int] = []
         let back = max(0, range.location - Self.lineLayoutLineLimit)
         if range.location == 0 {
@@ -862,8 +864,11 @@ final class LineformTextView: UITextView, MeasuredSafeAreaPage {
         }
         // Undo, redo, History's own edits, and any edit the replace hook did not see first (a
         // drop, an AI accept): what left the text is unknown, so check whole.
-        let announced = state.lineLayoutEditAnnounced
-        state.lineLayoutEditAnnounced = false
+        let announcement = state.lineLayoutAnnouncedEdit
+        state.lineLayoutAnnouncedEdit = nil
+        let announced = announcement.map {
+            $0.location == edited.location && $0.newLength == edited.length && $0.oldLength == edited.length - delta
+        } ?? false
         if !announced || undoManager?.isUndoing == true || undoManager?.isRedoing == true || state.isApplyingHistoryEdit
             || edited.length > Self.lineLayoutLocalLimit || -delta > Self.lineLayoutLocalLimit {
             state.lineLayoutNeedsWholeCheck = true
