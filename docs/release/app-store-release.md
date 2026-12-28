@@ -411,8 +411,9 @@ writing" in all six App Info localizations. The name weighs most in App Store se
 outside the top ~190 for "markdown". Keywords drop words the name and subtitle already index
 (en "writing", de "schreiben", es "escritura" became notes / notizen / notas). Name and subtitle are
 shared by Mac and iPhone; App Info edits went through while the Mac's 2.0.1 was waiting for review.
-The apps' own first-launch tagline still says "Simple markdown editing"; switch it to the calm
-wording in the next build.
+The apps' first-launch tagline already says "Calm Markdown writing" (since build 63, commit
+28506bdf); the ja and zh-Hans subtitles use the apps' own translations. Spanish and French keep
+shorter subtitles because the apps' wording runs past App Store Connect's 30-character limit.
 
 Name, subtitle, category, privacy policy URL and age rating are shared by both platforms. The
 description, keywords, promotional text, What's New and screenshots are per platform; these are the
