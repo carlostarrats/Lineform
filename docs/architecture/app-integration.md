@@ -136,6 +136,23 @@ review; this is the connection, the wire, and the rules around them.
   OpenAI-compatible address, optional key and model). Return in any field connects; there is no
   default button. ⌘W is Close Tab as with Settings up (the old window-closing special case,
   `closeTabClosesWindowDirectly`, went with the window).
+- **Every in-window card fits a short window** (owner, 2026-12-27: Settings ran off the bottom of a
+  short window, with no way to scroll). Settings, the announcement and the first-launch welcome
+  card wrap their long part in `MuseModalScrollArea`: as tall as its content up to a cap worked
+  out from the window height (each view's `verticalChrome` / `pointsStepChrome` keeps 24pt above
+  and below the card), then it scrolls. Their headers and buttons stay put. A plain ScrollView with a
+  max height is greedy and would leave a tall empty card, so the area measures its content. Its
+  scroller sits in the card's trailing padding (`scrollerInset`, more than the always-visible
+  scroller's ~17pt), and the content is pinned to the area's measured width, so rows never move
+  when a scroller appears. Don't make the content width follow the scroller or the measured
+  height: at the threshold the text re-wraps and the layout loops, settling 17pt too narrow. Kept as in-window cards rather than a page: every modal in
+  the app looks the same, and short windows only needed scrolling. Connect AI and ⌘K cap their
+  own heights; What's New (~390pt) fits the minimum window. Width: Settings and the
+  announcement shrink to the page column down to 196pt, and a Settings row puts its button under
+  its text whenever the two don't fit side by side (`actionRow`, `ViewThatFits` with a 160pt text
+  ideal width; Spanish "Make Default" is ~194pt, so a fixed window-width cutoff doesn't work).
+  Connect AI still keeps a 280pt floor (its 160pt provider list needs it), so it can overhang a
+  column narrower than ~304pt.
 - **Consent is the Connect button and the small text directly under it** (the owner's review,
   2026-11-24; both apps, `ConnectAIPresentation.connectTitle` / `consentNote`). The button says
   "Connect"; under it, in small secondary text, "Lineform will send the passage you select, or

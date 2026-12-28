@@ -35,7 +35,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 
 | Piece | Imitates / replaces | Where | Why custom | Re-check after an OS redesign |
 | --- | --- | --- | --- | --- |
-| Muse modal (card over a blurred field) | A Settings window, sheets | `Lineform/Editor/EditorChromeAndControls.swift` (`MuseModalChrome`, `MuseModalCard`, `MuseModalScrim`, `MuseModalHeader`, `MuseModalBackdropBlur`) | One look for every in-window modal (`app-integration.md`) | Card corner, shadow, ✕ button, blur, cursor over the scrim |
+| Muse modal (card over a blurred field) | A Settings window, sheets | `Lineform/Editor/EditorChromeAndControls.swift` (`MuseModalChrome`, `MuseModalCard`, `MuseModalScrim`, `MuseModalHeader`, `MuseModalBackdropBlur`, `MuseModalScrollArea`) | One look for every in-window modal (`app-integration.md`) | Card corner, shadow, ✕ button, blur, cursor over the scrim, scroller in a short window |
 | Settings | The native `Settings { }` window | `Lineform/App/SettingsView.swift`, `Lineform/App/WorkspaceFoldersSettingsRows.swift` | Matches every other modal in the app (`app-integration.md`) | Row spacing and switches vs. System Settings; uses the Muse modal above |
 | Connect Your AI | A sheet or Settings pane | `Lineform/AI/ConnectAIView.swift` | Shown exactly like Settings (owner, 2026-11-12) | Same as the Muse modal |
 | ⌘K Jump to File | Spotlight-style palette (no public control) | `Lineform/Editor/QuickOpenPalette.swift`, `museModalLayer` in `Lineform/Editor/EditorContainerView.swift` | No native quick-open control; uses the Muse modal (`search.md`) | Field, result row highlight, card |
