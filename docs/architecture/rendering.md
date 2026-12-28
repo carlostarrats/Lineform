@@ -348,6 +348,12 @@ the window when it starts inside the laid-out prefix, and positions are never es
   the drag's target offset); a click or tap on a line moves it into the band; ↑ / ↓ move one
   line; extra room below the text lets the last line reach the band
   (`bottomRoom` = viewport − band top − 24). Moves animate 0.18 s and jump under Reduce Motion.
+  Lines are lines of text (2026-12-28): the overlays ask `ReadLineFragments.fragments` with
+  `skippingBlankLines`, because "3 Lines" resting on the empty line between paragraphs lit only
+  two. The band's home is therefore `firstTextFragment` (first non-blank character), not
+  character 0: with character 0, a note starting with empty lines snapped down off its top on
+  every scroll end. Keep the two together. The home falls back to character 0 when the first text
+  line starts below a third of the viewport, so many empty lines never push the band off screen.
 - **Word highlight (2.7).** See `editor-behavior.md` § Read-aloud word highlight.
 - **Presets (2.8).** Dyslexia stores Line focus at 1; Listening stores Line focus at 1 and the word
   highlight, so the band follows the voice.

@@ -53,7 +53,7 @@ struct LiveEditorCommands: EditorCommands {
     var currentText: String { editor?.textStorage.string ?? document.text }
 
     func scrollToCharacterRange(_ range: NSRange) {
-        positionKeeper.restore(range.location, in: mode)
+        positionKeeper.jump(to: range.location, in: mode)
     }
 
     func selectRange(_ range: NSRange) {

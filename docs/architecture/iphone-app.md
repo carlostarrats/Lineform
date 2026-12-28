@@ -621,7 +621,11 @@ lives in a lazily made `State` object (`testFactoryPathHasEveryDefault`).
   linked scroll): `ReadLineFocusOverlay` washes all but the band, kept at the bounds on every
   scroll; `scrollViewWillEndDragging` adjusts the target so a line top meets the band; a tap moves
   a line in (not on a box, link, pill or table box); ↑ / ↓ on a hardware keyboard step a line; the
-  text container's bottom inset adds the room for the last line.
+  text container's bottom inset adds the room for the last line. Outline and Search jumps go
+  through `ModePositionKeeper.jump`, which with Line focus on puts the target's line in the band
+  (`intoLineFocus`), clamped against the laid-out page like the plain jump; a plain jump parks
+  the heading above the band, where it stayed dimmed (2026-12-28). Mode switches still use
+  `restore`. The Mac needs no flag: its jump parks the heading 8 pt down, inside the band.
 - **Word highlight** (Read only): `PhoneReadSpokenWordHighlight.swift`, the Mac's behaviour
   (`editor-behavior.md` § Read-aloud word highlight); `DocumentScreen` passes
   `ExportCommands.speechForReading` only outside Preview. All of its state is in `State`
