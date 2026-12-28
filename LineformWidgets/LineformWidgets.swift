@@ -98,7 +98,9 @@ struct RecentDocumentsView: View {
                     rows(documents, compact: true)
                     rows(Array(documents.dropLast()), compact: true)
                 }
-                Spacer(minLength: 0)
+                // The rows get the leftover height (a full widget spreads it between them); a
+                // Spacer here would take it first and leave it all under the last row.
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -109,9 +111,9 @@ struct RecentDocumentsView: View {
     }
 
     private func rows(_ documents: [WidgetRecentDocument], compact: Bool) -> some View {
-        // A full large widget shares its spare height among the rows, so the gaps are even
+        // A full widget (every size) shares its spare height among the rows, so the gaps are even
         // instead of all of it collecting under the last row. With fewer rows they stay at the top.
-        let stretch = family == .systemLarge && !compact && documents.count >= WidgetRecents.limit
+        let stretch = !compact && documents.count >= count
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(documents.enumerated()), id: \.element.path) { index, document in
                 if index > 0 {
