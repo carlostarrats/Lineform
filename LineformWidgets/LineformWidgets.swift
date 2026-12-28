@@ -98,7 +98,9 @@ struct RecentDocumentsView: View {
                     rows(documents, compact: true)
                     rows(Array(documents.dropLast()), compact: true)
                 }
-                Spacer(minLength: 0)
+                // The rows get the leftover height (a full widget spreads it between them); a
+                // Spacer here would take it first and leave it all under the last row.
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
@@ -109,12 +111,15 @@ struct RecentDocumentsView: View {
     }
 
     private func rows(_ documents: [WidgetRecentDocument], compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // A full widget (every size) shares its spare height among the rows, so the gaps are even
+        // instead of all of it collecting under the last row. With fewer rows they stay at the top.
+        let stretch = !compact && documents.count >= count
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(documents.enumerated()), id: \.element.path) { index, document in
                 if index > 0 {
                     Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5)
                 }
-                row(document, compact: compact)
+                row(document, compact: compact, stretch: stretch)
             }
         }
     }
@@ -137,10 +142,11 @@ struct RecentDocumentsView: View {
     }
 
     @ViewBuilder
-    private func row(_ document: WidgetRecentDocument, compact: Bool) -> some View {
+    private func row(_ document: WidgetRecentDocument, compact: Bool, stretch: Bool = false) -> some View {
         let content = rowContent(document)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, compact ? 3 : family == .systemLarge ? 6 : 7)
+            .frame(maxHeight: stretch ? .infinity : nil)
             .contentShape(Rectangle())
         if family == .systemSmall {
             content
