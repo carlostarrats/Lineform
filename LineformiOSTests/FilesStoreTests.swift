@@ -4,9 +4,10 @@ import XCTest
 @testable import LineformiOS
 
 /// The Files section's store: when it scans, what it scans, the roots it shows, the Workspace
-/// bookmark, and coordinated rename and Trash. Every test works in its own temporary folders and
+/// bookmark, coordinated rename, and the Trash. Every test works in its own temporary folders and
 /// its own defaults suite; the iCloud lookup, the bookmarks and (where it matters) the file
-/// operations are injected, so nothing touches a real container or the real Trash.
+/// operations are injected, so nothing touches a real container or the real Trash (a temporary
+/// folder has none on iOS: `CoordinatingTrashOperations` stands in for the File Provider).
 @MainActor
 final class FilesStoreTests: XCTestCase {
     private var folder: URL!
@@ -224,8 +225,9 @@ final class FilesStoreTests: XCTestCase {
     }
 
     /// Why the iPhone coordinates (files-sidebar.md): the coordinated move ALONE, with no direct
-    /// call into the document, is enough for its presenter to follow a rename and to let go of a
-    /// trashed file. The direct calls only make it immediate.
+    /// call into the document, is enough for its presenter to follow a rename, and the system
+    /// Trash's own coordination is enough for it to let go of a trashed file. The direct calls
+    /// only make it immediate.
     func testCoordinationAloneReachesTheOpenDocumentsPresenter() async throws {
         let device = try makeFolder("Device")
         let renamed = device.appendingPathComponent("Renamed.md")
@@ -239,8 +241,12 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertEqual(document.url?.lastPathComponent, "Renamed.md", "the presenter followed the rename")
         XCTAssertFalse(document.isNamedFromFirstLine)
 
+        // A Trash that coordinates the move itself, as the File Provider's does: it returns (inside
+        // a coordinator of ours it waited forever and froze the app; a re-wrap hangs this test),
+        // and its coordination alone reaches the presenter.
         let trash = try makeFolder(".Trash")
-        try FilesStore.coordinatedTrash(renamed, using: RecordingFileOperations(trashFolder: trash))
+        try await FilesStore.trashOffMain(renamed, using: CoordinatingTrashOperations(trashFolder: trash))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: renamed.path), "the file left its folder")
         try await waitUntil { document.url == nil }
         XCTAssertNil(document.url, "the presenter let go of the trashed file")
         XCTAssertEqual(document.text, "Moved")
@@ -1061,6 +1067,39 @@ final class RecordingFileOperations: FilesFileOperating, @unchecked Sendable {
         if refusesTrash { throw CocoaError(.featureUnsupported) }
         guard let trashFolder else { throw CocoaError(.featureUnsupported) }
         try FileManager.default.moveItem(at: url, to: trashFolder.appendingPathComponent(url.lastPathComponent))
+    }
+}
+
+/// A Trash that coordinates its own move into `trashFolder`, the way iOS's File Provider does
+/// inside `FileManager.trashItem` (`.forMoving` from the file, `.forReplacing` at the Trash, the
+/// move announced). Nested inside another coordinator's claim on the same file it waits forever,
+/// which is the freeze this stands in for.
+struct CoordinatingTrashOperations: FilesFileOperating {
+    let trashFolder: URL
+
+    func moveItem(at source: URL, to destination: URL) throws {
+        try FileManager.default.moveItem(at: source, to: destination)
+    }
+
+    func trashItem(at url: URL) throws {
+        let destination = trashFolder.appendingPathComponent(url.lastPathComponent)
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        var coordinationError: NSError?
+        var moveError: Error?
+        coordinator.coordinate(
+            writingItemAt: url, options: .forMoving,
+            writingItemAt: destination, options: .forReplacing,
+            error: &coordinationError
+        ) { from, to in
+            coordinator.item(at: from, willMoveTo: to)
+            do {
+                try FileManager.default.moveItem(at: from, to: to)
+                coordinator.item(at: from, didMoveTo: to)
+            } catch {
+                moveError = error
+            }
+        }
+        if let error = coordinationError ?? moveError { throw error }
     }
 }
 
