@@ -404,14 +404,15 @@ The answer stays **Data Not Collected**, for the Mac's reasons in §5, which hol
 
 ### vi. App Store metadata draft (iPhone)
 
-**Next update after 2.0.1 (owner, 2026-12-27): rename the listing to "Lineform: Markdown Editor".**
-Lineform sat outside Apple's top ~190 results for "markdown" and "markdown editor" on both
-platforms, and the app name weighs most in App Store search. The name is shared by Mac and iPhone
-and set per locale in the App Info localizations (all six), editable only while a new version is
-being prepared, so it can't ride along while 2.0.1 is in review. With "Markdown" and "Editor" in
-the name, the subtitle can carry other words (the planned "Calm Markdown writing" tagline), and the
-keywords should drop anything the name and subtitle already index.
-
+**Listing renamed with iPhone 2.0.2 (2026-12-28).** Name "Lineform: Markdown Editor" (de
+"Lineform: Markdown-Editor", fr "Lineform : éditeur Markdown", es "Lineform: editor de Markdown",
+ja "Lineform: Markdownエディタ", zh-Hans "Lineform：Markdown 编辑器") and subtitle "Calm Markdown
+writing" in all six App Info localizations. The name weighs most in App Store search; Lineform sat
+outside the top ~190 for "markdown". Keywords drop words the name and subtitle already index
+(en "writing", de "schreiben", es "escritura" became notes / notizen / notas). Name and subtitle are
+shared by Mac and iPhone; App Info edits went through while the Mac's 2.0.1 was waiting for review.
+The apps' own first-launch tagline still says "Simple markdown editing"; switch it to the calm
+wording in the next build.
 
 Name, subtitle, category, privacy policy URL and age rating are shared by both platforms. The
 description, keywords, promotional text, What's New and screenshots are per platform; these are the
