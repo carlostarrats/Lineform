@@ -19,11 +19,20 @@ struct SettingsModal: View {
 
     static let title = String(localized: "Settings")
     static let contentWidth: CGFloat = 460
-    /// The card fits inside narrow windows (minimum editor width is ~300pt): it
-    /// takes its ideal width when the window allows, else shrinks with margins.
+    /// The card fits inside narrow windows (the page column can be 220pt with the sidebar open):
+    /// it takes its ideal width when the window allows, else shrinks with 12pt margins.
     static func cardWidth(availableWidth: CGFloat) -> CGFloat {
-        min(contentWidth, max(280, availableWidth - 24))
+        min(contentWidth, max(196, availableWidth - 24))
     }
+    /// Card padding (24 × 2), the header row (28) and the gap under it (18), plus a 24pt margin
+    /// above and below the card, so the card never touches the toolbar or the window's bottom.
+    static let verticalChrome: CGFloat = 24 * 2 + 28 + 18 + 24 * 2
+    /// The rows scroll under the pinned header once the window is too short to show them all.
+    static func rowsMaxHeight(availableHeight: CGFloat) -> CGFloat {
+        max(120, availableHeight - verticalChrome)
+    }
+    /// The scroller sits in the card's trailing padding, clear of the switches.
+    static let scrollerInset: CGFloat = 18
     static let animationDuration = MuseModalChrome.animationDuration
     static let entranceYOffset = MuseModalChrome.entranceYOffset
 
@@ -64,11 +73,14 @@ struct SettingsModal: View {
 
     /// Window width the presenting container offers (via GeometryReader).
     var availableWidth: CGFloat
+    /// Window height the presenting container offers; the rows scroll past it.
+    var availableHeight: CGFloat
 
     init(
         settings: LineformSettingsStore,
         usesDarkChrome: Bool = false,
         availableWidth: CGFloat = SettingsModal.contentWidth + 24,
+        availableHeight: CGFloat = 800,
         defaultMarkdownApp: DefaultMarkdownAppStore = .shared,
         historyStore: PassageHistoryPersisting = DocumentHistoryController.sharedStore,
         // Autoclosure so the default view-model is built at most once, inside
@@ -81,6 +93,7 @@ struct SettingsModal: View {
         self.historyStore = historyStore
         self.usesDarkChrome = usesDarkChrome
         self.availableWidth = availableWidth
+        self.availableHeight = availableHeight
         _iCloud = StateObject(wrappedValue: iCloudViewModel())
         self.dismiss = dismiss
     }
@@ -91,64 +104,70 @@ struct SettingsModal: View {
 
             // Grouped in iPhone Settings' order (owner, 2026-11-28): the general switches, then
             // Files, Workspace (a group of its own) and History, each under a small label.
-            VStack(alignment: .leading, spacing: 0) {
-                settingRow(
-                    title: Self.automaticDarkModeTitle,
-                    note: Self.automaticDarkModeNote,
-                    isOn: $settings.automaticDarkMode
-                )
+            // The header stays put; the rows scroll when the window is too short for them.
+            MuseModalScrollArea(
+                maxHeight: Self.rowsMaxHeight(availableHeight: availableHeight),
+                scrollerInset: Self.scrollerInset
+            ) {
+                VStack(alignment: .leading, spacing: 0) {
+                    settingRow(
+                        title: Self.automaticDarkModeTitle,
+                        note: Self.automaticDarkModeNote,
+                        isOn: $settings.automaticDarkMode
+                    )
 
-                rowDivider
+                    rowDivider
 
-                settingRow(
-                    title: Self.announcementsTitle,
-                    note: Self.announcementsNote,
-                    isOn: $settings.checksForAnnouncements
-                )
-                .onChange(of: settings.checksForAnnouncements) { _, isEnabled in
-                    // Turning the feature OFF retracts any card already on screen (the
-                    // request gate lives in the store; this is the display side). Turning
-                    // it back on defers to the normal launch check / cache restore.
-                    if !isEnabled { AnnouncementStore.shared.retractForDisabledSetting() }
+                    settingRow(
+                        title: Self.announcementsTitle,
+                        note: Self.announcementsNote,
+                        isOn: $settings.checksForAnnouncements
+                    )
+                    .onChange(of: settings.checksForAnnouncements) { _, isEnabled in
+                        // Turning the feature OFF retracts any card already on screen (the
+                        // request gate lives in the store; this is the display side). Turning
+                        // it back on defers to the normal launch check / cache restore.
+                        if !isEnabled { AnnouncementStore.shared.retractForDisabledSetting() }
+                    }
+
+                    rowDivider
+
+                    settingRow(
+                        title: Self.showSidebarOnLaunchTitle,
+                        note: Self.showSidebarOnLaunchNote,
+                        isOn: $settings.showSidebarOnLaunch
+                    )
+
+                    rowDivider
+
+                    defaultMarkdownRow
+
+                    groupLabel(Self.filesGroupTitle)
+
+                    settingRow(
+                        title: Self.showICloudTitle,
+                        note: iCloudNote,
+                        isOn: $settings.showICloudInSidebar,
+                        disabled: iCloudToggleDisabled
+                    )
+
+                    rowDivider
+
+                    settingRow(
+                        title: Self.allowCollapseTitle,
+                        note: Self.allowCollapseNote,
+                        isOn: allowCollapseBinding
+                    )
+
+                    groupLabel(Self.workspaceGroupTitle)
+
+                    WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
+
+                    // Clear Version History deletes, so it sits in its own group, last.
+                    groupLabel(Self.historyGroupTitle)
+
+                    clearHistoryRow
                 }
-
-                rowDivider
-
-                settingRow(
-                    title: Self.showSidebarOnLaunchTitle,
-                    note: Self.showSidebarOnLaunchNote,
-                    isOn: $settings.showSidebarOnLaunch
-                )
-
-                rowDivider
-
-                defaultMarkdownRow
-
-                groupLabel(Self.filesGroupTitle)
-
-                settingRow(
-                    title: Self.showICloudTitle,
-                    note: iCloudNote,
-                    isOn: $settings.showICloudInSidebar,
-                    disabled: iCloudToggleDisabled
-                )
-
-                rowDivider
-
-                settingRow(
-                    title: Self.allowCollapseTitle,
-                    note: Self.allowCollapseNote,
-                    isOn: allowCollapseBinding
-                )
-
-                groupLabel(Self.workspaceGroupTitle)
-
-                WorkspaceFoldersSettingsRows(model: workspaceFolders, usesDarkChrome: usesDarkChrome)
-
-                // Clear Version History deletes, so it sits in its own group, last.
-                groupLabel(Self.historyGroupTitle)
-
-                clearHistoryRow
             }
         }
         .museModalCard(
@@ -208,20 +227,47 @@ struct SettingsModal: View {
         }
     }
 
-    private var defaultMarkdownRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Self.defaultMarkdownTitle)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(MuseModalChrome.primaryTextColor(usesDarkChrome: usesDarkChrome))
-                Text(defaultMarkdownNote)
-                    .font(.system(size: 11))
-                    .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
-                    .fixedSize(horizontal: false, vertical: true)
+    /// The narrowest the title and note may get with a button beside them. Narrower than this
+    /// (a long German or Spanish button label, or a narrow window) and the button goes under the
+    /// text instead, so neither the label nor the note is squeezed into one word per line.
+    static let actionRowMinimumTextWidth: CGFloat = 160
+
+    /// A row with a title, a note and a button (or status) beside it, or under it when the two
+    /// don't fit side by side. Decided by fit, per language and per status, not by window width.
+    private func actionRow<Control: View>(
+        title: String,
+        note: String,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        let text = VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(MuseModalChrome.primaryTextColor(usesDarkChrome: usesDarkChrome))
+            Text(note)
+                .font(.system(size: 11))
+                .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let control = control()
+        // The text states an ideal width, or its ideal would be the whole note on one line and
+        // side by side would never fit.
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                text.frame(idealWidth: Self.actionRowMinimumTextWidth, maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 12)
+                control.fixedSize()
             }
+            // Under the text the control is capped at the row width (it truncates, never clips).
+            VStack(alignment: .leading, spacing: 8) {
+                text
+                control
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-            Spacer(minLength: 12)
-
+    private var defaultMarkdownRow: some View {
+        actionRow(title: Self.defaultMarkdownTitle, note: defaultMarkdownNote) {
             switch defaultMarkdownApp.status {
             case .isDefault:
                 Label(Self.defaultStatusTitle, systemImage: "checkmark.circle.fill")
@@ -250,19 +296,7 @@ struct SettingsModal: View {
     }
 
     private var clearHistoryRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(Self.clearHistoryTitle)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(MuseModalChrome.primaryTextColor(usesDarkChrome: usesDarkChrome))
-                Text(Self.clearHistoryNote)
-                    .font(.system(size: 11))
-                    .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer(minLength: 12)
-
+        actionRow(title: Self.clearHistoryTitle, note: Self.clearHistoryNote) {
             Button(Self.clearHistoryButtonTitle, role: .destructive) {
                 isConfirmingClearHistory = true
             }

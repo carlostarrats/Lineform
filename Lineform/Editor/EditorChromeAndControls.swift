@@ -243,6 +243,52 @@ extension View {
     }
 }
 
+/// The part of a Muse modal that scrolls when the window is too short for it: as tall as its
+/// content until it reaches `maxHeight`, then it scrolls. A plain ScrollView with a max-height
+/// frame would always take the full max (it is greedy), leaving short content in a tall card.
+///
+/// The scroll view runs `scrollerInset` into the card's trailing padding, and the content is
+/// pinned to the area's own measured width, so the rows are the same width whether or not a
+/// scroller shows. Keep `scrollerInset` above the always-visible scroller's width (~17pt): that
+/// scroller then fits in the margin. Letting the content width follow the scroller or the
+/// measured height re-wraps the text at the threshold and loops (Fable review, 2026-12-27).
+/// The content also gets a few points of room on its other edges (cancelled outside), so
+/// keyboard focus rings on controls flush with the edge aren't clipped.
+struct MuseModalScrollArea<Content: View>: View {
+    var maxHeight: CGFloat
+    var scrollerInset: CGFloat = 0
+    @ViewBuilder var content: Content
+    @State private var contentHeight: CGFloat?
+    @State private var width: CGFloat?
+
+    static var focusRingRoom: CGFloat { 4 }
+
+    var body: some View {
+        let room = Self.focusRingRoom
+        ScrollView(.vertical) {
+            content
+                .frame(width: width, alignment: .leading)
+                .padding(.leading, room)
+                .padding(.vertical, room)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: Self.height(contentHeight: contentHeight, maxHeight: maxHeight + 2 * room))
+        .padding(.leading, -room)
+        .padding(.vertical, -room)
+        .padding(.trailing, -scrollerInset)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// Before the first measurement the area takes the cap; after it, the smaller of the two.
+    static func height(contentHeight: CGFloat?, maxHeight: CGFloat) -> CGFloat {
+        let cap = max(0, maxHeight)
+        guard let contentHeight else { return cap }
+        return min(contentHeight, cap)
+    }
+}
+
 /// The dimming, tap-to-dismiss scrim behind a Muse-style modal (Settings). Shared
 /// chrome — the modal card is layered above it by `museModalLayer`.
 struct MuseModalScrim: View {

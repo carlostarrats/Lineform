@@ -16,6 +16,7 @@ struct AnnouncementModal: View {
     let announcement: Announcement
     let usesDarkChrome: Bool
     let availableWidth: CGFloat
+    var availableHeight: CGFloat = 800
     var onAction: () -> Void
     var onDismiss: () -> Void
 
@@ -23,10 +24,39 @@ struct AnnouncementModal: View {
     static var notNowTitle: String { String(localized: "Not now") }
 
     static func cardWidth(availableWidth: CGFloat) -> CGFloat {
-        min(idealWidth, max(260, availableWidth - 48))
+        min(idealWidth, max(196, availableWidth - 24))
+    }
+
+    /// Card padding (28 × 2), the gap above the buttons (10 + 8), two large buttons and the gap
+    /// between them (~64), plus a 24pt margin above and below the card.
+    static let verticalChrome: CGFloat = 28 * 2 + 18 + 64 + 24 * 2
+    /// Picture, title and body scroll once the window is too short; the buttons stay put.
+    static func messageMaxHeight(availableHeight: CGFloat) -> CGFloat {
+        max(100, availableHeight - verticalChrome)
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            MuseModalScrollArea(
+                maxHeight: Self.messageMaxHeight(availableHeight: availableHeight),
+                scrollerInset: 18
+            ) {
+                message
+            }
+            buttons
+        }
+        .environment(\.colorScheme, usesDarkChrome ? .dark : .light)
+        .museModalCard(
+            width: Self.cardWidth(availableWidth: availableWidth),
+            accessibilityLabel: String(localized: "Announcement: \(announcement.title)"),
+            padding: 28,
+            usesDarkChrome: usesDarkChrome
+        )
+        .onExitCommand(perform: onDismiss)
+        .accessibilityIdentifier("announcement.modal")
+    }
+
+    private var message: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let imageURL = announcement.imageURL {
                 AnnouncementPicture(url: imageURL, description: announcement.imageDescription,
@@ -43,35 +73,30 @@ struct AnnouncementModal: View {
                 .lineSpacing(2)
                 .foregroundStyle(MuseModalChrome.secondaryTextColor(usesDarkChrome: usesDarkChrome))
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 8) {
-                if let label = announcement.actionLabel {
-                    Button(action: onAction) {
-                        Text(verbatim: label).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityAddTraits(.isLink)
-                    .accessibilityIdentifier("announcement.action")
-                }
-                Button(action: onDismiss) {
-                    Text(Self.notNowTitle).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("announcement.notNow")
-            }
-            .padding(.top, 8)
         }
-        .environment(\.colorScheme, usesDarkChrome ? .dark : .light)
-        .museModalCard(
-            width: Self.cardWidth(availableWidth: availableWidth),
-            accessibilityLabel: String(localized: "Announcement: \(announcement.title)"),
-            padding: 28,
-            usesDarkChrome: usesDarkChrome
-        )
-        .onExitCommand(perform: onDismiss)
-        .accessibilityIdentifier("announcement.modal")
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var buttons: some View {
+        VStack(spacing: 8) {
+            if let label = announcement.actionLabel {
+                Button(action: onAction) {
+                    Text(verbatim: label).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+                .accessibilityAddTraits(.isLink)
+                .accessibilityIdentifier("announcement.action")
+            }
+            Button(action: onDismiss) {
+                Text(Self.notNowTitle).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .accessibilityIdentifier("announcement.notNow")
+        }
+        .padding(.top, 8)
     }
 }
 

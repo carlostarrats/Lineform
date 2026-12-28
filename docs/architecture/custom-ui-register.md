@@ -35,7 +35,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 
 | Piece | Imitates / replaces | Where | Why custom | Re-check after an OS redesign |
 | --- | --- | --- | --- | --- |
-| Muse modal (card over a blurred field) | A Settings window, sheets | `Lineform/Editor/EditorChromeAndControls.swift` (`MuseModalChrome`, `MuseModalCard`, `MuseModalScrim`, `MuseModalHeader`, `MuseModalBackdropBlur`) | One look for every in-window modal (`app-integration.md`) | Card corner, shadow, ✕ button, blur, cursor over the scrim |
+| Muse modal (card over a blurred field) | A Settings window, sheets | `Lineform/Editor/EditorChromeAndControls.swift` (`MuseModalChrome`, `MuseModalCard`, `MuseModalScrim`, `MuseModalHeader`, `MuseModalBackdropBlur`, `MuseModalScrollArea`) | One look for every in-window modal (`app-integration.md`) | Card corner, shadow, ✕ button, blur, cursor over the scrim, scroller in a short window |
 | Settings | The native `Settings { }` window | `Lineform/App/SettingsView.swift`, `Lineform/App/WorkspaceFoldersSettingsRows.swift` | Matches every other modal in the app (`app-integration.md`) | Row spacing and switches vs. System Settings; uses the Muse modal above |
 | Connect Your AI | A sheet or Settings pane | `Lineform/AI/ConnectAIView.swift` | Shown exactly like Settings (owner, 2026-11-12) | Same as the Muse modal |
 | ⌘K Jump to File | Spotlight-style palette (no public control) | `Lineform/Editor/QuickOpenPalette.swift`, `museModalLayer` in `Lineform/Editor/EditorContainerView.swift` | No native quick-open control; uses the Muse modal (`search.md`) | Field, result row highlight, card |
@@ -56,7 +56,7 @@ Swept once on 2026-12-01 (Mac `Lineform/`, iPhone `LineformiOS/`, `Packages/Line
 | Preview link button | A toolbar toggle button | `splitScrollLinkButton` in `Lineform/Editor/EditorContainerView.swift` | Floats over the split | Circle, blue wash, struck-through state |
 | Reading Experience panel | The native inspector's surface | `Lineform/ReadingExperience/ReadingExperiencePopover.swift` (`ReadingExperienceInspector`); AI drawer shares the slot (`Lineform/AI/AIDrawer.swift`) | Takes the page colour, own close button | Background, close ✕, header vs. a native inspector |
 | First-launch intro | A welcome window / `NSButton` | `Lineform/App/FirstLaunchIntroOverlay.swift` (`FirstLaunchIntroWindow`, `FirstLaunchIntroStartButtonView`) | The intro art sets the button's shape; hand-drawn button | Button focus ring, hover, keyboard and VoiceOver still work |
-| First-launch welcome and What's New cards | A sheet | `FirstLaunchWelcomeView` in `Lineform/App/FirstLaunchIntroOverlay.swift`, `Lineform/App/WhatsNewCard.swift` | Same card as the iPhone's steps (owner §32) | Card, dim layer, button styles |
+| First-launch welcome and What's New cards | A sheet | `FirstLaunchWelcomeView` in `Lineform/App/FirstLaunchIntroOverlay.swift`, `Lineform/App/WhatsNewCard.swift` | Same card as the iPhone's steps (owner §32) | Card, dim layer, button styles; the welcome card's points scroll in a short window (`MuseModalScrollArea`) |
 | "Saved to Lineform" box | The system "Copied" HUD | `LineformShareMac/ShareViewController.swift`; spec `docs/superpowers/specs/2026-12-01-send-to-lineform-design.md` | No public API for Apple's HUD; built from SF Symbol `checkmark`, system material, system font | Size (one fixed 260 × 140 pt: the share session never resizes it, so the longest failure reason must still fit), corner, material and timing vs. the system HUD |
 
 ## iPhone

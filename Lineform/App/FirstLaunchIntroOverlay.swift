@@ -805,6 +805,17 @@ struct FirstLaunchWelcomeView: View {
     static let blue = Color(red: 0x2F / 255, green: 0x6B / 255, blue: 0xDE / 255)
     static let quietFill = Color(red: 0xE8 / 255, green: 0xE6 / 255, blue: 0xDF / 255)
     static let cardWidth: CGFloat = 400
+    /// Everything on step 1 except the list of points: card padding (26 + 20), the wordmark and
+    /// its gap (45 + 24), the Next button stack and its gap (48 + 26; the hidden Esc button still
+    /// costs the stack's 8pt spacing), the pager (10 + 6), plus a 24pt margin above and below the
+    /// card. The points scroll when the window is shorter than that.
+    static let pointsStepChrome: CGFloat = 26 + 20 + 45 + 24 + 48 + 26 + 10 + 6 + 24 * 2
+    static func pointsMaxHeight(availableHeight: CGFloat) -> CGFloat {
+        max(120, availableHeight - pointsStepChrome)
+    }
+
+    /// The window height the card is shown in, so the points can scroll when it is short.
+    @State private var availableHeight: CGFloat = 800
 
     var body: some View {
         ZStack {
@@ -814,6 +825,7 @@ struct FirstLaunchWelcomeView: View {
                 .accessibilityHidden(true)
             card
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
         .environment(\.colorScheme, .light)
     }
 
@@ -852,12 +864,17 @@ struct FirstLaunchWelcomeView: View {
 
     private var pointsStep: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 18) {
-                ForEach(FirstLaunchWelcomeCopy.points, id: \.symbol) { point in
-                    row(point)
+            MuseModalScrollArea(
+                maxHeight: Self.pointsMaxHeight(availableHeight: availableHeight),
+                scrollerInset: 18
+            ) {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(FirstLaunchWelcomeCopy.points, id: \.symbol) { point in
+                        row(point)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 8) {
                 pill(FirstLaunchWelcomeCopy.next, primary: true) {
                     // Straight to step 2: a crossfade showed both steps over each other.
