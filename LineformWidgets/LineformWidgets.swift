@@ -109,12 +109,15 @@ struct RecentDocumentsView: View {
     }
 
     private func rows(_ documents: [WidgetRecentDocument], compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // A full large widget shares its spare height among the rows, so the gaps are even
+        // instead of all of it collecting under the last row. With fewer rows they stay at the top.
+        let stretch = family == .systemLarge && !compact && documents.count >= WidgetRecents.limit
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(documents.enumerated()), id: \.element.path) { index, document in
                 if index > 0 {
                     Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5)
                 }
-                row(document, compact: compact)
+                row(document, compact: compact, stretch: stretch)
             }
         }
     }
@@ -137,10 +140,11 @@ struct RecentDocumentsView: View {
     }
 
     @ViewBuilder
-    private func row(_ document: WidgetRecentDocument, compact: Bool) -> some View {
+    private func row(_ document: WidgetRecentDocument, compact: Bool, stretch: Bool = false) -> some View {
         let content = rowContent(document)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, compact ? 3 : family == .systemLarge ? 6 : 7)
+            .frame(maxHeight: stretch ? .infinity : nil)
             .contentShape(Rectangle())
         if family == .systemSmall {
             content
