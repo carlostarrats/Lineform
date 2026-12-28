@@ -518,6 +518,36 @@ final class ReadViewTests: XCTestCase {
         XCTAssertEqual(bandTop, line.minY + view.textContainerInset.top, accuracy: 0.5)
     }
 
+    /// With Line focus on, a note that starts with empty lines rests at its top (the drag snap
+    /// leaves it there), and a jump to a heading puts the heading in the band, not above it.
+    func testLineFocusRestsAtTheTopAndAJumpLandsInTheBand() async throws {
+        // Bold markup before the target, so source and rendered offsets drift by many lines.
+        let body = (0..<60).map { "**Line \($0)** of the [document](https://example.com)." }.joined(separator: "\n\n")
+        let text = "\n\n" + body + "\n\n## Late heading\n\nAfter the heading."
+        let view = LineformReadView.make()
+        host(view)
+        var profile = ReadingProfile.original
+        profile.lineFocus = .three
+        view.apply(text: text, profile: profile, documentDirectory: nil)
+        view.isReadMode = true
+        view.layoutIfNeeded()
+
+        let top = -view.adjustedContentInset.top
+        view.contentOffset.y = top
+        let snapped = try XCTUnwrap(view.snappedLineFocusOffset(forTarget: top))
+        XCTAssertEqual(snapped, top, accuracy: 0.5, "resting at the top stays at the top")
+
+        let heading = (text as NSString).range(of: "Late heading").location
+        view.scrollSourceLocationToTop(heading, intoLineFocus: true)
+        view.layoutIfNeeded()
+        let rendered = try XCTUnwrap(view.textStorage.string.range(of: "Late heading").map {
+            NSRange($0, in: view.textStorage.string).location
+        })
+        let line = try XCTUnwrap(ReadLineFragments.fragment(atCharacter: rendered, layoutManager: view.layoutManager))
+        let bandTop = view.contentOffset.y + view.adjustedContentInset.top + view.lineFocusBandOffset
+        XCTAssertEqual(bandTop, line.minY + view.textContainerInset.top, accuracy: 0.5, "the heading is in the band")
+    }
+
     func testTheSpokenWordIsHighlightedInReadOnlyAndADragStopsFollowing() throws {
         let text = "The cat sat.\n\nThe cat ran."
         let view = LineformReadView.make()

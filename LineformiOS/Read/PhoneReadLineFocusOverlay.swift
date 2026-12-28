@@ -45,9 +45,9 @@ extension LineformReadView {
         return state.profile.lineFocus.rawValue
     }
 
-    /// The band's distance below the visible top: the first line's top when Read is at the top.
+    /// The band's distance below the visible top: the first text line's top when Read is at the top.
     var lineFocusBandOffset: CGFloat {
-        let first = ReadLineFragments.fragment(atCharacter: 0, layoutManager: layoutManager)?.minY ?? 0
+        let first = ReadLineFragments.firstTextFragment(layoutManager: layoutManager, maximumTop: bounds.height / 3)?.minY ?? 0
         return textContainerInset.top + first
     }
 
@@ -67,7 +67,7 @@ extension LineformReadView {
             guard glyphs.location <= layoutManager.firstUnlaidGlyphIndex() else { return [] }
             layoutManager.ensureLayout(forGlyphRange: NSRange(location: 0, length: NSMaxRange(glyphs)))
         }
-        return ReadLineFragments.fragments(in: rect, layoutManager: layoutManager, textContainer: textContainer)
+        return ReadLineFragments.fragments(in: rect, layoutManager: layoutManager, textContainer: textContainer, skippingBlankLines: true)
     }
 
     /// Places (or hides) the wash for the current offset. Runs on every scroll.

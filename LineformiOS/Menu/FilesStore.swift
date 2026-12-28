@@ -257,6 +257,8 @@ final class FilesStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let iCloudFolder: @Sendable () -> URL?
     @ObservationIgnored private let deviceFolder: URL
+    /// The files a Trash is moving now (`key` spelling).
+    @ObservationIgnored private var trashesInFlight: Set<String> = []
     @ObservationIgnored private let bookmarks: any WorkspaceBookmarking
     @ObservationIgnored private let fileOperations: any FilesFileOperating
     /// Whether an iCloud item is downloaded and current, and starting its download (the
@@ -887,24 +889,41 @@ final class FilesStore {
         await scanIfVisible()
     }
 
-    /// Moves a file to the Trash through a coordinated move. Folders are never deleted. A location
-    /// whose provider refuses the Trash sets `notice` and throws: the file stays where it is, and
-    /// nothing ever removes it outright. When the file is the open document, the document keeps
-    /// its text on screen and lets go of the path (`OpenDocument.fileWasTrashed(at:)`).
+    /// Moves a file to the Trash. Folders are never deleted. A location whose provider refuses the
+    /// Trash sets `notice` and throws: the file stays where it is, and nothing ever removes it
+    /// outright. When the file is the open document, its typing reaches the file first, and the
+    /// document keeps its text on screen and lets go of the path (`OpenDocument.fileWasTrashed(at:)`).
     func trash(_ item: OutlineFileTreeItem) async throws {
         guard Self.canTrash(item) else { throw FilesStoreError.folderCannotBeDeleted }
         guard !Self.isPlaceholder(item) else { throw refuseStillDownloading(item) }
-        let source = item.url
+        // A second tap while the first Trash runs would only report a spurious failure. Keyed
+        // without resolving symlinks, which a file already gone can't do, before any await.
+        let tapKey = item.url.standardizedFileURL.path
+        guard trashesInFlight.insert(tapKey).inserted else { return }
+        defer { trashesInFlight.remove(tapKey) }
+        var source = item.url
+        // Decided once, while the file exists: after the Trash a path can no longer be resolved,
+        // so a spelling difference (/var vs /private/var) could miss the open document.
+        var trashedOpenURL: URL?
+        if let document = openDocument, let open = document.url, Self.key(open) == Self.key(source) {
+            // Disk has everything before the file goes, and no autosave is waiting to write it back.
+            await document.flush()
+            // That save may have renamed the file from its new first line: trash it where it is.
+            if let now = document.url { source = now }
+            trashedOpenURL = document.url
+        }
         do {
-            // On the main actor, for the same reason as `rename`: no autosave can write the file
-            // back between the Trash and the document letting go.
-            try Self.coordinatedTrash(source, using: fileOperations)
+            try await Self.trashOffMain(source, using: fileOperations)
         } catch {
             log.error("Trash failed: \(error.localizedDescription, privacy: .public)")
             notice = String(localized: "Couldn’t move “\(item.name)” to the Trash.")
             throw error
         }
-        openDocument?.fileWasTrashed(at: item.url)
+        // Only if the document still holds that file: the writer may have opened another note
+        // while the Trash ran, and that one must not be let go of.
+        if let trashedOpenURL, let document = openDocument, document.url == trashedOpenURL {
+            document.fileWasTrashed(at: trashedOpenURL)
+        }
         await scanIfVisible()
     }
 
@@ -1165,22 +1184,16 @@ final class FilesStore {
         if let error = coordinationError ?? moveError { throw error }
     }
 
-    /// A move to the Trash, coordinated `.forMoving`. The open document's presenter relinquishes
-    /// the file, finds it gone, and detaches (its delete rule) rather than following it into the
-    /// Trash, so no move is announced.
-    nonisolated static func coordinatedTrash(_ url: URL, using operations: any FilesFileOperating) throws {
-        var coordinationError: NSError?
-        var trashError: Error?
-        NSFileCoordinator(filePresenter: nil).coordinate(
-            writingItemAt: url, options: .forMoving, error: &coordinationError
-        ) { trashURL in
-            do {
-                try operations.trashItem(at: trashURL)
-            } catch {
-                trashError = error
-            }
-        }
-        if let error = coordinationError ?? trashError { throw error }
+    /// A move to the Trash, off the main thread and never inside a coordinator of ours. On iOS
+    /// `FileManager.trashItem` coordinates the move itself (the File Provider's own `.forMoving`
+    /// from the file to the Trash), so the open document's presenter still hears it and lets go.
+    /// Wrapped in our `.forMoving` claim, that inner coordination waited on our claim forever:
+    /// Move to Trash froze the app (2026-12-28; the tests' recording double never coordinates, so
+    /// they passed). Like `setUbiquitous`, it never runs on the main thread.
+    nonisolated static func trashOffMain(_ url: URL, using operations: any FilesFileOperating) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try operations.trashItem(at: url)
+        }.value
     }
 
     // MARK: - Paths

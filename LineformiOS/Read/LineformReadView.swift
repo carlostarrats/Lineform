@@ -95,6 +95,9 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         var onVisibleTopSourceLocationChanged: ((Int) -> Void)?
         var lastReportedVisibleTop: Int?
         var pendingScrollSourceLocation: Int?
+        /// The pending scroll is a jump (Outline, Search): with Line focus on, its line lands in
+        /// the band rather than at the top, where the wash dimmed the heading just jumped to.
+        var pendingScrollIntoLineFocus = false
         /// Made by a switch into Read: kept invisible until the kept place is scrolled to.
         var revealsOnPosition = false
         /// An offset set from code while the layout below it may still grow `contentSize`; the
@@ -1279,8 +1282,9 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
     /// Parks the source line at or above `location` at the top of the page (8 pt below it, as on
     /// the Mac), with sub-line precision. Before the view has a size or a render, the request
     /// waits and is retried from layout. Never selects text.
-    func scrollSourceLocationToTop(_ location: Int) {
+    func scrollSourceLocationToTop(_ location: Int, intoLineFocus: Bool = false) {
         state.pendingScrollSourceLocation = location
+        state.pendingScrollIntoLineFocus = intoLineFocus
         applyPendingScrollIfPossible()
     }
 
@@ -1292,9 +1296,11 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
               bounds.height > 1
         else { return }
         state.pendingScrollSourceLocation = nil
+        let intoLineFocus = state.pendingScrollIntoLineFocus
+        state.pendingScrollIntoLineFocus = false
         state.isRestoringPosition = true
         defer { state.isRestoringPosition = false }
-        performScrollToSourceLocation(target)
+        performScrollToSourceLocation(target, intoLineFocus: intoLineFocus)
         revealIfHeld()
     }
 
@@ -1321,7 +1327,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
     /// The longest a switch into Read keeps the new view hidden while its render and place land.
     static let positionWaitLimit: TimeInterval = 0.6
 
-    private func performScrollToSourceLocation(_ target: Int) {
+    private func performScrollToSourceLocation(_ target: Int, intoLineFocus: Bool = false) {
         // `ModePositionKeeper.pageTop`: the page's very top.
         guard target >= 0, textStorage.length > 0 else {
             setContentOffsetY(topContentOffsetY)
@@ -1334,8 +1340,14 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
                 forCharacterRange: NSRange(location: renderedIndex, length: 1),
                 actualCharacterRange: nil
             )
-            let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
-            targetTop = max(0, rect.minY + textContainerInset.top - Self.scrollTopMargin)
+            if intoLineFocus, lineFocusLineCount > 0, glyphRange.location < layoutManager.numberOfGlyphs {
+                // A jump with Line focus on puts the target's line in the band, not above it.
+                let line = layoutManager.lineFragmentRect(forGlyphAt: glyphRange.location, effectiveRange: nil)
+                targetTop = line.minY + textContainerInset.top - lineFocusBandOffset
+            } else {
+                let rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+                targetTop = max(0, rect.minY + textContainerInset.top - Self.scrollTopMargin)
+            }
         } else {
             targetTop = 0
         }
@@ -1343,6 +1355,7 @@ final class LineformReadView: UITextView, MeasuredSafeAreaPage {
         let contentHeight = layoutManager.usedRect(for: textContainer).height + textContainerInset.top + textContainerInset.bottom
         let maximumY = max(topContentOffsetY, contentHeight + adjustedContentInset.bottom - bounds.height)
         setContentOffsetY(min(max(topContentOffsetY, targetTop - adjustedContentInset.top), maximumY))
+        if intoLineFocus { updateLineFocus() }
     }
 
     // MARK: - Tables

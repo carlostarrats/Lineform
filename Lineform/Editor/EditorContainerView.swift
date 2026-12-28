@@ -1051,7 +1051,8 @@ struct EditorContainerView: View {
                     SettingsModal(
                         settings: settings,
                         usesDarkChrome: theme.usesDarkChrome,
-                        availableWidth: geometry.size.width
+                        availableWidth: geometry.size.width,
+                        availableHeight: geometry.size.height
                     ) {
                         presentedAppModal = nil
                     }
@@ -1082,6 +1083,7 @@ struct EditorContainerView: View {
                         announcement: announcement,
                         usesDarkChrome: theme.usesDarkChrome,
                         availableWidth: geometry.size.width,
+                        availableHeight: geometry.size.height,
                         onAction: { announcementStore.performAction(for: announcement) },
                         onDismiss: { announcementStore.dismiss(announcement) }
                     )

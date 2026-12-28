@@ -482,7 +482,11 @@ struct OutlineSidebarView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             Self.rememberColumnWidth(width)
         }
-        .accessibilityLabel(String(localized: "Document outline"))
+        // A container element first: a label on a plain stack is copied onto every child, which
+        // made VoiceOver call the Files, Markdown Basics and Settings buttons "Document outline".
+        // The group holds every tab, so it is named for what it is.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Sidebar"))
         .onChange(of: hasHistory) { _, nowHasHistory in
             guard !nowHasHistory else { return }
             selectedTab = OutlineSidebarTab.tabAfterHistoryDisappears(selected: selectedTab, previous: tabBeforeHistory)

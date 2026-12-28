@@ -156,6 +156,13 @@ final class ModePositionKeeper {
         return view.contentOffset.y <= -view.adjustedContentInset.top + 1
     }
 
+    /// A jump (Outline, Search): as `restore`, but in Read with Line focus on the line lands in
+    /// the band, not above it in the wash.
+    func jump(to location: Int, in mode: EditorDisplayMode) {
+        guard mode == .read, location != Self.pageTop else { return restore(location, in: mode) }
+        reader?.scrollSourceLocationToTop(max(0, location), intoLineFocus: true)
+    }
+
     /// Scrolls the surfaces of `mode` so `location` is at the top (`pageTop`: the page's top).
     func restore(_ location: Int, in mode: EditorDisplayMode) {
         if location == Self.pageTop {

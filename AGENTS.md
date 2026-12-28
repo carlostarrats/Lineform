@@ -219,6 +219,7 @@ reasoning is in `docs/architecture/invariants.md` and the area file named in the
 - `Packages/LineformCore` is shared by both apps. It never imports SwiftUI, Cocoa or WebKit, uses AppKit/UIKit only under `Platform/` or `Markdown/Rendering/` inside `#if os(macOS)`, and never depends on the app (`PackagePurityTests`). Rules for access control, strings, render golden and gates: `docs/architecture/shared-package.md`.
 - Never link `LineformCoreTestSupport` into `LineformTests` or `LineformiOSTests`.
 - iPhone Debug has no iCloud (same as Mac); don't add it. The iPhone editor stays TextKit 1.
+- iPhone Files Trash (`FilesStore.trash`) runs off the main thread and is never wrapped in a coordinator of ours: `FileManager.trashItem` coordinates itself through the File Provider, and nesting it in our `.forMoving` claim froze the app (2026-12-28). Rename and moves stay coordinated. `FilesStoreTests` uses `CoordinatingTrashOperations`, which hangs if it is re-wrapped.
 
 ## iCloud storage
 

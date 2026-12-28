@@ -154,8 +154,8 @@ slides (owner, 2026-11-27; `OrientationGate`).
   handles are the highlighter's blue (`HighlighterSelection.caretColor`, both apps); the AccentColor
   asset makes untinted system controls Lineform blue (Preview's link button and the sliders keep
   system blue).
-  Pages reach the editor only through `EditorCommands`, each command ONE undo step. Files rename,
-  Trash and moves between iCloud and On My iPhone are coordinated (`.forMoving`), never replacing,
+  Pages reach the editor only through `EditorCommands`, each command ONE undo step. Files rename
+  and moves between iCloud and On My iPhone are coordinated (`.forMoving`; Trash coordinates itself), never replacing,
   unlike the Mac (ruling in `docs/architecture/files-sidebar.md`); Trash is `trashItem` only, and
   nothing is scanned until Files or a file search is on screen. Find & Replace lives in Files'
   search (never a bar on the page), in option C's one white card (field and replace row inside, a
@@ -621,7 +621,11 @@ lives in a lazily made `State` object (`testFactoryPathHasEveryDefault`).
   linked scroll): `ReadLineFocusOverlay` washes all but the band, kept at the bounds on every
   scroll; `scrollViewWillEndDragging` adjusts the target so a line top meets the band; a tap moves
   a line in (not on a box, link, pill or table box); ↑ / ↓ on a hardware keyboard step a line; the
-  text container's bottom inset adds the room for the last line.
+  text container's bottom inset adds the room for the last line. Outline and Search jumps go
+  through `ModePositionKeeper.jump`, which with Line focus on puts the target's line in the band
+  (`intoLineFocus`), clamped against the laid-out page like the plain jump; a plain jump parks
+  the heading above the band, where it stayed dimmed (2026-12-28). Mode switches still use
+  `restore`. The Mac needs no flag: its jump parks the heading 8 pt down, inside the band.
 - **Word highlight** (Read only): `PhoneReadSpokenWordHighlight.swift`, the Mac's behaviour
   (`editor-behavior.md` § Read-aloud word highlight); `DocumentScreen` passes
   `ExportCommands.speechForReading` only outside Preview. All of its state is in `State`
@@ -1447,8 +1451,13 @@ puts the keyboard away first.
   before. Scans run off the main thread with `OutlineFileScanner` (placeholders under their real
   names, one row when the real file is there too; `.Trash` never), latest wins. A sort or Show
   Hidden Folders change (both in Settings) re-scans.
-- **Coordinated:** rename, Trash and moves go through `NSFileCoordinator` with `.forMoving`, on the
-  main actor like OpenDocument's own writes. The open document follows a rename or move and lets go
+- **Coordinated:** rename and moves go through `NSFileCoordinator` with `.forMoving`, on the
+  main actor like OpenDocument's own writes. Trash is NOT wrapped (2026-12-28): on iOS
+  `trashItem` coordinates the move itself through the File Provider, and inside our claim it
+  waited forever, freezing the app on Move to Trash. It runs off the main thread after the open
+  document flushes, and its own coordination still reaches the presenter. Don't re-wrap it; a
+  test double that skips coordination can't catch this, so `FilesStoreTests` uses `CoordinatingTrashOperations`, which coordinates like the File Provider (a re-wrap hangs it).
+  The open document follows a rename or move and lets go
   of a trashed file (`fileWasTrashed(at:)`). Trash is `FileManager.trashItem` only: a refusal shows
   "Couldn’t move “%@” to the Trash." and the file stays. There is no `removeItem` path.
 - **Workspace Folders** (2026-11-27, `docs/superpowers/specs/2026-11-27-workspace-folders-design.md`

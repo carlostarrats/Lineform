@@ -1,5 +1,10 @@
 import CoreGraphics
 import XCTest
+#if canImport(AppKit)
+import AppKit
+#else
+import UIKit
+#endif
 @testable import LineformCore
 
 /// The Line focus band covers whole lines (never part of one), settles on a line's top, and
@@ -41,5 +46,36 @@ final class LineFocusBandTests: XCTestCase {
         XCTAssertFalse(wash.contains { $0.intersects(band) })
         XCTAssertLessThan(LineFocusBand.washOpacity(isDark: false, increasesContrast: true),
                           LineFocusBand.washOpacity(isDark: false, increasesContrast: false))
+    }
+
+    /// Line focus counts lines of text: the empty line between blocks is not one, and a note
+    /// that starts with empty lines has its home on the first line of text, so resting at the
+    /// top never snaps the page down.
+    func testBlankLinesAreNotCountedAndTheHomeIsTheFirstTextLine() throws {
+        let storage = NSTextStorage(string: "\n\nHello world\n\nSecond paragraph\n")
+        let layoutManager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 600, height: 10_000))
+        layoutManager.addTextContainer(container)
+        storage.addLayoutManager(layoutManager)
+        layoutManager.ensureLayout(for: container)
+        let page = CGRect(x: 0, y: 0, width: 600, height: 10_000)
+
+        let all = ReadLineFragments.fragments(in: page, layoutManager: layoutManager, textContainer: container)
+        let text = ReadLineFragments.fragments(in: page, layoutManager: layoutManager, textContainer: container,
+                                               skippingBlankLines: true)
+        XCTAssertEqual(all.count, 5)
+        XCTAssertEqual(text.count, 2, "only the two lines with words")
+
+        let home = try XCTUnwrap(ReadLineFragments.firstTextFragment(layoutManager: layoutManager, maximumTop: 300))
+        XCTAssertEqual(home, text[0])
+        XCTAssertEqual(LineFocusBand.snappedAnchor(fragments: text, proposedAnchorY: home.minY), home.minY)
+
+        // Text too far down: the home stays at the first line, so the band never leaves the screen.
+        XCTAssertEqual(ReadLineFragments.firstTextFragment(layoutManager: layoutManager, maximumTop: 10), all[0])
+
+        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: "\n\n")
+        layoutManager.ensureLayout(for: container)
+        XCTAssertEqual(ReadLineFragments.firstTextFragment(layoutManager: layoutManager, maximumTop: 300)?.minY, 0,
+                       "a blank note falls back to its first line")
     }
 }

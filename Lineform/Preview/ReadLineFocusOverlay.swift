@@ -29,9 +29,11 @@ extension MarkdownPreviewTextView {
         return profileForDrawing.lineFocus.rawValue
     }
 
-    /// The band's top in the clip view: the first line's top when Read is at the top.
+    /// The band's top in the clip view: the first text line's top when Read is at the top.
     var lineFocusBandTop: CGFloat {
-        guard let layoutManager, let first = ReadLineFragments.fragment(atCharacter: 0, layoutManager: layoutManager) else {
+        guard let layoutManager, let first = ReadLineFragments.firstTextFragment(
+            layoutManager: layoutManager, maximumTop: (enclosingScrollView?.contentView.bounds.height ?? 0) / 3
+        ) else {
             return textContainerOrigin.y
         }
         return textContainerOrigin.y + first.minY
@@ -47,7 +49,7 @@ extension MarkdownPreviewTextView {
         guard let layoutManager, let textContainer, let clip = enclosingScrollView?.contentView else { return [] }
         _ = overlayWindow()
         let rect = CGRect(x: 0, y: max(0, y - before), width: max(1, textContainer.size.width), height: clip.bounds.height + before)
-        return ReadLineFragments.fragments(in: rect, layoutManager: layoutManager, textContainer: textContainer)
+        return ReadLineFragments.fragments(in: rect, layoutManager: layoutManager, textContainer: textContainer, skippingBlankLines: true)
     }
 
     /// Places (or hides) the wash for the current scroll position.
