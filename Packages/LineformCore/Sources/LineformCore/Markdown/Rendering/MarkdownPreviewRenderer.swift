@@ -920,13 +920,18 @@ public struct MarkdownPreviewRenderer {
                 // every paragraph gap. It keeps a short line of its own instead.
                 // After a block that ends without a gap of its own (a list, a quote), the blank
                 // line carries the paragraph gap so the next block doesn't sit on it.
-                let previousGap = output.length > 0
-                    ? (output.attribute(.paragraphStyle, at: output.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
-                    : 0
+                // TextKit draws a paragraph's spacing from its FIRST character, so read the
+                // style there: a code block's separator carries spacing only on its newline.
+                var previousGap: CGFloat = 0
+                if output.length > 0 {
+                    let paragraph = (output.string as NSString).paragraphRange(for: NSRange(location: output.length - 1, length: 0))
+                    previousGap = (output.attribute(.paragraphStyle, at: paragraph.location, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+                }
                 lineTerminatorAttributes = blankLineAttributes(
                     activeBodyAttributes,
                     profile: profile,
-                    extra: previousGap > 0 ? 0 : CGFloat(profile.paragraphSpacing)
+                    extra: previousGap > 0 ? 0 : CGFloat(profile.paragraphSpacing),
+                    previousGap: previousGap
                 )
             } else {
                 output.append(inlineWithMath(
@@ -1313,6 +1318,7 @@ public struct MarkdownPreviewRenderer {
     static let minorHeadingSpaceAbove: CGFloat = 0.32
     static let titleSpaceBelow: CGFloat = 0.35
     static let blankLineHeight: CGFloat = 0.19
+    static let minimumBlockGap: CGFloat = 0.45
     static let listItemGap: CGFloat = 0.13
 
     private static func bodyLineHeight(_ profile: ReadingProfile) -> CGFloat {
@@ -1322,9 +1328,16 @@ public struct MarkdownPreviewRenderer {
     private func blankLineAttributes(
         _ attributes: [NSAttributedString.Key: Any],
         profile: ReadingProfile,
-        extra: CGFloat = 0
+        extra: CGFloat = 0,
+        previousGap: CGFloat = 0
     ) -> [NSAttributedString.Key: Any] {
-        let height = (Self.bodyLineHeight(profile) * Self.blankLineHeight).rounded() + extra
+        // Never less than `minimumBlockGap` of a line in all, so a Block Spacing of 0 still
+        // separates paragraphs.
+        let line = Self.bodyLineHeight(profile)
+        let height = max(
+            (line * Self.blankLineHeight).rounded() + extra,
+            (line * Self.minimumBlockGap).rounded() - previousGap
+        )
         let paragraph = PlatformMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1
         paragraph.minimumLineHeight = height

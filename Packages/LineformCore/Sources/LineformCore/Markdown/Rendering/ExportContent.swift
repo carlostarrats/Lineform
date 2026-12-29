@@ -141,7 +141,7 @@ public enum ExportContent {
         appVersion: String
     ) -> NSAttributedString {
         let content = paper.contentSize(preset: preset)
-        return MarkdownPreviewRenderer().render(
+        let rendered = MarkdownPreviewRenderer().render(
             text,
             profile: preset.exportReadingProfile(basedOn: profile),
             columnWidth: content.width,
@@ -154,6 +154,23 @@ public enum ExportContent {
             headingScale: preset.exportHeadingScale(basedOn: profile),
             displayMetrics: RenderDisplayMetrics(scale: 2, visibleViewportHeight: content.height)
         )
+        return boldingLighterWeights(rendered)
+    }
+
+    /// RTF readers outside Apple know only regular and bold, and Cocoa writes `\b` only for a face
+    /// that reports bold: Read's medium headings would arrive as large regular text. Every weighted
+    /// run that isn't already bold becomes the face's bold in RTF.
+    static func boldingLighterWeights(_ rendered: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: rendered)
+        result.enumerateAttribute(.font, in: NSRange(location: 0, length: result.length)) { value, range, _ in
+            guard let font = value as? PlatformFont else { return }
+            let traits = CTFontGetSymbolicTraits(font as CTFont)
+            guard !traits.contains(.traitBold),
+                  let weight = (CTFontCopyTraits(font as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
+                  weight.doubleValue > 0.1 else { return }
+            result.addAttribute(.font, value: lineformFont(font, adding: .bold), range: range)
+        }
+        return result
     }
 
     /// The document as RTF data. Pure attributed-string serialization — no print subsystem.

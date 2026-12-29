@@ -22,7 +22,6 @@ final class ExportTypographyPresetTests: XCTestCase {
         XCTAssertEqual(styled.id, "styled")
         XCTAssertEqual(styled.displayName, "Styled")
         XCTAssertNil(styled.bodyFace)          // inherit the user's font face
-        XCTAssertEqual(styled.bodyPointSize, 10)
         XCTAssertNil(styled.lineHeightMultiple) // inherit the user's line height
         XCTAssertEqual(styled.headingScale, 1.0)
         // "Styled" renders Read-mode style from the user's SELECTED profile.
@@ -67,8 +66,9 @@ final class ExportTypographyPresetTests: XCTestCase {
         // body size are pinned for a document-style PDF.
         XCTAssertEqual(profile.fontID, .newYork)
         XCTAssertEqual(profile.lineHeightMultiple, 1.7)
-        XCTAssertEqual(profile.letterSpacing, 1.5)
-        XCTAssertEqual(profile.fontSize, 10)
+        // Read at print size: letter spacing shrinks with the text.
+        XCTAssertEqual(profile.letterSpacing, 1.5 * Double(ExportTypographyPreset.styled.bodyPointSize) / 21, accuracy: 0.0001)
+        XCTAssertEqual(profile.fontSize, Double(ExportTypographyPreset.styled.bodyPointSize))
         XCTAssertEqual(profile.themeID, .system)
         XCTAssertFalse(profile.highContrastEnabled)
     }

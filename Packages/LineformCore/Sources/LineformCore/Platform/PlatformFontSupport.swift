@@ -34,6 +34,16 @@ public func lineformFont(_ font: PlatformFont, adding trait: PlatformFontTrait) 
     #else
     let added: UIFontDescriptor.SymbolicTraits = trait == .bold ? .traitBold : .traitItalic
     let traits = font.fontDescriptor.symbolicTraits.union(added)
+    // A medium/semibold system face (a Read heading) loses its weight to `withSymbolicTraits`
+    // on New York and SF Mono: rebuild it from the system font at that weight, then add italic.
+    let family = CTFontCopyFamilyName(font as CTFont) as String
+    if trait == .italic, let design = systemDesign(forFamily: family),
+       let weight = (CTFontCopyTraits(font as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
+       weight.doubleValue != 0,
+       let designed = UIFont.systemFont(ofSize: font.pointSize, weight: UIFont.Weight(CGFloat(weight.doubleValue)))
+        .fontDescriptor.withDesign(design)?.withSymbolicTraits(traits) {
+        return UIFont(descriptor: designed, size: font.pointSize)
+    }
     guard let descriptor = font.fontDescriptor.withSymbolicTraits(traits) else { return font }
     return UIFont(descriptor: descriptor, size: font.pointSize)
     #endif
@@ -69,7 +79,7 @@ private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> Pl
     // System faces (SF Pro, New York, SF Mono) ignore a weight added to their named descriptor
     // (New York stayed Regular, so headings fell back to Bold): rebuild them from the system font
     // at that weight in the same design.
-    var descriptor: NSFontDescriptor
+    let descriptor: NSFontDescriptor
     if let design = systemDesign(forFamily: family),
        let designed = NSFont.systemFont(ofSize: font.pointSize, weight: NSFont.Weight(systemWeight))
         .fontDescriptor.withDesign(design) {
@@ -77,23 +87,16 @@ private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> Pl
     } else {
         descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: weightTraits])
     }
-    if font.fontDescriptor.symbolicTraits.contains(.italic) {
-        descriptor = descriptor.withSymbolicTraits(.italic)
-    }
     let candidate = NSFont(descriptor: descriptor, size: font.pointSize)
     #else
     let weightTraits: [UIFontDescriptor.TraitKey: Any] = [.weight: systemWeight]
-    var descriptor: UIFontDescriptor
+    let descriptor: UIFontDescriptor
     if let design = systemDesign(forFamily: family),
        let designed = UIFont.systemFont(ofSize: font.pointSize, weight: UIFont.Weight(systemWeight))
         .fontDescriptor.withDesign(design) {
         descriptor = designed
     } else {
         descriptor = UIFontDescriptor(fontAttributes: [.family: family, .traits: weightTraits])
-    }
-    if font.fontDescriptor.symbolicTraits.contains(.traitItalic),
-       let italic = descriptor.withSymbolicTraits(.traitItalic) {
-        descriptor = italic
     }
     let candidate: UIFont? = UIFont(descriptor: descriptor, size: font.pointSize)
     #endif
@@ -102,7 +105,14 @@ private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> Pl
        (CTFontCopyFamilyName(candidate as CTFont) as String) == family,
        let weight = (CTFontCopyTraits(candidate as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
        abs(CGFloat(weight.doubleValue) - systemWeight) < 0.04 {
-        return candidate
+        // The upright face first, then italic through `lineformFont`, which keeps the weight
+        // (adding italic to the weighted descriptor gave SF Pro's Bold Italic on the Mac).
+        #if os(macOS)
+        let isItalic = font.fontDescriptor.symbolicTraits.contains(.italic)
+        #else
+        let isItalic = font.fontDescriptor.symbolicTraits.contains(.traitItalic)
+        #endif
+        return isItalic ? lineformFont(candidate, adding: .italic) : candidate
     }
     return lineformFont(font, adding: .bold)
 }
