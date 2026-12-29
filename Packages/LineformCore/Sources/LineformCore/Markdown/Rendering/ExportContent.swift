@@ -50,7 +50,7 @@ public enum ExportContent {
             highlightsCode: false,
             documentDirectory: documentDirectory,
             imageProvider: imageProvider,
-            headingScale: preset.headingScale,
+            headingScale: preset.exportHeadingScale(basedOn: profile),
             displayMetrics: displayMetrics
         )
     }
@@ -151,7 +151,7 @@ public enum ExportContent {
             appVersion: appVersion,
             fitTablesToWidth: true,
             imagesAsText: true,
-            headingScale: preset.headingScale,
+            headingScale: preset.exportHeadingScale(basedOn: profile),
             displayMetrics: RenderDisplayMetrics(scale: 2, visibleViewportHeight: content.height)
         )
     }

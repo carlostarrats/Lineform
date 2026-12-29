@@ -91,17 +91,13 @@ public enum MarkdownTextStyle {
         return (1...6).contains(level) ? boosts[level - 1] : 0
     }
 
-    /// A heading's font: the body face, bold, at body size plus `headingSizeBoost` times
-    /// `scale`. Atkinson's title (`#`) is a lighter bold; every other font keeps its bold.
+    /// A heading's font: the body face at semibold (`lineformSemibold`), at body size plus
+    /// `headingSizeBoost` times `scale`.
     public static func headingFont(level: Int, profile: ReadingProfile, scale: CGFloat = 1) -> PlatformFont {
         let bodyFont = FontOption.resolved(for: profile.fontID).resolvedFont(size: CGFloat(profile.fontSize))
-        let bold = lineformFont(bodyFont, adding: .bold)
-        let font = lineformFont(bold, resizedTo: bodyFont.pointSize + headingSizeBoost(level: level) * scale)
-        if level == 1, AtkinsonNextFace.isNext(font),
-           let lighter = AtkinsonNextFace.font(size: font.pointSize, baseWeight: AtkinsonNextFace.titleWeight) {
-            return lighter
-        }
-        return font
+        // Resize first, then weight: an Atkinson resize rebuilds a bold-reporting face at full bold.
+        let sized = lineformFont(bodyFont, resizedTo: bodyFont.pointSize + headingSizeBoost(level: level) * scale)
+        return lineformSemibold(sized)
     }
 
     public static func headingParagraphStyle(

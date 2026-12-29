@@ -39,6 +39,44 @@ public func lineformFont(_ font: PlatformFont, adding trait: PlatformFontTrait) 
     #endif
 }
 
+/// `font` at a semibold weight, keeping its face, size and italic: the weight Read uses for
+/// headings and bold text (owner, 2026-12-29: full bold read too heavy). Faces with a real
+/// semibold (SF Pro, New York, SF Mono) and Atkinson Next (variable, 600) get it; a face without
+/// one (OpenDyslexic, Comic Sans) keeps its bold, so it never comes out regular.
+public func lineformSemibold(_ font: PlatformFont) -> PlatformFont {
+    if AtkinsonNextFace.isNext(font) {
+        let traits = AtkinsonNextFace.traits(of: font)
+        return AtkinsonNextFace.font(
+            size: font.pointSize, baseWeight: AtkinsonNextFace.titleWeight, italic: traits.italic
+        ) ?? lineformFont(font, adding: .bold)
+    }
+    let family = CTFontCopyFamilyName(font as CTFont) as String
+    #if os(macOS)
+    let weightTraits: [NSFontDescriptor.TraitKey: Any] = [.weight: NSFont.Weight.semibold.rawValue]
+    var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
+    if font.fontDescriptor.symbolicTraits.contains(.italic) {
+        descriptor = descriptor.withSymbolicTraits(.italic)
+    }
+    let candidate = NSFont(descriptor: descriptor, size: font.pointSize)
+    #else
+    let weightTraits: [UIFontDescriptor.TraitKey: Any] = [.weight: UIFont.Weight.semibold.rawValue]
+    var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
+    if font.fontDescriptor.symbolicTraits.contains(.traitItalic),
+       let italic = descriptor.withSymbolicTraits(.traitItalic) {
+        descriptor = italic
+    }
+    let candidate: UIFont? = UIFont(descriptor: descriptor, size: font.pointSize)
+    #endif
+    // Only a true semibold of the same family counts; anything else keeps the face's bold.
+    if let candidate,
+       (CTFontCopyFamilyName(candidate as CTFont) as String) == family,
+       let weight = (CTFontCopyTraits(candidate as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
+       (0.2...0.4).contains(CGFloat(weight.doubleValue)) {
+        return candidate
+    }
+    return lineformFont(font, adding: .bold)
+}
+
 /// `font` at `size`, keeping its face. For Atkinson Hyperlegible Next the face is rebuilt at the
 /// new size so its weight step follows the size it is drawn at.
 public func lineformFont(_ font: PlatformFont, resizedTo size: CGFloat) -> PlatformFont {

@@ -447,3 +447,7 @@ not on screen until layout ends). The Mac offer waits for the window to be visib
 URL to arrive (`offerConvertingLargeImagesSoon`): `documentURL` is nil when `makeNSView` runs.
 Code: `Lineform/Editor/LineformTextView+LargeImages.swift`,
 `LineformiOS/Editor/LineformiOSTextView+LargeImages.swift`. Spec § Large embedded images.
+
+## Read typography polish (2026-12-29)
+
+Owner direction after comparing a Claude text-to-PDF: use the reader's chosen font better, never swap it (no serif-heading pairing). Headings and `**bold**` are semibold (`lineformSemibold`; faces without a semibold — OpenDyslexic, Comic Sans — keep bold). A blank source line draws as a short line (0.3 × body) instead of a full empty line, which had doubled every paragraph gap; after a list or quote it also carries the paragraph gap. Headings get 0.8 × body above (`#`/`##`, 0.5 × for smaller) and half the paragraph gap below, none above the document's first line. List columns scale with the body size and items have 0.2 × body between them. Line height and paragraph spacing stay the reader's settings.

@@ -56,14 +56,15 @@ public struct ExportTypographyPreset: Identifiable, Sendable {
         rendersMarkdown: false
     )
 
-    /// Styled PDF: renders using the user's SELECTED reading style profile — their font face and
-    /// line height (`nil` = inherit) — but at the same small document body size so it still fits a
-    /// normal amount of text per page. The page always stays light with dark ink.
+    /// Styled PDF: Read mode at print size (owner, 2026-12-29: "the PDF should look like Read").
+    /// The user's SELECTED reading style — font face and line height (`nil` = inherit) — with the
+    /// body at 11 pt and Read's heading steps and spacing scaled by the same factor
+    /// (`printScale(basedOn:)`). The page always stays light with dark ink.
     public static let styled = ExportTypographyPreset(
         id: "styled",
         displayName: "Styled",
         bodyFace: nil,
-        bodyPointSize: 10,
+        bodyPointSize: 11,
         lineHeightMultiple: nil,
         headingScale: 1.0,
         pageMargins: PlatformEdgeInsets(top: 72, left: 72, bottom: 72, right: 72),
@@ -83,10 +84,28 @@ public struct ExportTypographyPreset: Identifiable, Sendable {
     /// theme + no high contrast + the preset body size, and override face/line-height only when
     /// the preset declares them. `headingScale` and `pageMargins` are NOT ReadingProfile fields;
     /// they are threaded separately (renderer heading scale + DocumentExportRenderer margins).
+    /// How much smaller the printed text is than the profile's Read text: 1 for the raw-source
+    /// Normal preset, which has no Read look to follow.
+    public func printScale(basedOn base: ReadingProfile) -> CGFloat {
+        let source = inheritsUserProfile ? base : .original
+        guard rendersMarkdown, source.fontSize > 0 else { return 1 }
+        return bodyPointSize / CGFloat(source.fontSize)
+    }
+
+    /// The heading-step multiplier for this export: the preset's own times `printScale`, so a
+    /// printed heading keeps Read's size relative to its body.
+    public func exportHeadingScale(basedOn base: ReadingProfile) -> CGFloat {
+        headingScale * printScale(basedOn: base)
+    }
+
     public func exportReadingProfile(basedOn base: ReadingProfile) -> ReadingProfile {
         // "Normal" ignores the user's reading profile completely and renders plain markdown from the
         // neutral defaults; "Styled" carries the user's SELECTED profile through.
         var copy = inheritsUserProfile ? base : .original
+        // Read's point-valued spacing shrinks with the text, so the page is Read scaled down.
+        let scale = printScale(basedOn: base)
+        copy.paragraphSpacing *= Double(scale)
+        copy.letterSpacing *= Double(scale)
         copy.themeID = .system
         copy.highContrastEnabled = false
         // A PDF never comes out tinted, and Increase Contrast is display only.

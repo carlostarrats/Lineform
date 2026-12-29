@@ -463,7 +463,7 @@ public struct MarkdownPreviewRenderer {
         // still tracking the reading font size — so it scales with the user's accessibility setting
         // and just fits more per column, easing the too-wide case. Relative, never a fixed size.
         let cellFont = Self.font(baseFont, size: baseFont.pointSize * Self.tableTextScale)
-        let headerFont = lineformFont(cellFont, adding: .bold)
+        let headerFont = lineformSemibold(cellFont)
 
         MarkdownTableEmitter.append(
             rows: allRows,
@@ -542,8 +542,10 @@ public struct MarkdownPreviewRenderer {
         imagesAsText: Bool = false,
         displayMetrics: RenderDisplayMetrics
     ) {
-        let levelStep: CGFloat = 24
-        let markerColumn: CGFloat = 22
+        // Sized to the body (24 and 22 at the 17 pt default) so a print-size list keeps its shape.
+        let bodySize = CGFloat(profile.fontSize)
+        let levelStep: CGFloat = (bodySize * 24 / 17).rounded()
+        let markerColumn: CGFloat = (bodySize * 22 / 17).rounded()
 
         for (offset, item) in items.enumerated() {
             let base = CGFloat(item.indentLevel) * levelStep
@@ -552,6 +554,9 @@ public struct MarkdownPreviewRenderer {
             paragraph.firstLineHeadIndent = base
             paragraph.headIndent = textIndent
             paragraph.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
+            if offset < items.count - 1 {
+                paragraph.paragraphSpacing = max(paragraph.paragraphSpacing, (bodySize * Self.listItemGap).rounded())
+            }
 
             var attributes = baseBody
             attributes[.paragraphStyle] = paragraph
@@ -799,7 +804,7 @@ public struct MarkdownPreviewRenderer {
         paragraph.headIndent = indentStep
 
         let baseFont = (baseBody[.font] as? PlatformFont) ?? PlatformFont.systemFont(ofSize: CGFloat(profile.fontSize))
-        let titleFont = lineformFont(baseFont, adding: .bold)
+        let titleFont = lineformSemibold(baseFont)
 
         var titleAttributes = baseBody
         titleAttributes[.paragraphStyle] = paragraph
@@ -899,7 +904,8 @@ public struct MarkdownPreviewRenderer {
                     level: heading.level,
                     profile: profile,
                     usesBlockSpacing: usesBlockSpacing,
-                    headingScale: headingScale
+                    headingScale: headingScale,
+                    startsDocument: output.length == 0
                 )
                 if range.contains(index) {
                     activeHeadingAttributes[.headingSourceRange] = NSValue(range: lineRanges[index])
@@ -909,6 +915,19 @@ public struct MarkdownPreviewRenderer {
                     attributes: activeHeadingAttributes
                 ))
                 lineTerminatorAttributes = activeHeadingAttributes
+            } else if line.trimmingCharacters(in: markdownLineTrimCharacters).isEmpty {
+                // A blank source line separates blocks; drawn as a full empty line it doubled
+                // every paragraph gap. It keeps a short line of its own instead.
+                // After a block that ends without a gap of its own (a list, a quote), the blank
+                // line carries the paragraph gap so the next block doesn't sit on it.
+                let previousGap = output.length > 0
+                    ? (output.attribute(.paragraphStyle, at: output.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing ?? 0
+                    : 0
+                lineTerminatorAttributes = blankLineAttributes(
+                    activeBodyAttributes,
+                    profile: profile,
+                    extra: previousGap > 0 ? 0 : CGFloat(profile.paragraphSpacing)
+                )
             } else {
                 output.append(inlineWithMath(
                     in: line,
@@ -1254,14 +1273,25 @@ public struct MarkdownPreviewRenderer {
         MarkdownHeadingParser.heading(in: line)
     }
 
-    private func headingAttributes(level: Int, profile: ReadingProfile, usesBlockSpacing: Bool, headingScale: CGFloat = 1.0) -> [NSAttributedString.Key: Any] {
+    private func headingAttributes(
+        level: Int,
+        profile: ReadingProfile,
+        usesBlockSpacing: Bool,
+        headingScale: CGFloat = 1.0,
+        startsDocument: Bool = true
+    ) -> [NSAttributedString.Key: Any] {
         let theme = Theme.theme(for: profile)
         // One heading font for Read and Write (`MarkdownTextStyle.headingFont`).
         let resolvedHeadingFont = MarkdownTextStyle.headingFont(level: level, profile: profile, scale: headingScale)
+        // A heading belongs to the text under it (owner, 2026-12-29, after Claude's PDFs): more
+        // room above, half the paragraph gap below. None above the document's first line.
         let paragraphStyle = MarkdownTextStyle.headingParagraphStyle(
             for: profile, font: resolvedHeadingFont,
-            blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) + 4 : 0
+            blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) / 2 : 0
         )
+        if !startsDocument {
+            paragraphStyle.paragraphSpacingBefore = CGFloat(profile.fontSize) * (level <= 2 ? Self.majorHeadingSpaceAbove : Self.minorHeadingSpaceAbove)
+        }
 
         return [
             NSAttributedString.Key.font: resolvedHeadingFont,
@@ -1269,6 +1299,28 @@ public struct MarkdownPreviewRenderer {
             NSAttributedString.Key.paragraphStyle: paragraphStyle,
             NSAttributedString.Key.kern: profile.letterSpacing
         ]
+    }
+
+    /// Read's spacing, as shares of the body size (owner, 2026-12-29): the room above a `#`/`##`
+    /// and above a smaller heading, the height of a blank line, and the gap between list items.
+    static let majorHeadingSpaceAbove: CGFloat = 0.8
+    static let minorHeadingSpaceAbove: CGFloat = 0.5
+    static let blankLineHeight: CGFloat = 0.3
+    static let listItemGap: CGFloat = 0.2
+
+    private func blankLineAttributes(
+        _ attributes: [NSAttributedString.Key: Any],
+        profile: ReadingProfile,
+        extra: CGFloat = 0
+    ) -> [NSAttributedString.Key: Any] {
+        let height = (CGFloat(profile.fontSize) * Self.blankLineHeight).rounded() + extra
+        let paragraph = PlatformMutableParagraphStyle()
+        paragraph.lineHeightMultiple = 1
+        paragraph.minimumLineHeight = height
+        paragraph.maximumLineHeight = height
+        var blank = attributes
+        blank[.paragraphStyle] = paragraph
+        return blank
     }
 
     private func codeAttributes(profile: ReadingProfile) -> [NSAttributedString.Key: Any] {
@@ -1660,7 +1712,7 @@ private struct InlineToken {
         switch kind {
         case .bold:
             if let font = base[.font] as? PlatformFont {
-                attributes[.font] = lineformFont(font, adding: .bold)
+                attributes[.font] = lineformSemibold(font)
             }
         case .italic:
             if let font = base[.font] as? PlatformFont {

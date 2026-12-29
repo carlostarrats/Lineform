@@ -129,3 +129,7 @@ lives in the shared `ExportContent`, so the Mac and iPhone exports match.
   `\pict`) — a platform limit, not a bug to chase. Use Styled PDF for Apple apps.
 - **HTML:** still one-to-one. An embedded `data:image` is emitted as written; a reference picture
   emits `<img src>` with its definition's destination and the definition line is not emitted.
+
+## Styled PDF = Read at print size (2026-12-29)
+
+Owner: "the PDF should look like Read." Styled renders at 11 pt (was 10) and `ExportTypographyPreset.printScale(basedOn:)` scales Read's heading steps, paragraph gap and letter spacing by 11 / the reader's size, so headings and gaps keep Read's proportions instead of staying at screen points. Normal (raw source) is unchanged.
