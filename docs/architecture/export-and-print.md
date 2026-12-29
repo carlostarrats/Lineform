@@ -132,4 +132,4 @@ lives in the shared `ExportContent`, so the Mac and iPhone exports match.
 
 ## Styled PDF = Read at print size (2026-12-29)
 
-Owner: "the PDF should look like Read." Styled renders at 11 pt (was 10) and `ExportTypographyPreset.printScale(basedOn:)` scales Read's heading steps, paragraph gap and letter spacing by 11 / the reader's size, so headings and gaps keep Read's proportions instead of staying at screen points. Normal (raw source) is unchanged.
+Owner: "the PDF should look like Read." Styled renders at 11 pt (was 10) and `ExportTypographyPreset.printScale(basedOn:)` scales Read's heading steps, paragraph gap and letter spacing by 11 / the reader's size, so headings and gaps keep Read's proportions instead of staying at screen points. Normal (raw source) is unchanged. RTF knows only regular and bold, and Cocoa writes `\b` only for a face that reports bold, so `ExportContent.boldingLighterWeights` turns medium and semibold runs into the face's bold (`lineformBold`, which rebuilds SF Pro, New York and SF Mono at the bold weight, since `NSFontManager` returned SF Pro Medium unchanged).
