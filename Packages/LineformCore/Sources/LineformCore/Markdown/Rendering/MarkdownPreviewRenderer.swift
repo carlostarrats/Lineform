@@ -1289,6 +1289,10 @@ public struct MarkdownPreviewRenderer {
             for: profile, font: resolvedHeadingFont,
             blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) / 2 : 0
         )
+        // The `#` title gets a little more room under it (owner: it sat too close to the text).
+        if level == 1, usesBlockSpacing {
+            paragraphStyle.paragraphSpacing += (Self.bodyLineHeight(profile) * Self.titleSpaceBelow).rounded()
+        }
         if !startsDocument {
             paragraphStyle.paragraphSpacingBefore = (Self.bodyLineHeight(profile) * (level <= 2 ? Self.majorHeadingSpaceAbove : Self.minorHeadingSpaceAbove)).rounded()
         }
@@ -1307,6 +1311,7 @@ public struct MarkdownPreviewRenderer {
     /// gaps that still stand out from its own line spacing.
     static let majorHeadingSpaceAbove: CGFloat = 0.52
     static let minorHeadingSpaceAbove: CGFloat = 0.32
+    static let titleSpaceBelow: CGFloat = 0.35
     static let blankLineHeight: CGFloat = 0.19
     static let listItemGap: CGFloat = 0.13
 

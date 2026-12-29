@@ -66,14 +66,31 @@ private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> Pl
     let family = CTFontCopyFamilyName(font as CTFont) as String
     #if os(macOS)
     let weightTraits: [NSFontDescriptor.TraitKey: Any] = [.weight: systemWeight]
-    var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
+    // System faces (SF Pro, New York, SF Mono) ignore a weight added to their named descriptor
+    // (New York stayed Regular, so headings fell back to Bold): rebuild them from the system font
+    // at that weight in the same design.
+    var descriptor: NSFontDescriptor
+    if let design = systemDesign(forFamily: family),
+       let designed = NSFont.systemFont(ofSize: font.pointSize, weight: NSFont.Weight(systemWeight))
+        .fontDescriptor.withDesign(design) {
+        descriptor = designed
+    } else {
+        descriptor = NSFontDescriptor(fontAttributes: [.family: family, .traits: weightTraits])
+    }
     if font.fontDescriptor.symbolicTraits.contains(.italic) {
         descriptor = descriptor.withSymbolicTraits(.italic)
     }
     let candidate = NSFont(descriptor: descriptor, size: font.pointSize)
     #else
     let weightTraits: [UIFontDescriptor.TraitKey: Any] = [.weight: systemWeight]
-    var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
+    var descriptor: UIFontDescriptor
+    if let design = systemDesign(forFamily: family),
+       let designed = UIFont.systemFont(ofSize: font.pointSize, weight: UIFont.Weight(systemWeight))
+        .fontDescriptor.withDesign(design) {
+        descriptor = designed
+    } else {
+        descriptor = UIFontDescriptor(fontAttributes: [.family: family, .traits: weightTraits])
+    }
     if font.fontDescriptor.symbolicTraits.contains(.traitItalic),
        let italic = descriptor.withSymbolicTraits(.traitItalic) {
         descriptor = italic
@@ -88,6 +105,21 @@ private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> Pl
         return candidate
     }
     return lineformFont(font, adding: .bold)
+}
+
+#if os(macOS)
+private typealias PlatformSystemDesign = NSFontDescriptor.SystemDesign
+#else
+private typealias PlatformSystemDesign = UIFontDescriptor.SystemDesign
+#endif
+
+/// The system design behind a system font family name, or nil for any other family.
+private func systemDesign(forFamily family: String) -> PlatformSystemDesign? {
+    guard family.hasPrefix(".AppleSystemUIFont") || family.hasPrefix(".SF") || family == "New York" else { return nil }
+    if family.contains("Serif") || family == "New York" { return .serif }
+    if family.contains("Mono") { return .monospaced }
+    if family.contains("Rounded") { return .rounded }
+    return .default
 }
 
 /// `font` at `size`, keeping its face. For Atkinson Hyperlegible Next the face is rebuilt at the
