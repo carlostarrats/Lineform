@@ -555,7 +555,7 @@ public struct MarkdownPreviewRenderer {
             paragraph.headIndent = textIndent
             paragraph.tabStops = [NSTextTab(textAlignment: .left, location: textIndent)]
             if offset < items.count - 1 {
-                paragraph.paragraphSpacing = max(paragraph.paragraphSpacing, (bodySize * Self.listItemGap).rounded())
+                paragraph.paragraphSpacing = max(paragraph.paragraphSpacing, (Self.bodyLineHeight(profile) * Self.listItemGap).rounded())
             }
 
             var attributes = baseBody
@@ -1290,7 +1290,7 @@ public struct MarkdownPreviewRenderer {
             blockSpacing: usesBlockSpacing ? CGFloat(profile.paragraphSpacing) / 2 : 0
         )
         if !startsDocument {
-            paragraphStyle.paragraphSpacingBefore = CGFloat(profile.fontSize) * (level <= 2 ? Self.majorHeadingSpaceAbove : Self.minorHeadingSpaceAbove)
+            paragraphStyle.paragraphSpacingBefore = (Self.bodyLineHeight(profile) * (level <= 2 ? Self.majorHeadingSpaceAbove : Self.minorHeadingSpaceAbove)).rounded()
         }
 
         return [
@@ -1301,19 +1301,25 @@ public struct MarkdownPreviewRenderer {
         ]
     }
 
-    /// Read's spacing, as shares of the body size (owner, 2026-12-29): the room above a `#`/`##`
+    /// Read's spacing, as shares of one body line (owner, 2026-12-29): the room above a `#`/`##`
     /// and above a smaller heading, the height of a blank line, and the gap between list items.
-    static let majorHeadingSpaceAbove: CGFloat = 0.8
-    static let minorHeadingSpaceAbove: CGFloat = 0.5
-    static let blankLineHeight: CGFloat = 0.3
-    static let listItemGap: CGFloat = 0.2
+    /// A share of the LINE, not the point size, so a tall face (OpenDyslexic, Comic Sans) gets
+    /// gaps that still stand out from its own line spacing.
+    static let majorHeadingSpaceAbove: CGFloat = 0.52
+    static let minorHeadingSpaceAbove: CGFloat = 0.32
+    static let blankLineHeight: CGFloat = 0.19
+    static let listItemGap: CGFloat = 0.13
+
+    private static func bodyLineHeight(_ profile: ReadingProfile) -> CGFloat {
+        MarkdownWriteLayout.bodyLineHeight(profile: profile)
+    }
 
     private func blankLineAttributes(
         _ attributes: [NSAttributedString.Key: Any],
         profile: ReadingProfile,
         extra: CGFloat = 0
     ) -> [NSAttributedString.Key: Any] {
-        let height = (CGFloat(profile.fontSize) * Self.blankLineHeight).rounded() + extra
+        let height = (Self.bodyLineHeight(profile) * Self.blankLineHeight).rounded() + extra
         let paragraph = PlatformMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1
         paragraph.minimumLineHeight = height

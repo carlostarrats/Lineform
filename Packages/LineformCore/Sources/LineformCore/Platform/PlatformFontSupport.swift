@@ -44,6 +44,19 @@ public func lineformFont(_ font: PlatformFont, adding trait: PlatformFontTrait) 
 /// semibold (SF Pro, New York, SF Mono) and Atkinson Next (variable, 600) get it; a face without
 /// one (OpenDyslexic, Comic Sans) keeps its bold, so it never comes out regular.
 public func lineformSemibold(_ font: PlatformFont) -> PlatformFont {
+    lineformWeighted(font, systemWeight: 0.3)
+}
+
+/// A heading's weight: medium where the face has one (owner, 2026-12-29: semibold headings in
+/// SF Pro, New York and SF Mono still read thick). Atkinson stays at its 600 title weight (the
+/// owner's favourite as it is); faces without a medium fall back like `lineformSemibold`.
+public func lineformHeadingWeight(_ font: PlatformFont) -> PlatformFont {
+    lineformWeighted(font, systemWeight: 0.23)
+}
+
+/// `font` at `systemWeight` (the `NSFont.Weight` scale: medium 0.23, semibold 0.3) when its family
+/// has that exact face; Atkinson Next at 600; otherwise the face's bold.
+private func lineformWeighted(_ font: PlatformFont, systemWeight: CGFloat) -> PlatformFont {
     if AtkinsonNextFace.isNext(font) {
         let traits = AtkinsonNextFace.traits(of: font)
         return AtkinsonNextFace.font(
@@ -52,14 +65,14 @@ public func lineformSemibold(_ font: PlatformFont) -> PlatformFont {
     }
     let family = CTFontCopyFamilyName(font as CTFont) as String
     #if os(macOS)
-    let weightTraits: [NSFontDescriptor.TraitKey: Any] = [.weight: NSFont.Weight.semibold.rawValue]
+    let weightTraits: [NSFontDescriptor.TraitKey: Any] = [.weight: systemWeight]
     var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
     if font.fontDescriptor.symbolicTraits.contains(.italic) {
         descriptor = descriptor.withSymbolicTraits(.italic)
     }
     let candidate = NSFont(descriptor: descriptor, size: font.pointSize)
     #else
-    let weightTraits: [UIFontDescriptor.TraitKey: Any] = [.weight: UIFont.Weight.semibold.rawValue]
+    let weightTraits: [UIFontDescriptor.TraitKey: Any] = [.weight: systemWeight]
     var descriptor = font.fontDescriptor.addingAttributes([.traits: weightTraits])
     if font.fontDescriptor.symbolicTraits.contains(.traitItalic),
        let italic = descriptor.withSymbolicTraits(.traitItalic) {
@@ -67,11 +80,11 @@ public func lineformSemibold(_ font: PlatformFont) -> PlatformFont {
     }
     let candidate: UIFont? = UIFont(descriptor: descriptor, size: font.pointSize)
     #endif
-    // Only a true semibold of the same family counts; anything else keeps the face's bold.
+    // Only a true face of that weight in the same family counts; anything else keeps the bold.
     if let candidate,
        (CTFontCopyFamilyName(candidate as CTFont) as String) == family,
        let weight = (CTFontCopyTraits(candidate as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
-       (0.2...0.4).contains(CGFloat(weight.doubleValue)) {
+       abs(CGFloat(weight.doubleValue) - systemWeight) < 0.04 {
         return candidate
     }
     return lineformFont(font, adding: .bold)
