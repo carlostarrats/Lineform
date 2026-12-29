@@ -82,11 +82,15 @@ public enum SlideRendering {
         }
         // Read's room above headings (2026-12-29) would push slide titles down; slides keep
         // their own tight rhythm.
-        result.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: result.length)) { value, range, _ in
-            guard let current = value as? NSParagraphStyle, current.paragraphSpacingBefore > 0,
-                  let style = current.mutableCopy() as? NSMutableParagraphStyle else { return }
-            style.paragraphSpacingBefore = 0
-            result.addAttribute(.paragraphStyle, value: style, range: range)
+        // Headings only: table rows use the same field for their padding.
+        result.enumerateAttribute(.headingSourceRange, in: NSRange(location: 0, length: result.length)) { marker, headingRange, _ in
+            guard marker != nil else { return }
+            result.enumerateAttribute(.paragraphStyle, in: headingRange) { value, range, _ in
+                guard let current = value as? NSParagraphStyle, current.paragraphSpacingBefore > 0,
+                      let style = current.mutableCopy() as? NSMutableParagraphStyle else { return }
+                style.paragraphSpacingBefore = 0
+                result.addAttribute(.paragraphStyle, value: style, range: range)
+            }
         }
         return result
     }

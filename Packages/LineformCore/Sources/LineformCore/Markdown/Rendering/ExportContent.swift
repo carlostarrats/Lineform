@@ -168,7 +168,7 @@ public enum ExportContent {
             guard !traits.contains(.traitBold),
                   let weight = (CTFontCopyTraits(font as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
                   weight.doubleValue > 0.1 else { return }
-            result.addAttribute(.font, value: lineformFont(font, adding: .bold), range: range)
+            result.addAttribute(.font, value: lineformBold(font), range: range)
         }
         return result
     }

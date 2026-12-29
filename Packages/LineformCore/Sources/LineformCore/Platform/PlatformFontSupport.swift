@@ -37,12 +37,11 @@ public func lineformFont(_ font: PlatformFont, adding trait: PlatformFontTrait) 
     // A medium/semibold system face (a Read heading) loses its weight to `withSymbolicTraits`
     // on New York and SF Mono: rebuild it from the system font at that weight, then add italic.
     let family = CTFontCopyFamilyName(font as CTFont) as String
-    if trait == .italic, let design = systemDesign(forFamily: family),
-       let weight = (CTFontCopyTraits(font as CTFont) as NSDictionary)[kCTFontWeightTrait] as? NSNumber,
-       weight.doubleValue != 0,
-       let designed = UIFont.systemFont(ofSize: font.pointSize, weight: UIFont.Weight(CGFloat(weight.doubleValue)))
-        .fontDescriptor.withDesign(design)?.withSymbolicTraits(traits) {
-        return UIFont(descriptor: designed, size: font.pointSize)
+    // CoreText keeps the weight where `withSymbolicTraits` does not (checked on the simulator for
+    // SF Pro, New York and SF Mono at medium and semibold).
+    if trait == .italic, systemDesign(forFamily: family) != nil,
+       let italic = CTFontCreateCopyWithSymbolicTraits(font as CTFont, font.pointSize, nil, .traitItalic, .traitItalic) {
+        return italic as UIFont
     }
     guard let descriptor = font.fontDescriptor.withSymbolicTraits(traits) else { return font }
     return UIFont(descriptor: descriptor, size: font.pointSize)
@@ -55,6 +54,15 @@ public func lineformFont(_ font: PlatformFont, adding trait: PlatformFontTrait) 
 /// one (OpenDyslexic, Comic Sans) keeps its bold, so it never comes out regular.
 public func lineformSemibold(_ font: PlatformFont) -> PlatformFont {
     lineformWeighted(font, systemWeight: 0.3)
+}
+
+/// `font` at its family's bold. A system face (SF Pro, New York, SF Mono) is rebuilt at the bold
+/// weight: `lineformFont(adding: .bold)` returned SF Pro Medium unchanged. Used where only
+/// regular and bold survive (RTF).
+public func lineformBold(_ font: PlatformFont) -> PlatformFont {
+    let family = CTFontCopyFamilyName(font as CTFont) as String
+    guard systemDesign(forFamily: family) != nil else { return lineformFont(font, adding: .bold) }
+    return lineformWeighted(font, systemWeight: 0.4)
 }
 
 /// A heading's weight: medium where the face has one (owner, 2026-12-29: semibold headings in
